@@ -15,6 +15,9 @@ export type OAuthTokens = {
  * 延長（refresh）ではリフレッシュトークンがローテーションされるので、保存し直さないと
  * 次の延長で古いトークンを使って失敗する。
  */
+/** `refreshTokenWithOutcome()` の結果。`invalid` = 資格が無効（ログインし直す）/ `unavailable` = 確かめられない（資格は捨てない） */
+export type RefreshOutcome = "ok" | "invalid" | "unavailable";
+
 export type OAuthTokenStore = {
   load(): OAuthTokens | null | Promise<OAuthTokens | null>;
   save(tokens: OAuthTokens): void | Promise<void>;
@@ -67,7 +70,7 @@ export class QaitoOAuth {
   private refreshTokenValue: string | null = null;
   private expiresAt: number = 0;
   private user: OAuthUser | null = null;
-  private refreshPromise: Promise<boolean> | null = null;
+  private refreshPromise: Promise<RefreshOutcome> | null = null;
   private codeVerifier: string | null = null;
   private onTokensChanged?: QaitoOAuthOptions["onTokensChanged"];
   private tokenStore?: OAuthTokenStore;
@@ -219,9 +222,20 @@ export class QaitoOAuth {
     return true;
   }
 
-  /** トークンをリフレッシュ（並行呼び出し時はロックで1回にまとめる） */
+  /** トークンをリフレッシュ（並行呼び出し時はロックで1回にまとめる）。延長できたら true */
   async refreshToken(): Promise<boolean> {
-    if (!this.refreshTokenValue) return false;
+    return (await this.refreshTokenWithOutcome()) === "ok";
+  }
+
+  /**
+   * トークンをリフレッシュし、結果を 3 つに分けて返す（並行呼び出し時はロックで 1 回にまとめる）。
+   * - `ok`: 延長できた
+   * - `invalid`: 資格が無効（サーバーが 400 / 401 で `success: false` を返した = 回転済み・期限切れ・client の食い違い。
+   *   リフレッシュトークンが無いときも）。ログインをやり直す
+   * - `unavailable`: 確かめられない（5xx・429・JSON でない応答・通信の失敗）。資格は捨てずに、間を空けて試し直す
+   */
+  async refreshTokenWithOutcome(): Promise<RefreshOutcome> {
+    if (!this.refreshTokenValue) return "invalid";
     if (this.refreshPromise) return this.refreshPromise;
     this.refreshPromise = this._doRefresh().finally(() => {
       this.refreshPromise = null;
@@ -229,16 +243,17 @@ export class QaitoOAuth {
     return this.refreshPromise;
   }
 
-  private async _doRefresh(): Promise<boolean> {
-    try {
-      const requestHeaders: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (this.apiKey) {
-        requestHeaders["Authorization"] = `Bearer ${this.apiKey}`;
-      }
+  private async _doRefresh(): Promise<RefreshOutcome> {
+    const requestHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (this.apiKey) {
+      requestHeaders["Authorization"] = `Bearer ${this.apiKey}`;
+    }
 
-      const response = await fetch(`${this.baseUrl}/auth/token`, {
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/auth/token`, {
         method: "POST",
         headers: requestHeaders,
         body: JSON.stringify({
@@ -247,18 +262,25 @@ export class QaitoOAuth {
           ...(this.apiKeyPrefix ? { client_id: this.apiKeyPrefix } : {}),
         }),
       });
+    } catch {
+      return "unavailable";
+    }
 
-      const json = (await response.json()) as ApiResponse<TokenResponse>;
-      if (!json.success) return false;
-
+    let json: ApiResponse<TokenResponse> | null;
+    try {
+      json = (await response.json()) as ApiResponse<TokenResponse>;
+    } catch {
+      json = null;
+    }
+    if (json?.success) {
       this.accessToken = json.data.access_token;
       this.refreshTokenValue = json.data.refresh_token;
       this.expiresAt = Date.now() + json.data.expires_in * 1000;
       await this.notifyTokensChanged();
-      return true;
-    } catch {
-      return false;
+      return "ok";
     }
+    if ((response.status === 400 || response.status === 401) && json && json.success === false) return "invalid";
+    return "unavailable";
   }
 
   /** 外部から取得済みトークンを注入する */

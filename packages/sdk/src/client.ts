@@ -19,6 +19,7 @@ import { createCalendarNamespace } from "./modules/calendar.js";
 import { createMedicalInstitutionNamespace } from "./modules/medical-institution.js";
 import { createCareOfficeNamespace } from "./modules/care-office.js";
 import { createContactNamespace } from "./modules/contact.js";
+import { createReceptionNamespace } from "./modules/reception.js";
 import { createPhoneNamespace } from "./modules/phone.js";
 import { createVideoAnalysisNamespace } from "./modules/video-analysis.js";
 import { createPhoneRecordingNamespace } from "./modules/phone-recording.js";
@@ -532,6 +533,7 @@ export class QaitoClient {
   medicalInstitution = createMedicalInstitutionNamespace(this.tx);
   careOffice = createCareOfficeNamespace(this.tx);
   contact = createContactNamespace(this.tx);
+  reception = createReceptionNamespace(this.tx);
   phone = createPhoneNamespace(this.tx);
   phoneRecording = createPhoneRecordingNamespace(this.tx);
   videoAnalysis = createVideoAnalysisNamespace(this.tx);

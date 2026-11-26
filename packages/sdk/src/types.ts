@@ -2074,6 +2074,7 @@ export type LauncherExternalApp = {
   theme_token: string;
   /** 組織が設定したロゴ（本番は同一オリジンの相対 `/user-profiles/...`）。null = アイコン */
   logo_url: string | null;
+  wide_logo_url: string | null;
   /** 連携アプリの URL。組み込みアプリは空文字（env ごとの origin は `@qaito/schemas/external-apps` で組む） */
   url: string;
   builtin_key: string | null;
@@ -10331,6 +10332,7 @@ export type LibraryOutlineNode = import("@qaito/schemas/library").OutlineNode;
 /** 置き場の木（入れるノードと、名前だけのノード） */
 export type LibraryTree = import("@qaito/schemas/library").LibraryTree;
 export type LibrarySearchHit = import("@qaito/schemas/library").LibrarySearchHit;
+export type LibraryChildRow = import("@qaito/schemas/library").LibraryChildRow;
 export type LibraryVisibilityPreview = import("@qaito/schemas/library").LibraryVisibilityPreview;
 export type LibraryNames = import("@qaito/schemas/library").LibraryNames;
 export type LibraryNameEntry = import("@qaito/schemas/library").LibraryNameEntry;
@@ -10338,6 +10340,8 @@ export type LibraryNameEntry = import("@qaito/schemas/library").LibraryNameEntry
 export type GetLibraryTreeQuery = import("@qaito/schemas/library").GetLibraryTreeInput;
 /** `limit` は 1〜50（既定 20） */
 export type SearchLibraryNodesQuery = { q: string; area?: LibraryArea; facilityId?: string; limit?: number };
+/** フォルダの直下の一覧。`limit` は 1〜100（既定 50） */
+export type ListLibraryChildrenQuery = import("@qaito/schemas/library").ListLibraryChildrenInput;
 export type CreateLibraryNodeInput = import("@qaito/schemas/library").CreateLibraryNodeInput;
 export type UpdateLibraryNodeInput = import("@qaito/schemas/library").UpdateLibraryNodeInput;
 export type SaveLibraryBodyInput = import("@qaito/schemas/library").SaveLibraryBodyInput;
@@ -10356,9 +10360,13 @@ export type LibraryMyAccess = import("@qaito/schemas/library").LibraryMyAccess;
 /** ライブラリの画像（置き場のキーは返さない）と、短期の署名 URL */
 export type LibraryAsset = import("@qaito/schemas/library").LibraryAsset;
 export type LibraryAssetUrl = import("@qaito/schemas/library").LibraryAssetUrl;
-/** 画像の取り込み。実体は storage のアップロード窓口（用途 `library_asset`）に置いた stagedId で渡す */
-export type UploadLibraryAssetInput = { stagedId: string; width?: number; height?: number };
-/** 画像を上げる署名つき URL をもらう（種類 png / jpeg / webp / gif・10MB まで）。返った stagedId を取り込みに渡す */
+export type LibraryAssetUrlQuery = import("@qaito/schemas/library").LibraryAssetUrlQuery;
+/**
+ * 画像・添付ファイル（PDF）の取り込み。実体は storage のアップロード窓口（用途 `library_asset`）に置いた stagedId で渡す。
+ * 添付ファイルは `fileName` に名前（ダウンロードの名前・サーバーが整える）
+ */
+export type UploadLibraryAssetInput = { stagedId: string; width?: number; height?: number; fileName?: string };
+/** 画像（png / jpeg / webp / gif・10MB まで）か添付ファイル（PDF・25MB まで）を上げる署名つき URL をもらう。返った stagedId を取り込みに渡す */
 export type LibraryAssetUploadUrlInput = import("@qaito/schemas/library").LibraryAssetUploadUrlInput;
 /** PUT の先。`Content-Type: contentType`・`If-None-Match: *`・申告と同じ大きさで PUT する */
 export type LibraryAssetUploadUrl = import("@qaito/schemas/library").LibraryAssetUploadUrl;
@@ -10410,6 +10418,102 @@ export type ListAccessControlMembersQuery = {
 
 /** メンバー 1 人（所属事業所は一覧の側にだけある） */
 export type AccessControlMemberDetail = Omit<AccessControlMember, "facilities" | "facility_missing" | "facility_candidate">;
+
+export type AccessControlMemberAccess = {
+  /** archived = アーカイブ済み（ログインできない） */
+  member: { id: string; name: string; login_id: string; archived: boolean };
+  groups: { id: string; name: string }[];
+  permission_sets: { id: string; name: string }[];
+  /** 入れる画面の柱（console = 管理コンソール・portal = ポータル） */
+  pillars: string[];
+  /** 使える機能（モジュールの scope・"*" は展開済み） */
+  scopes: string[];
+  /** 入れる内部アプリ（slug） */
+  app_ids: string[];
+  /** 入れる外部アプリ（id） */
+  external_app_ids: string[];
+  facilities: { facility_id: string; name: string; is_default: boolean }[];
+};
+
+/** ユーザーグループ（一覧の形。メンバー数は `user_group_members[0].count`） */
+export type AccessControlGroup = {
+  id: string;
+  name: string;
+  description: string | null;
+  created_at: string;
+  user_group_members: { count: number }[];
+};
+
+/** ユーザーグループ 1 つ（メンバー・権限セット・柱） */
+export type AccessControlGroupDetail = {
+  id: string;
+  name: string;
+  description: string | null;
+  created_at: string;
+  user_group_members: { user_id: string; users: { id: string; email: string; name: string } }[];
+  group_assignments: { permission_set_id: string; permission_sets: { id: string; name: string; scopes: string[] } }[];
+  /** 入れる画面の柱 */
+  pillar_access: string[];
+};
+
+/** 権限セット（scope と、入れるアプリ。アプリは scope ではない） */
+export type AccessControlPermissionSet = {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string | null;
+  /** モジュールの scope（"*" は全権限） */
+  scopes: string[];
+  app_ids: string[];
+  external_app_ids: string[];
+  created_at: string;
+  updated_at: string;
+  /** 割り当てたグループの数（`[0].count`） */
+  group_assignments: { count: number }[];
+};
+
+export type AccessChangeRow = import("@qaito/schemas/access-change").AccessChangeRow;
+
+/** 得る / 失うもの（メンバーごと） */
+export type AccessChangeDelta = { pillars: string[]; scopes: string[]; app_ids: string[]; external_app_ids: string[]; facilities: string[] };
+
+/** 権限を変える案（承認待ちの案は今の状態での差・断る行・反映できるか） */
+export type AccessControlChangePlan = {
+  id: string;
+  /** pending / applying（反映中。落ちて残れば partial と同じ）/ applied / partial（途中まで反映）/ rejected / expired */
+  status: "pending" | "applying" | "applied" | "partial" | "rejected" | "expired";
+  /** 権限を上げる行を含むか（含めば管理コンソールで人が承認すると反映される） */
+  raises: boolean;
+  turns_on_console: boolean;
+  includes_sensitive: boolean;
+  change_count: number;
+  changes: AccessChangeRow[];
+  created_by: string | null;
+  created_by_name: string | null;
+  client_name: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  applied_at: string | null;
+  expires_at: string;
+  created_at: string;
+  row_results: { index: number; result: "applied" | "failed" | "not_run" }[] | null;
+  actionable: true | { reason: "stale" | "expired" | "decided" };
+  diff: { member: { id: string; name: string; archived: boolean }; gains: AccessChangeDelta; losses: AccessChangeDelta }[];
+  refused: { index: number | null; reason: "not_found" | "not_grantable" | "not_pillar" | "self_elevation" | "sensitive" | "default_not_in_set" | "no_console_left" }[];
+  /** 承認の画面（権限を上げる行を含む承認待ちの案だけ） */
+  approval_url: string | null;
+};
+
+/** 権限を変える案を作る入力 */
+export type CreateAccessControlChangePlanInput = { changes: AccessChangeRow[] };
+
+/** 権限セットに入れられる機能（現役のモジュールごと） */
+export type AccessControlAvailableScope = {
+  slug: string;
+  name: string;
+  iconName: string | null;
+  scopes: string[];
+};
 
 export type PortalLinkKind = "shortcut" | "site";
 
@@ -12119,6 +12223,8 @@ export type MessageMessageRow = {
   createdAt: string;
   /** 発言者の種類（qaito は AI の答え。userId は null）。見た目は `describeAuthor`（@qaito/modules/message/pure）で決める */
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   /** Qaito の答えが答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の答えの根拠の投稿（5 件まで・ID だけ。Qaito 以外は null） */
@@ -12127,6 +12233,8 @@ export type MessageMessageRow = {
 
 /** 投稿の発言者の種類（user = 人 / qaito = AI の答え / system = 自動の通知〔表示「電話受付」〕）。正本は `@qaito/schemas/message` の messageAuthorKindValues */
 export type MessageAuthorKind = import("@qaito/schemas/message").MessageAuthorKind;
+/** 自動の通知の出どころ（電話受付・リリースの知らせ。見た目〔名前・顔・印〕を分ける） */
+export type MessageSystemSource = import("@qaito/schemas/message").MessageSystemSource;
 /** Qaito の答えの根拠の投稿（ID だけ。チャンネル名・本文は載せない） */
 export type MessageQaitoSource = { messageId: string; channelId: string; parentId: string | null };
 
@@ -12149,6 +12257,8 @@ export type MessageParentPreview = {
   excerpt: string | null;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   deleted: boolean;
   /** スレッドの最終返信の時刻。この返信より新しければ「新しい返信を確認する」を出す */
@@ -12200,6 +12310,8 @@ export type MessageNotification = {
   content: string;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -12220,6 +12332,8 @@ export type MessagePin = {
   messageBroadcastToChannel: boolean;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   /** ピン留めした人の名前（ユーザーが引けなければ null） */
   pinnedByName: string | null;
@@ -12276,6 +12390,8 @@ export type MessageReminderListItem = MessageReminder & {
   messageDeletedAt: string | null;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -12347,6 +12463,8 @@ export type MessageAttachmentListItem = {
   messageCreatedAt: string | null;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -12420,6 +12538,8 @@ export type MessageThreadListItem = {
   createdAt: string;
   author: MessageAuthor | null;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   lastReplyAt: string | null;
   actualReplyCount: number;
@@ -13729,6 +13849,8 @@ export type PhoneCallItem = PhoneCall & {
   processingErrorCode: string | null;
   notifiedAt: string | null;
   unresolvedNotificationFailures: number;
+  /** 要約の件名（短い 1 行）。要約と同じく phone-recording:read の人だけ。古い受電は null */
+  title: string | null;
   summary: string | null;
   /** 文字起こしの全文（phone-recording:read の人が includeTranscript=true で頼んだ一覧と、1 件の詳細だけ。ほかは null） */
   transcript: string | null;
@@ -14776,6 +14898,54 @@ export type ServiceConferenceAudioJob = {
   draft: import("@qaito/schemas/service-conferences").ServiceConferenceAudioDraft | null;
 };
 
+export type ReceptionLogKind = import("@qaito/schemas/reception").ReceptionLogKind;
+export type ReceptionNotificationErrorCode = import("@qaito/schemas/reception").ReceptionNotificationErrorCode;
+export type ReceptionNotifyChannel = import("@qaito/schemas/reception").ReceptionNotifyChannel;
+
+export type ReceptionLog = {
+  id: string;
+  facilityId: string;
+  kind: ReceptionLogKind;
+  visitorCompany: string | null;
+  visitorName: string | null;
+  staffId: string | null;
+  notifiedAt: string | null;
+  notifyErrorCode: ReceptionNotificationErrorCode | null;
+  createdAt: string;
+};
+export type ReceptionNotifyTarget = {
+  id: string;
+  facilityId: string;
+  channel: ReceptionNotifyChannel;
+  label: string | null;
+  value: string | null;
+  staffId: string | null;
+  messageChannelId: string | null;
+  /** 鍵（Slack の Webhook URL）の末尾4文字。channel !== "slack" の行は null（値そのものは返らない） */
+  last4: string | null;
+  lastTestAt: string | null;
+  lastTestErrorCode: ReceptionNotificationErrorCode | null;
+};
+
+/** POST /reception/notify-targets/:id/test の応答（テスト送信の結果。来訪者の情報は含まない） */
+export type ReceptionNotifyTestResult = import("@qaito/schemas/reception").ReceptionNotifyTestResult;
+
+/** POST /reception/logs（kind が "delivery" のときは visitorCompany が、それ以外は visitorName が必須） */
+export type CreateReceptionLogInput = import("@qaito/schemas/reception").CreateReceptionLogInput;
+/** GET /reception/logs */
+export type ListReceptionLogsParams = { facilityId?: string; limit?: number; offset?: number };
+/** POST /reception/facilities/:facilityId/notify-targets（channel ごとに宛先が排他。slack は webhookUrl を平文で渡す） */
+export type CreateReceptionNotifyTargetInput = import("@qaito/schemas/reception").CreateReceptionNotifyTargetInput;
+/** PATCH /reception/notify-targets/:id（宛先の種類は変えない。slack は webhookUrl で鍵を入れ替えられる） */
+export type UpdateReceptionNotifyTargetInput = import("@qaito/schemas/reception").UpdateReceptionNotifyTargetInput;
+
+export type ReceptionPermissionContext = {
+  userId: string | null;
+  /** 組織の管理者か（通知先の設定・Slack の Webhook の登録ができるか） */
+  isAdmin: boolean;
+  canWrite: boolean;
+  canDelete: boolean;
+};
 export type DraftNursingIntakeInput = import("@qaito/schemas/api/nursing-plan").DraftNursingIntakeInput;
 export type NursingIntakeDraftResult = {
   generatedAt: string;

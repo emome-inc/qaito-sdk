@@ -46,6 +46,11 @@ export const LIBRARY_HELP_KEY_RE = /^[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*$/u;
 export const LIBRARY_CELL_BACKGROUNDS = ["red", "yellow", "green", "blue", "gray"] as const;
 export type LibraryCellBackground = (typeof LIBRARY_CELL_BACKGROUNDS)[number];
 
+export const LIBRARY_CALLOUT_TONES = ["note", "tip", "warning", "caution"] as const;
+export type LibraryCalloutTone = (typeof LIBRARY_CALLOUT_TONES)[number];
+/** 折りたたみの要約の長さの上限（文字だけ・1 行） */
+export const LIBRARY_DETAILS_SUMMARY_MAX = 500;
+
 /** 今の blocks の形の版。上げるときは `migrateBlocksDoc`（library/pure）に移行を足す */
 export const LIBRARY_BLOCKS_SCHEMA_VERSION = 1 as const;
 /** blocks の本文（JSON の文字列）の長さの上限 */
@@ -61,6 +66,8 @@ export const LIBRARY_BLOCKS_MAX_TEXT = LIBRARY_PAGE_BODY_MAX;
 export const LIBRARY_BLOCKS_CODE_LANGUAGE_RE = /^[a-z0-9][a-z0-9+#.-]{0,29}$/u;
 /** 画像の alt の長さの上限 */
 export const LIBRARY_BLOCKS_ALT_MAX = 500;
+/** 添付ファイルの名前の長さの上限（DB の CHECK・0686 と同じ） */
+export const LIBRARY_ATTACHMENT_NAME_MAX = 200;
 /** 1 つの表の行の上限（見出しの行を含む） */
 export const LIBRARY_BLOCKS_TABLE_MAX_ROWS = 100;
 /** 1 つの表の列の上限 */
@@ -124,7 +131,8 @@ export type LibraryBlocksNode =
   | { type: "bulletList"; content: LibraryBlocksListItem[] }
   | { type: "orderedList"; attrs?: { start?: number; type?: string | null }; content: LibraryBlocksListItem[] }
   | { type: "taskList"; content: LibraryBlocksTaskItem[] }
-  | { type: "image"; attrs: { assetId: string; alt: string } };
+  | { type: "image"; attrs: { assetId: string; alt: string } }
+  | { type: "fileAttachment"; attrs: { assetId: string; name: string } };
 export type LibraryBlocksListItem = { type: "listItem"; content: LibraryBlocksNode[] };
 export type LibraryBlocksTaskItem = { type: "taskItem"; attrs: { checked: boolean }; content: LibraryBlocksNode[] };
 export type LibraryBlocksCellAttrs = { colspan?: 1; rowspan?: 1; colwidth?: null; background?: LibraryCellBackground | null };
@@ -133,8 +141,16 @@ export type LibraryBlocksTableHeader = { type: "tableHeader"; attrs?: LibraryBlo
 export type LibraryBlocksTableCell = { type: "tableCell"; attrs?: LibraryBlocksCellAttrs; content: [LibraryBlocksParagraph] };
 export type LibraryBlocksTableRow = { type: "tableRow"; content: (LibraryBlocksTableHeader | LibraryBlocksTableCell)[] };
 export type LibraryBlocksTable = { type: "table"; content: LibraryBlocksTableRow[] };
-/** 本文の一番上の並びに置けるもの（ブロック + 表） */
-export type LibraryBlocksTopNode = LibraryBlocksNode | LibraryBlocksTable;
+/** 強調の枠（中は内側の部品。表・強調の枠・折りたたみは入れない） */
+export type LibraryBlocksCallout = { type: "callout"; attrs: { tone: LibraryCalloutTone }; content: LibraryBlocksNode[] };
+/** 折りたたみの要約（飾りの無い文字だけ・1 行。開いているかは保存しない） */
+export type LibraryBlocksDetailsSummary = { type: "detailsSummary"; content?: { type: "text"; text: string }[] };
+/** 折りたたみの中（内側の部品と強調の枠。表・折りたたみは入れない） */
+export type LibraryBlocksDetailsContent = { type: "detailsContent"; content: (LibraryBlocksNode | LibraryBlocksCallout)[] };
+/** 折りたたみ（Tiptap の @tiptap/extension-details の名前。要約 1 つと中 1 つ） */
+export type LibraryBlocksDetails = { type: "details"; content: [LibraryBlocksDetailsSummary, LibraryBlocksDetailsContent] };
+/** 本文の一番上の並びに置けるもの（ブロック + 表 + 強調の枠 + 折りたたみ） */
+export type LibraryBlocksTopNode = LibraryBlocksNode | LibraryBlocksTable | LibraryBlocksCallout | LibraryBlocksDetails;
 export type LibraryBlocksDoc = { type: "doc"; content: LibraryBlocksTopNode[] };
 /** 本文（`body` の JSON） */
 export type LibraryBlocksBody = { schemaVersion: typeof LIBRARY_BLOCKS_SCHEMA_VERSION; doc: LibraryBlocksDoc };
@@ -179,6 +195,13 @@ const simpleBlockSchemas = {
       alt: z.string().trim().min(1).max(LIBRARY_BLOCKS_ALT_MAX),
     }),
   }),
+  fileAttachment: z.strictObject({
+    type: z.literal("fileAttachment"),
+    attrs: z.strictObject({
+      assetId: z.string().uuid(),
+      name: z.string().trim().min(1).max(LIBRARY_ATTACHMENT_NAME_MAX),
+    }),
+  }),
 };
 
 function containerSchemas(inner: () => z.ZodType<LibraryBlocksNode>) {
@@ -201,7 +224,7 @@ function containerSchemas(inner: () => z.ZodType<LibraryBlocksNode>) {
 
 function blockOptions(inner: () => z.ZodType<LibraryBlocksNode>) {
   const S = simpleBlockSchemas;
-  return [S.paragraph, S.heading, S.codeBlock, S.horizontalRule, S.image, ...containerSchemas(inner)] as const;
+  return [S.paragraph, S.heading, S.codeBlock, S.horizontalRule, S.image, S.fileAttachment, ...containerSchemas(inner)] as const;
 }
 
 /** ブロック（doc・引用・リストの項目の中に置けるもの） */
@@ -234,10 +257,37 @@ const tableSchema: z.ZodType<LibraryBlocksTable> = z
     message: "表の行ごとのセルの数がそろっていません",
   }) as z.ZodType<LibraryBlocksTable>;
 
+const calloutSchema: z.ZodType<LibraryBlocksCallout> = z.strictObject({
+  type: z.literal("callout"),
+  attrs: z.strictObject({ tone: z.enum(LIBRARY_CALLOUT_TONES) }),
+  content: blockList(() => blockSchema),
+});
+
+const detailsSummarySchema = z.strictObject({
+  type: z.literal("detailsSummary"),
+  content: z
+    .array(z.strictObject({ type: z.literal("text"), text: z.string().min(1).refine((t) => !/[\r\n]/u.test(t), { message: "要約は 1 行" }) }))
+    .optional(),
+});
+const detailsSchema: z.ZodType<LibraryBlocksDetails> = z
+  .strictObject({
+    type: z.literal("details"),
+    content: z.tuple([
+      detailsSummarySchema,
+      z.strictObject({
+        type: z.literal("detailsContent"),
+        content: z.array(z.union([calloutSchema, blockSchema])).min(1),
+      }),
+    ]),
+  })
+  .refine((d) => (d.content[0].content ?? []).reduce((n, t) => n + t.text.length, 0) <= LIBRARY_DETAILS_SUMMARY_MAX, {
+    message: "折りたたみの要約が長すぎます",
+  }) as z.ZodType<LibraryBlocksDetails>;
+
 const docSchema: z.ZodType<LibraryBlocksDoc> = z
   .strictObject({
     type: z.literal("doc"),
-    content: z.array(z.union([tableSchema, blockSchema])).min(1),
+    content: z.array(z.union([tableSchema, calloutSchema, detailsSchema, blockSchema])).min(1),
   })
   .refine((d) => d.content.filter((n) => n.type === "table").length <= LIBRARY_BLOCKS_MAX_TABLES, { message: "表が多すぎます" });
 
@@ -256,6 +306,7 @@ export function measureBlocksTree(value: unknown): { depth: number; nodes: numbe
     const node = v as { text?: unknown; attrs?: { alt?: unknown }; content?: unknown };
     if (typeof node.text === "string") text += node.text.length;
     if (node.attrs && typeof node.attrs === "object" && typeof node.attrs.alt === "string") text += node.attrs.alt.length;
+    if (node.attrs && typeof node.attrs === "object" && typeof (node.attrs as { name?: unknown }).name === "string") text += ((node.attrs as { name: string }).name).length;
     if (node.content !== undefined) {
       if (!Array.isArray(node.content)) return null;
       for (const child of node.content) stack.push({ v: child, d: d + 1 });
@@ -356,14 +407,30 @@ export const createLibraryNodeSchema = z
     facilityId: uuid.nullable().optional(),
     parentId: uuid.nullable().optional(),
     kind: z.enum(libraryNodeKindValues),
-    title,
+    /** 題名（ひな形から作るときは渡さない。ひな形の題名を置き換えて作る） */
+    title: title.optional(),
     position: position.optional(),
     visibility: libraryVisibilityInputSchema.optional(),
     format: z.enum(libraryPageFormatValues).optional(),
     body: body.optional(),
     /** 文書の本文を Markdown で（core が blocks に直して、ふつうの本文と同じ保存の道を通す）。body と一緒には渡さない */
     markdown: markdown.optional(),
+    fromTemplate: z.literal(true).optional(),
   })
+  .refine(
+    (v) =>
+      v.fromTemplate === true
+        ? v.kind === "page" &&
+          typeof v.parentId === "string" &&
+          v.title === undefined &&
+          v.body === undefined &&
+          v.markdown === undefined &&
+          v.format === undefined &&
+          v.visibility === undefined &&
+          v.position === undefined
+        : v.title !== undefined,
+    { message: "ひな形から作るときは親のフォルダとページだけ・それ以外は題名が要る", path: ["fromTemplate"] },
+  )
   .refine((v) => v.markdown === undefined || v.body === undefined, { message: "本文は body か markdown のどちらか", path: ["markdown"] })
   .refine(placementFits, placementMessage)
   .refine((v) => v.area !== "personal" || v.visibility === undefined, {
@@ -382,11 +449,15 @@ export const createLibraryNodeSchema = z
   });
 export type CreateLibraryNodeInput = z.infer<typeof createLibraryNodeSchema>;
 
-/** 名前・アイコン（null で外す）を変える（本文は `saveLibraryBodySchema`）。フォルダ・文書・デザインページのどれでも */
+/**
+ * 名前・アイコン（null で外す）・フォルダのひな形（`templatePageId`・そのフォルダの直下のページ・null で外す）を変える
+ * （本文は `saveLibraryBodySchema`）。題名とアイコンはフォルダ・文書・デザインページのどれでも
+ */
 export const updateLibraryNodeSchema = z
   .object({
     title: title.optional(),
     icon: nodeIcon.nullable().optional(),
+    templatePageId: uuid.nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "変える項目がありません" });
 export type UpdateLibraryNodeInput = z.infer<typeof updateLibraryNodeSchema>;
@@ -536,6 +607,12 @@ export const getLibraryNodeQuerySchema = z.object({
 });
 export type GetLibraryNodeQuery = z.infer<typeof getLibraryNodeQuerySchema>;
 
+export const libraryAssetUrlViewValues = ["inline"] as const;
+export const libraryAssetUrlQuerySchema = z.object({
+  view: z.enum(libraryAssetUrlViewValues).optional(),
+});
+export type LibraryAssetUrlQuery = z.infer<typeof libraryAssetUrlQuerySchema>;
+
 /**
  * 版を 1 つ戻す / 進む（取り消し / やり直し）。持っている版（直近 `LIBRARY_VERSIONS_KEPT` 件）の中で、いま出ている版の位置を動かし、
  * その版の本文と形式をページの本文にする（版の行は作らない）。戻した位置から保存すると、それより新しい版は消える。
@@ -577,6 +654,7 @@ export type LibraryNode = {
   accessRootId: string | null;
   /** ページだけ。フォルダは null */
   format: LibraryPageFormat | null;
+  templatePageId: string | null;
   /** 保存のときに `baseVersionNo` として返す */
   versionNo: number;
   updatedAt: string;
@@ -615,6 +693,7 @@ export type LibraryNodeView = LibraryNodeWithBody & {
   canBack: boolean;
   canForward: boolean;
   organizationName: string | null;
+  isTemplate: boolean;
 };
 
 /**
@@ -685,8 +764,11 @@ export type LibraryMyAccess = {
 /** 画像（ページに属する） */
 export type LibraryAsset = {
   id: string;
-  mime: LibraryAssetMime;
+  /** 画像（`LIBRARY_ASSET_ALLOWED_MIME`）か添付ファイル（`LIBRARY_ATTACHMENT_ALLOWED_MIME`） */
+  mime: LibraryPageFileMime;
   bytes: number;
+  /** 添付ファイルの名前（ダウンロードの名前）。画像は null */
+  fileName: string | null;
   width: number | null;
   height: number | null;
   createdAt: string;
@@ -698,7 +780,7 @@ export type LibraryAsset = {
 export type LibraryAssetUrl = { url: string; expiresAt: string };
 
 /** 公式のノード（組織を持たない・公開 / 非公開と版を持たない） */
-export type LibraryOfficialNode = Omit<LibraryNode, "area" | "facilityId" | "visibility" | "accessRootId" | "versionNo"> & {
+export type LibraryOfficialNode = Omit<LibraryNode, "area" | "facilityId" | "visibility" | "accessRootId" | "versionNo" | "templatePageId"> & {
   helpKey: string | null;
 };
 export type LibraryOfficialNodeWithBody = LibraryOfficialNode & { body: string };
@@ -753,6 +835,27 @@ export const LIBRARY_ASSET_ALLOWED_MIME = ["image/png", "image/jpeg", "image/web
 export type LibraryAssetMime = (typeof LIBRARY_ASSET_ALLOWED_MIME)[number];
 /** 1 ファイルの上限: 10MB */
 export const LIBRARY_ASSET_MAX_BYTES = 10 * 1024 * 1024;
+export const LIBRARY_ATTACHMENT_ALLOWED_MIME = ["application/pdf"] as const;
+export type LibraryAttachmentMime = (typeof LIBRARY_ATTACHMENT_ALLOWED_MIME)[number];
+/** 添付ファイル 1 つの上限: 25MB */
+export const LIBRARY_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+/** 組織のページに上げられるもの（画像 + 添付ファイル） */
+export const LIBRARY_PAGE_FILE_MIME = [...LIBRARY_ASSET_ALLOWED_MIME, ...LIBRARY_ATTACHMENT_ALLOWED_MIME] as const;
+export type LibraryPageFileMime = (typeof LIBRARY_PAGE_FILE_MIME)[number];
+export const isLibraryAttachmentMime = (v: string): v is LibraryAttachmentMime =>
+  (LIBRARY_ATTACHMENT_ALLOWED_MIME as readonly string[]).includes(v);
+/** 種類ごとの上限（画像 10MB・添付 25MB） */
+export const libraryFileMaxBytes = (mime: string): number => (isLibraryAttachmentMime(mime) ? LIBRARY_ATTACHMENT_MAX_BYTES : LIBRARY_ASSET_MAX_BYTES);
+
+/**
+ * 添付ファイルの名前を、保存してよい形に整える（パスの区切り・制御文字を外し、前後の空白を落とし、200 字に切る）。
+ * 空になったら null（呼ぶ側が既定の名前を入れる）。DB の CHECK（0686）と同じ決まり
+ */
+export function normalizeLibraryFileName(raw: string): string | null {
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f/\\]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (cleaned.length === 0) return null;
+  return Array.from(cleaned).slice(0, LIBRARY_ATTACHMENT_NAME_MAX).join("").trim();
+}
 export const LIBRARY_ASSET_MAX_PER_PAGE = 200;
 
 /** 本文中の内部参照（`qaito-asset:{id}`）のプロトコル */
@@ -762,10 +865,14 @@ export const LIBRARY_ASSET_SRC_PREFIX = "qaito-asset:";
  * 画像の取り込み（ページに属する。置き先のページは口のパス）。実体は staging（用途 `library_asset`）に置いたもので、
  * MIME・サイズ・マジックバイトは取り込むときに実体に対して確かめる（`@qaito/schemas/upload`）
  */
-export const uploadLibraryAssetSchema = z.object({
+const uploadLibraryImageBaseSchema = z.object({
   stagedId: uuid,
   width: z.number().int().positive().max(10_000).optional(),
   height: z.number().int().positive().max(10_000).optional(),
+});
+/** 組織のページ。添付ファイル（PDF）のときは名前を渡す（サーバーが `normalizeLibraryFileName` で整える。無ければ既定の名前） */
+export const uploadLibraryAssetSchema = uploadLibraryImageBaseSchema.extend({
+  fileName: z.string().min(1).max(255).optional(),
 });
 export type UploadLibraryAssetInput = z.infer<typeof uploadLibraryAssetSchema>;
 
@@ -774,12 +881,15 @@ export type UploadLibraryAssetInput = z.infer<typeof uploadLibraryAssetSchema>;
  * 種類・大きさは取り込みと同じ上限（`LIBRARY_ASSET_ALLOWED_MIME`・`LIBRARY_ASSET_MAX_BYTES`）で先に断る。
  * 返り値の `stagedId` を取り込み（`uploadLibraryAssetSchema`）に渡す
  */
-export const libraryAssetUploadUrlSchema = z.object({
-  /** 表示・監査用。置き場のキーには使わない */
-  filename: z.string().min(1).max(255),
-  contentType: z.enum(LIBRARY_ASSET_ALLOWED_MIME),
-  sizeBytes: z.number().int().positive().max(LIBRARY_ASSET_MAX_BYTES),
-});
+export const libraryAssetUploadUrlSchema = z
+  .object({
+    /** 表示・監査用。置き場のキーには使わない */
+    filename: z.string().min(1).max(255),
+    /** 画像か添付ファイル（PDF） */
+    contentType: z.enum(LIBRARY_PAGE_FILE_MIME),
+    sizeBytes: z.number().int().positive().max(LIBRARY_ATTACHMENT_MAX_BYTES),
+  })
+  .refine((v) => v.sizeBytes <= libraryFileMaxBytes(v.contentType), { message: "大きすぎます", path: ["sizeBytes"] });
 export type LibraryAssetUploadUrlInput = z.infer<typeof libraryAssetUploadUrlSchema>;
 
 /** 画像を上げる署名つき URL（PUT の先）。PUT は `Content-Type: contentType`・`If-None-Match: *`・申告と同じ大きさで送る */
@@ -792,7 +902,7 @@ export type LibraryAssetUploadUrl = {
 };
 
 /** 公式の画像の取り込み（Platform Admin）。置き先の公式のページを指定する */
-export const uploadLibraryOfficialAssetSchema = uploadLibraryAssetSchema.extend({ officialNodeId: uuid });
+export const uploadLibraryOfficialAssetSchema = uploadLibraryImageBaseSchema.extend({ officialNodeId: uuid });
 export type UploadLibraryOfficialAssetInput = z.infer<typeof uploadLibraryOfficialAssetSchema>;
 
 /** 公式の本文（形式は組織のページと同じ 2 つ。長さの上限も同じ `bodyFitsFormat`） */
@@ -829,3 +939,40 @@ export type UpdateLibraryOfficialNodeInput = z.infer<typeof updateLibraryOfficia
 
 export const moveLibraryOfficialNodeSchema = moveLibraryNodeSchema;
 export type MoveLibraryOfficialNodeInput = MoveLibraryNodeInput;
+
+/** 並べ替えの鍵（既定は木の並び）。作った人は名前の順 */
+export const LIBRARY_CHILDREN_SORTS = ["position", "title", "createdBy", "createdAt", "updatedAt"] as const;
+export type LibraryChildrenSort = (typeof LIBRARY_CHILDREN_SORTS)[number];
+/** 1 回に返す件数（既定 50・最大 100） */
+export const LIBRARY_CHILDREN_LIMIT_DEFAULT = 50;
+export const LIBRARY_CHILDREN_LIMIT_MAX = 100;
+
+export const listLibraryChildrenSchema = z.object({
+  sort: z.enum(LIBRARY_CHILDREN_SORTS).default("position"),
+  order: z.enum(["asc", "desc"]).default("asc"),
+  offset: z.coerce.number().int().min(0).max(LIBRARY_MAX_NODES_PER_AREA).default(0),
+  limit: z.coerce.number().int().min(1).max(LIBRARY_CHILDREN_LIMIT_MAX).default(LIBRARY_CHILDREN_LIMIT_DEFAULT),
+});
+export type ListLibraryChildrenInput = z.input<typeof listLibraryChildrenSchema>;
+
+/**
+ * フォルダの直下の 1 行。`locked`（名前だけ見える非公開の根）は題名・アイコンだけで、作った人・日付・形式は null。
+ * 作った人は名前だけ（id は返さない）。流し込んだもの（作った人なし）は null
+ */
+export type LibraryChildRow = {
+  id: string;
+  kind: LibraryNodeKind;
+  /** 木の並び（同じフォルダの中で写すとき、元のすぐ下に入れる） */
+  position: number;
+  format: LibraryPageFormat | null;
+  title: string;
+  icon: string | null;
+  visibility: LibraryVisibility;
+  accessRootId: string | null;
+  locked: boolean;
+  /** 親のフォルダのひな形のページ（錠つきは false） */
+  isTemplate: boolean;
+  createdByName: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};

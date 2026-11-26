@@ -69,6 +69,7 @@ export const appBrandingUpdateSchema = z.object({
   description: z.string().trim().max(APP_DESCRIPTION_MAX).nullable(),
   themePreset: appThemePresetIdSchema.nullable(),
   logo: appLogoChangeSchema,
+  wideLogo: appLogoChangeSchema,
 });
 export type AppBrandingUpdate = z.infer<typeof appBrandingUpdateSchema>;
 
@@ -82,6 +83,8 @@ export type ResolvedAppBranding = {
   themeToken: string;
   /** ロゴ画像の URL。null = アイコンで表示 */
   logoUrl: string | null;
+  /** 横長ロゴ画像の URL。null = 未設定（丸いロゴ・アイコンへ縮退するのは表示側の責務） */
+  wideLogoUrl: string | null;
   /** 組織が変えた項目があるか（画面の「既定に戻す」表示用） */
   customized: boolean;
 };

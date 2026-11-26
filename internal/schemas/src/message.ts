@@ -558,9 +558,13 @@ export function toMessageAuthorKind(v: unknown): MessageAuthorKind {
   return v === "qaito" || v === "system" ? v : "user";
 }
 
-/** 自動の通知の出どころ（`staff.messages.source`。CHECK と同じ集合） */
-export const MESSAGE_SYSTEM_SOURCES = ["phone"] as const;
+export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note"] as const;
 export type MessageSystemSource = (typeof MESSAGE_SYSTEM_SOURCES)[number];
+
+/** DB の値を出どころに絞る（system 以外・知らない値は null） */
+export function toMessageSystemSource(v: unknown): MessageSystemSource | null {
+  return (MESSAGE_SYSTEM_SOURCES as readonly unknown[]).includes(v) ? (v as MessageSystemSource) : null;
+}
 
 export const postSystemNoticeSchema = z.object({
   channelId: z.string().uuid(),
@@ -663,6 +667,8 @@ export type MessageAuthorFields = {
   authorKind: MessageAuthorKind;
   /** Qaito の投稿で、答えを頼んだ人（誰の権限で調べたか）。退職・Qaito 以外は null */
   askedBy: MessageAuthor | null;
+  /** 自動の通知（`authorKind: "system"`）の出どころ。見た目（名前・顔・印）を分ける。system 以外は null（省くと電話受付として描く） */
+  systemSource: MessageSystemSource | null;
 };
 
 /** 投稿そのもの（作成・編集・削除の応答） */
@@ -680,6 +686,8 @@ export type MessageRowView = {
   deletedAt: string | null;
   createdAt: string;
   authorKind: MessageAuthorKind;
+  /** 自動の通知の出どころ（system 以外は null） */
+  systemSource: MessageSystemSource | null;
   /** Qaito の投稿が答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の投稿の根拠（Qaito 以外は null） */

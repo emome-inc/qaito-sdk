@@ -42,13 +42,12 @@ export type AppAuthConfig = {
   homePath?: string;
 };
 
-/**
- * アクセストークン cookie の寿命（秒）。トークン応答の `expires_in`（`QaitoOAuth` が `expiresAt` に直したもの）
- * から決める。読めなければ 0（cookie を置かない ＝ 次の `session` で延長する）
- */
+export const ACCESS_EARLY_EXPIRY_SEC = 5 * 60;
+
 export function accessMaxAgeSec(expiresAt: number, now = Date.now()): number {
   const sec = Math.floor((expiresAt - now) / 1000);
-  return Number.isFinite(sec) && sec > 0 ? sec : 0;
+  if (!Number.isFinite(sec) || sec <= 0) return 0;
+  return Math.max(sec - ACCESS_EARLY_EXPIRY_SEC, Math.floor(sec / 2), 1);
 }
 /** リフレッシュトークン cookie の寿命（30 日） */
 export const REFRESH_MAX_AGE_SEC = 30 * 24 * 3600;
@@ -66,6 +65,8 @@ export const APP_AUTH_ERRORS = {
 
 /** `POST session` の 401 の `code`（延長できなかった） */
 export const SESSION_EXPIRED_CODE = "session_expired";
+/** 延長・確かめの口に届かない（通信・5xx・429）。資格は捨てずに、画面が間を空けて試し直す */
+export const SESSION_CHECK_UNAVAILABLE_CODE = "SESSION_CHECK_UNAVAILABLE";
 
 export function parseCookie(cookieHeader: string, name: string): string | undefined {
   const re = new RegExp(`(?:^|;\\s*)${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}=([^;]*)`);
@@ -119,12 +120,19 @@ export function createAppAuth(config: AppAuthConfig) {
 
   /** 組織 ID → この組織のこのアプリの OAuth 公開クライアント ID（ログイン前の口）。無ければ null */
   async function resolveClientId(orgSlug: string): Promise<string | null> {
+    const r = await resolveClientIdOutcome(orgSlug);
+    return r === "not_found" || r === "unavailable" ? null : r;
+  }
+
+  /** client_id を引く。組織・アプリが無い（4xx）は `not_found`、届かない（通信・5xx・429）は `unavailable` */
+  async function resolveClientIdOutcome(orgSlug: string): Promise<string | "not_found" | "unavailable"> {
     if (config.clientId) return config.clientId;
     try {
       const data = await new QaitoClient({ baseUrl: config.apiBaseUrl }).oauth.client(config.app, orgSlug);
       return data.client_id;
-    } catch {
-      return null;
+    } catch (error) {
+      if (error instanceof QaitoError && error.status >= 400 && error.status < 500 && error.status !== 429) return "not_found";
+      return "unavailable";
     }
   }
 
@@ -160,21 +168,30 @@ export function createAppAuth(config: AppAuthConfig) {
    * リフレッシュトークンで延長し、新しいトークンの Set-Cookie を `out` に積む。延長できたら true。
    * client_id は cookie（callback で保存）を使い、無ければ組織 ID から引き直す。
    */
-  async function refreshInto(cookieHeader: string, out: string[]): Promise<{ ok: boolean; accessToken?: string }> {
-    if (!parseCookie(cookieHeader, names.refresh)) return { ok: false };
+  /**
+   * リフレッシュトークンの cookie で延長する。結果は 3 つ（`QaitoOAuth.refreshTokenWithOutcome` と同じ）:
+   * `ok`（Set-Cookie を `out` に積む）/ `invalid`（資格が無効）/ `unavailable`（確かめられない。資格は捨てない）
+   */
+  async function refreshInto(
+    cookieHeader: string,
+    out: string[],
+  ): Promise<{ outcome: "ok"; accessToken: string } | { outcome: "invalid" | "unavailable" }> {
+    if (!parseCookie(cookieHeader, names.refresh)) return { outcome: "invalid" };
     let clientId = parseCookie(cookieHeader, names.clientId) ?? null;
     if (!clientId) {
       const org = parseCookie(cookieHeader, names.org);
-      if (!isOrgSlug(org)) return { ok: false };
-      clientId = await resolveClientId(org);
-      if (!clientId) return { ok: false };
+      if (!isOrgSlug(org)) return { outcome: "invalid" };
+      const resolved = await resolveClientIdOutcome(org);
+      if (resolved === "unavailable" || resolved === "not_found") return { outcome: resolved === "unavailable" ? "unavailable" : "invalid" };
+      clientId = resolved;
       out.push(setCookie(names.clientId, clientId, REFRESH_MAX_AGE_SEC));
     }
     const oauth = oauthFor(clientId, cookieHeader, out);
     await oauth.restore();
-    const refreshed = await oauth.refreshToken();
+    const outcome = await oauth.refreshTokenWithOutcome();
     const accessToken = oauth.getAccessToken();
-    return refreshed && accessToken ? { ok: true, accessToken } : { ok: false };
+    if (outcome === "ok" && accessToken) return { outcome: "ok", accessToken };
+    return { outcome: outcome === "ok" ? "invalid" : outcome };
   }
 
   /** `valid` = 使える / `invalid` = サーバが拒否した / `unknown` = 確かめられなかった */
@@ -284,7 +301,8 @@ export function createAppAuth(config: AppAuthConfig) {
   async function refresh(req: Request): Promise<Response> {
     const out: string[] = [];
     const r = await refreshInto(req.headers.get("cookie") ?? "", out);
-    if (!r.ok) return json({ success: false, code: SESSION_EXPIRED_CODE }, 401);
+    if (r.outcome === "unavailable") return json({ success: false, code: SESSION_CHECK_UNAVAILABLE_CODE }, 503);
+    if (r.outcome === "invalid") return json({ success: false, code: SESSION_EXPIRED_CODE }, 401);
     return json({ success: true }, 200, out);
   }
 
@@ -298,14 +316,15 @@ export function createAppAuth(config: AppAuthConfig) {
     if (accessToken) {
       const verdict = await verify(accessToken);
       if (verdict === "valid") return json({ success: true }, 200);
-      if (verdict === "unknown") return json({ success: false, code: "SESSION_CHECK_UNAVAILABLE" }, 503);
+      if (verdict === "unknown") return json({ success: false, code: SESSION_CHECK_UNAVAILABLE_CODE }, 503);
     }
     const expired = () =>
       json({ success: false, code: SESSION_EXPIRED_CODE }, 401, accessToken ? [clearCookie(names.access)] : []);
 
     const out: string[] = [];
     const r = await refreshInto(cookieHeader, out);
-    if (!r.ok || !r.accessToken) return expired();
+    if (r.outcome === "unavailable") return json({ success: false, code: SESSION_CHECK_UNAVAILABLE_CODE }, 503);
+    if (r.outcome !== "ok") return expired();
     if ((await verify(r.accessToken)) === "invalid") return json({ success: false, code: SESSION_EXPIRED_CODE }, 401, [clearCookie(names.access)]);
     return json({ success: true }, 200, out);
   }

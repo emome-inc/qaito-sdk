@@ -15,6 +15,7 @@ export const ERROR_MESSAGES = {
   planHasReviewRecords: "モニタリング・評価の記録がある計画は削除できません",
   rateLimited: "レートリミットに達しました",
   mfaRequired: "MFA 認証が必要です",
+  oauthOrgMismatch: "別の組織でログインしています。このアプリを使う組織で入るには、いったんサインアウトしてから入り直してください。",
   invalidApiKey: "APIキーが無効です",
   organizationIdRequired: "X-Organization-Id ヘッダーが必須です",
   permissionDenied: "操作が許可されていません",

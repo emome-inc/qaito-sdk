@@ -46,6 +46,7 @@ export const SCOPED_MODULES = [
   "facility",
   "feedback",
   "forms",
+  "reception",
   "library",
   "life",
   "media",

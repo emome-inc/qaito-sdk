@@ -100,6 +100,18 @@ export type SystemAnnouncementInput = z.infer<typeof systemAnnouncementInputSche
 export const systemAnnouncementPatchSchema = partialForUpdate(systemAnnouncementFieldsSchema);
 export type SystemAnnouncementPatch = z.infer<typeof systemAnnouncementPatchSchema>;
 
+/** リリースノートの要約の上限（Piazza・Slack の知らせに並べる。行の数・1 行・全体の文字数） */
+export const RELEASE_NOTE_SUMMARY_MAX_LINES = 7;
+export const RELEASE_NOTE_SUMMARY_LINE_MAX = 80;
+export const RELEASE_NOTE_SUMMARY_TOTAL_MAX = 400;
+
+/** 要約の 1 行（アプリの名前と、そのアプリでざっくり何が変わったか） */
+export const releaseNoteSummaryLineSchema = z.object({
+  app: z.string().trim().min(1).max(30),
+  line: z.string().trim().min(1).max(RELEASE_NOTE_SUMMARY_LINE_MAX),
+});
+export type ReleaseNoteSummaryLine = z.infer<typeof releaseNoteSummaryLineSchema>;
+
 export const releaseNoteFrontMatterSchema = z
   .object({
     version: z.string().regex(QAITO_VERSION_RE),
@@ -109,6 +121,13 @@ export const releaseNoteFrontMatterSchema = z
     bfUi: z.string().regex(QAITO_VERSION_RE),
     /** 絵の題材（英語の句・`gen-release-note-thumbnails` が読む）。お知らせの行には入れない */
     thumbnail: z.string().trim().min(1).max(300).optional(),
+    summary: z
+      .array(releaseNoteSummaryLineSchema)
+      .min(1)
+      .max(RELEASE_NOTE_SUMMARY_MAX_LINES)
+      .refine((xs) => xs.reduce((n, x) => n + x.app.length + x.line.length, 0) <= RELEASE_NOTE_SUMMARY_TOTAL_MAX, {
+        message: "summary が長すぎる",
+      }),
   })
   .strict();
 export type ReleaseNoteFrontMatter = z.infer<typeof releaseNoteFrontMatterSchema>;

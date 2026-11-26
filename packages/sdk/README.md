@@ -487,6 +487,19 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.1 での変更
+
+口と型を足しただけで、今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。
+
+- **来社受付の口を足しました**: `reception.logs.*`（来社記録の一覧・1 件・受け付ける・消す）、`reception.notifyTargets.*`（事業所の通知先の一覧・足す・直す・消す・テスト送信）、`reception.permissionContext`
+- **権限を読む口と、権限の変更の案の口を足しました**
+  - 読む: `accessControl.members.access`（実効のアクセス）・`accessControl.groups.list` / `get`・`accessControl.permissionSets.list` / `get` / `availableScopes`
+  - 案: `accessControl.changePlans.create` / `list` / `get` / `apply`（`apply` で反映できるのは権限を下げるだけの案。上げる案は 403 と承認の URL を返し、管理コンソールで承認します）
+- **ライブラリ**: フォルダの直下の一覧 `library.nodes.children` を足しました。`library.nodes.assets.url` に省略できる `params`（`view=inline` で添付の PDF のプレビュー用）を足しました
+- **職員**: `staff.list` に事業所で絞る `facility_id` を足しました
+- **認証**: `QaitoOAuth.refreshTokenWithOutcome()` と型 `RefreshOutcome` を足しました。延長できない理由を「資格が無効（`invalid`）」と「確かめられない（`unavailable`・通信の失敗や 502 など）」に分けて返します。`refreshToken()` は今までどおり真偽を返します
+- 型 `LauncherView`・`LauncherExternalApp` と、来社受付の型（`ReceptionLog` ほか）を export しました
+
 ## 0.3.0 での変更
 
 互換のない変更を含みます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2）。

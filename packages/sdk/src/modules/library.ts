@@ -9,6 +9,8 @@ import type {
   LibraryAssetUploadUrl,
   LibraryAssetUploadUrlInput,
   LibraryAssetUrl,
+  LibraryAssetUrlQuery,
+  LibraryChildRow,
   LibraryDesignPreview,
   LibraryHelpTarget,
   LibraryMyAccess,
@@ -23,6 +25,7 @@ import type {
   LibraryShareUpdated,
   LibraryTree,
   LibraryVisibilityPreview,
+  ListLibraryChildrenQuery,
   MoveLibraryNodeInput,
   PreviewLibraryDesignInput,
   PublicLink,
@@ -59,6 +62,9 @@ export function createLibraryNamespace(tx: SdkTransport) {
       /** ノード 1 つ（本文・できること・非公開の根の名前・見せる人の数つき。as で本文を html / text / outline にして返す）GET /library/nodes/:id */
       get: (id: string, params?: GetLibraryNodeQuery) =>
         tx.request<LibraryNodeView>("GET", `/library/nodes/${pathParam(id, "id")}${buildQueryString(params)}`),
+      /** フォルダの直下の一覧（題名・作った人・作った日・更新日。並べ替え・50 件ずつ・錠つきは題名だけ）GET /library/nodes/:id/children */
+      children: (id: string, params?: ListLibraryChildrenQuery) =>
+        tx.request<LibraryChildRow[]>("GET", `/library/nodes/${pathParam(id, "id")}/children${buildQueryString(params)}`),
       /** フォルダ・ページを作る（組織の置き場には今は作れない）POST /library/nodes */
       create: (input: CreateLibraryNodeInput) => tx.request<LibraryNode>("POST", "/library/nodes", input),
       /** 題名・アイコン・カバー・テンプレートの印 PATCH /library/nodes/:id */
@@ -113,9 +119,9 @@ export function createLibraryNamespace(tx: SdkTransport) {
         /** ページの画像の一覧 GET /library/nodes/:id/assets */
         list: (id: string) =>
           tx.request<LibraryAsset[]>("GET", `/library/nodes/${pathParam(id, "id")}/assets`),
-        /** 画像の短期の署名 URL GET /library/nodes/:id/assets/:asset_id/url */
-        url: (id: string, assetId: string) =>
-          tx.request<LibraryAssetUrl>("GET", `/library/nodes/${pathParam(id, "id")}/assets/${pathParam(assetId, "assetId")}/url`),
+        /** 画像・添付ファイルの短期の署名 URL（view=inline で添付ファイル〔PDF〕のプレビュー用）GET /library/nodes/:id/assets/:asset_id/url */
+        url: (id: string, assetId: string, params?: LibraryAssetUrlQuery) =>
+          tx.request<LibraryAssetUrl>("GET", `/library/nodes/${pathParam(id, "id")}/assets/${pathParam(assetId, "assetId")}/url${buildQueryString(params)}`),
         /** 画像を消す PATCH /library/nodes/:id/assets/:asset_id/delete */
         remove: (id: string, assetId: string) =>
           tx.request<{ id: string }>("PATCH", `/library/nodes/${pathParam(id, "id")}/assets/${pathParam(assetId, "assetId")}/delete`),

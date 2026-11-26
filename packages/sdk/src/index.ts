@@ -1,7 +1,7 @@
 export { QaitoClient, QaitoError } from "./client.js";
 export type { QaitoClientOptions } from "./client.js";
 export { QaitoOAuth } from "./auth.js";
-export type { QaitoOAuthOptions, OAuthTokens, OAuthTokenStore } from "./auth.js";
+export type { QaitoOAuthOptions, OAuthTokens, OAuthTokenStore, RefreshOutcome } from "./auth.js";
 export { createQaitoLLM } from "./ai/provider.js";
 export type {
   ApiResponse,
@@ -60,6 +60,8 @@ export type {
   BuiltinAppOAuthClient,
   BuiltinAppView,
   OAuthTokensRevokeResult,
+  LauncherView,
+  LauncherExternalApp,
   Assessment,
   AssessmentDetail,
   CreateAssessmentInput,
@@ -480,6 +482,15 @@ export type {
   PhoneStats,
   PhoneRecordingUrl,
   PhoneRecordingPurgeResult,
+  ReceptionLog,
+  ReceptionLogKind,
+  ReceptionNotificationErrorCode,
+  ReceptionNotifyTarget,
+  ReceptionNotifyChannel,
+  CreateReceptionLogInput,
+  ListReceptionLogsParams,
+  CreateReceptionNotifyTargetInput,
+  UpdateReceptionNotifyTargetInput,
   Meeting,
   MeetingSummary,
   MeetingParticipant,

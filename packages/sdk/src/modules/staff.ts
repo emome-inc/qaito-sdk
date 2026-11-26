@@ -42,10 +42,11 @@ import type { SdkTransport } from "../transport.js";
 
 export function createStaffNamespace(tx: SdkTransport) {
   return {
-    list: (params?: { q?: string; status?: string }) => {
+    list: (params?: { q?: string; status?: string; facility_id?: string }) => {
       const qs = new URLSearchParams();
       if (params?.q) qs.set("q", params.q);
       if (params?.status) qs.set("status", params.status);
+      if (params?.facility_id) qs.set("facility_id", params.facility_id);
       const q = qs.toString();
       return tx.request<StaffMember[]>("GET", `/staff${q ? `?${q}` : ""}`);
     },

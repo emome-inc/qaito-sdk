@@ -168,6 +168,14 @@ export const employmentRuleCategoryOptions = [
   { value: "yuki_koyo", label: "有期雇用" },
 ] as const;
 
+export const commuteMethodOptions = [
+  { value: "walk", label: "徒歩" },
+  { value: "bicycle", label: "自転車" },
+  { value: "car", label: "自家用車" },
+  { value: "public", label: "公共交通機関" },
+  { value: "other", label: "その他" },
+] as const;
+
 export const createEmploymentSchema = z.object({
   employee_category: z.enum(["seishain", "muki_koyo", "yuki_koyo"]),
   social_insurance_category: z

@@ -161,6 +161,8 @@ export const PHONE_CALL_MEMO_MAX = 2000;
 /** 番号のメモ（台帳に当たらない番号に付ける・E-CALL の電話帳の「顧客メモ」） */
 export const PHONE_CALLER_NOTE_MAX = 500;
 export const PHONE_SUMMARY_MAX = 4000;
+/** 要約の件名（一覧の太字の 1 行）。AI が要約と同じ 1 回の呼び出しで作る */
+export const PHONE_TITLE_MAX = 100;
 export const PHONE_RETENTION_DAYS_MIN = 7;
 export const PHONE_RETENTION_DAYS_MAX = 730;
 export const PHONE_RETENTION_DAYS_DEFAULT = 90;
@@ -862,6 +864,8 @@ export type PhoneRecordingContents = {
   readonly callId: string;
   readonly hasRecording: boolean;
   readonly transcript: string | null;
+  /** 要約の件名（短い 1 行）。古い受電・AI が作れなかったときは null */
+  readonly title: string | null;
   readonly summary: string | null;
   readonly purgedAt: string | null;
 };

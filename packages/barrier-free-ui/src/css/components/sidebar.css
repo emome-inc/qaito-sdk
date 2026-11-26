@@ -39,6 +39,7 @@
   text-overflow: ellipsis;
 }
 .bf-sidebar__toggle {
+  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

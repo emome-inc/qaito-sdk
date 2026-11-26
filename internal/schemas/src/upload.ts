@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APP_LOGO_MAX_BYTES, APP_LOGO_MIME } from "./app-branding";
-import { LIBRARY_ASSET_ALLOWED_MIME, LIBRARY_ASSET_MAX_BYTES } from "./library";
+import { LIBRARY_ATTACHMENT_MAX_BYTES, LIBRARY_PAGE_FILE_MIME } from "./library";
 import { PORTAL_LINK_IMAGE_MAX_BYTES } from "./portal-links";
 import { ANNOUNCEMENT_THUMBNAIL_MAX_BYTES, ANNOUNCEMENT_THUMBNAIL_MIME } from "./announcements";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./recreation";
 
 /** staging の用途。s3_key の prefix になり、許可 MIME・サイズ上限もこれで決まる */
-export const UPLOAD_PURPOSES = ["kaipoke_records", "intake_xlsx", "app_logo", "portal_link_image", "library_asset", "direct_debit_result", "kokuhoren_notice", "kyotaku_plan_origin", "clinical_record_source", "face_photo", "own_face_photo", "announcement_thumbnail", "recreation_document", "recreation_image"] as const;
+export const UPLOAD_PURPOSES = ["kaipoke_records", "intake_xlsx", "app_logo", "app_wide_logo", "portal_link_image", "library_asset", "direct_debit_result", "kokuhoren_notice", "kyotaku_plan_origin", "clinical_record_source", "face_photo", "own_face_photo", "announcement_thumbnail", "recreation_document", "recreation_image"] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 export const uploadPurposeSchema = z.enum(UPLOAD_PURPOSES);
@@ -31,8 +31,9 @@ export const UPLOAD_ALLOWED_MIME: Record<UploadPurpose, readonly string[]> = {
     "application/vnd.ms-excel",
   ],
   app_logo: APP_LOGO_MIME,
+  app_wide_logo: APP_LOGO_MIME,
   portal_link_image: APP_LOGO_MIME,
-  library_asset: LIBRARY_ASSET_ALLOWED_MIME,
+  library_asset: LIBRARY_PAGE_FILE_MIME,
   direct_debit_result: ["text/plain"],
   kokuhoren_notice: ["text/plain", "text/csv", "application/pdf"],
   kyotaku_plan_origin: ["application/pdf", "image/jpeg", "image/png"],
@@ -52,8 +53,9 @@ export const UPLOAD_MAX_BYTES: Record<UploadPurpose, number> = {
   kaipoke_records: 20 * 1024 * 1024,
   intake_xlsx: 20 * 1024 * 1024,
   app_logo: APP_LOGO_MAX_BYTES,
+  app_wide_logo: APP_LOGO_MAX_BYTES,
   portal_link_image: PORTAL_LINK_IMAGE_MAX_BYTES,
-  library_asset: LIBRARY_ASSET_MAX_BYTES,
+  library_asset: LIBRARY_ATTACHMENT_MAX_BYTES,
   direct_debit_result: 10 * 1024 * 1024,
   kokuhoren_notice: 20 * 1024 * 1024,
   kyotaku_plan_origin: 20 * 1024 * 1024,
