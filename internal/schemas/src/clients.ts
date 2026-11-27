@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
 import { normalizeKanaName } from "./kana";
+import { normalizePersonName } from "./person-name";
 import { planCreationKindValues } from "./client-service-plans";
 
 export const genderOptions = [
@@ -45,8 +46,8 @@ export const createClientSchema = z.object({
 
   status: z.enum(clientStatusValues).default("active"),
 
-  family_name: z.string({ error: "姓（漢字）は必須です" }).min(1, "姓（漢字）は必須です"),
-  given_name: z.string().min(1, "名（漢字）は必須です").optional(),
+  family_name: z.string({ error: "姓（漢字）は必須です" }).overwrite(normalizePersonName).min(1, "姓（漢字）は必須です"),
+  given_name: z.string().overwrite(normalizePersonName).min(1, "名（漢字）は必須です").optional(),
   family_name_kana: z.string().transform(normalizeKanaName).optional(),
   given_name_kana: z.string().transform(normalizeKanaName).optional(),
 

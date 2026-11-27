@@ -335,6 +335,12 @@ export const unconfirmRenkeiEventSchema = z.object({
   reason: z.string().trim().min(1, "理由を入力してください").max(500),
 });
 
+const renkeiClaimMonthField = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, "算定する月は YYYY-MM-01 形式です")
+  .optional()
+  .nullable();
+
 export const createRenkeiEventSchema = z.object({
   clientId: uuid("clientId"),
   facilityId: recordFacilityIdField,
@@ -350,6 +356,7 @@ export const createRenkeiEventSchema = z.object({
   participants: jsonbArrayOrRecordNullable,
   body: z.string().max(8000).optional().nullable(),
   extraData: jsonbNullable,
+  claimMonth: renkeiClaimMonthField,
 }).superRefine((v, ctx) => {
   const needsEpisode = v.eventType === "nyuin_joho_teikyo" || v.eventType === "taiin_joho_juryo" || v.eventType === "taiin_conference";
   if (needsEpisode && !isTaiinKyodoShido(v) && !v.hospitalizationEpisodeId) {
@@ -375,6 +382,7 @@ const renkeiEventShape = z.object({
   participants: jsonbArrayOrRecordNullable,
   body: z.string().max(8000).optional().nullable(),
   extraData: jsonbNullable,
+  claimMonth: renkeiClaimMonthField,
 });
 export const updateRenkeiEventSchema = renkeiEventShape.partial();
 export type UpdateRenkeiEventInput = z.infer<typeof updateRenkeiEventSchema>;

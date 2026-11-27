@@ -201,6 +201,14 @@ export function isHumanGrantableScope(scope: string): boolean {
   return HUMAN_GRANTABLE_SCOPE_SET.has(scope);
 }
 
+const SYSTEM_MEMBER_GRANTABLE_SCOPE_SET = new Set<string>(
+  GRANTABLE_SCOPES.filter((s) => !DEVICE_SCOPES.includes(s) && s !== ALL_SCOPES_SENTINEL),
+);
+
+export function isSystemMemberGrantableScope(scope: string): boolean {
+  return SYSTEM_MEMBER_GRANTABLE_SCOPE_SET.has(scope);
+}
+
 /** scopes 配列に全権限センチネル `"*"` が含まれるか。 */
 export function isAllScopes(scopes: readonly string[] | null | undefined): boolean {
   return Array.isArray(scopes) && scopes.includes(ALL_SCOPES_SENTINEL);

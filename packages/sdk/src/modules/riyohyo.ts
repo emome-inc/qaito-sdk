@@ -1,15 +1,36 @@
 
 import type {
+  AnalyzeReturnedProvisionSheetInput,
   AttachCareplanLinkServiceOfficeFacilityInput,
   CareplanLinkServiceOffice,
+  ComputeRiyohyoBeppyoInput,
   CreateCareplanLinkServiceOfficeInput,
   CreateRiyohyoMonthInput,
+  DraftRiyohyoMonthInput,
+  DraftRiyohyoMonthsInput,
+  DraftRiyohyoMonthsResult,
+  DraftedRiyohyoMonth,
+  ImportRiyohyoActualsInput,
+  ImportServiceOfficeFromNationalInput,
   ListCareplanLinkServiceOfficesQuery,
   ListRiyohyoMonthsQuery,
+  NationalServiceOffice,
+  RecordRiyohyoDeliveryInput,
   RegisterCareplanLinkFacilityServiceOfficeInput,
+  ReturnedProvisionSheetDraft,
+  RiyohyoActualImportResult,
+  RiyohyoBeppyoComputation,
+  RiyohyoDelivery,
+  RiyohyoLinkage,
+  RiyohyoLinkageQuery,
   RiyohyoMonth,
+  RiyohyoMonthBoard,
+  RiyohyoMonthBoardQuery,
   RiyohyoMonthDetail,
   RiyohyoMonthOpInput,
+  SaveRiyohyoMonthGridInput,
+  SavedRiyohyoMonthGrid,
+  SearchNationalServiceOfficesQuery,
   UpdateRiyohyoMonthInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
@@ -49,6 +70,34 @@ export function createRiyohyoNamespace(tx: SdkTransport) {
       /** POST /care-plan/riyohyo/months/:id/reopen — 開き直し（承認した職員の ID が要る） */
       reopen: (monthId: string, input?: RiyohyoMonthOpInput) =>
         tx.request<RiyohyoMonth>("POST", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/reopen`, input),
+      saveGrid: (monthId: string, input: SaveRiyohyoMonthGridInput) =>
+        tx.request<SavedRiyohyoMonthGrid>("PUT", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/grid`, input),
+      deliveries: {
+        list: (monthId: string) =>
+          tx.request<RiyohyoDelivery[]>("GET", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/deliveries`),
+        create: (monthId: string, input: RecordRiyohyoDeliveryInput) =>
+          tx.request<{ id: string }>("POST", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/deliveries`, input),
+      },
+      actuals: {
+        import: (monthId: string, input: ImportRiyohyoActualsInput) =>
+          tx.request<RiyohyoActualImportResult>("POST", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/actuals/import`, input),
+      },
+      analyzeReturnedSheet: (monthId: string, input: AnalyzeReturnedProvisionSheetInput) =>
+        tx.request<ReturnedProvisionSheetDraft>("POST", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/returned-sheet/analyze`, input),
+      computeBeppyo: (monthId: string, input?: ComputeRiyohyoBeppyoInput) =>
+        tx.request<RiyohyoBeppyoComputation>("POST", `/care-plan/riyohyo/months/${pathParam(monthId, "monthId")}/beppyo/compute`, input),
+    },
+    board: (params: RiyohyoMonthBoardQuery) =>
+      tx.request<RiyohyoMonthBoard>("GET", `/care-plan/riyohyo/board${buildQueryString(params)}`),
+    print: (params: { targetMonth: string; kind: "riyohyo" | "riyohyo_beppyo" | "provision"; careManagerId?: string; facilityId?: string; clientId?: string }): Promise<Blob> =>
+      tx.requestBlob("GET", `/care-plan/riyohyo/print${buildQueryString(params)}`),
+    linkage: (params: RiyohyoLinkageQuery) =>
+      tx.request<RiyohyoLinkage>("GET", `/care-plan/riyohyo/linkage${buildQueryString(params)}`),
+    drafts: {
+      create: (input: DraftRiyohyoMonthInput) =>
+        tx.request<DraftedRiyohyoMonth>("POST", "/care-plan/riyohyo/drafts", input),
+      bulk: (input: DraftRiyohyoMonthsInput) =>
+        tx.request<DraftRiyohyoMonthsResult>("POST", "/care-plan/riyohyo/drafts/bulk", input),
     },
     serviceOffices: {
       /** GET /careplan-link/service-offices — 第6/7表に載せるサービス提供事業所の名簿（facilityId・officeNumber・unlinked で絞り込み） */
@@ -63,6 +112,10 @@ export function createRiyohyoNamespace(tx: SdkTransport) {
       /** POST /careplan-link/service-offices/:id/facility — 他社として入っている名簿の行を自社の事業所に結ぶ（結ばれている行は 409） */
       attachFacility: (serviceOfficeId: string, input: AttachCareplanLinkServiceOfficeFacilityInput) =>
         tx.request<CareplanLinkServiceOffice>("POST", `/careplan-link/service-offices/${pathParam(serviceOfficeId, "serviceOfficeId")}/facility`, input),
+      searchNational: (params: SearchNationalServiceOfficesQuery) =>
+        tx.request<NationalServiceOffice[]>("GET", `/careplan-link/service-offices/national${buildQueryString(params)}`),
+      importNational: (input: ImportServiceOfficeFromNationalInput) =>
+        tx.request<{ office: CareplanLinkServiceOffice; created: boolean }>("POST", "/careplan-link/service-offices/import-national", input),
     },
   };
 }

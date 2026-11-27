@@ -1,3 +1,4 @@
+import type { SystemMemberAuthor } from "./system-members";
 import { z } from "zod";
 
 export const channelTypeValues = ["public", "private", "dm", "group_dm"] as const;
@@ -69,6 +70,8 @@ export type MessageEvent = {
   actor_id?: string;
   /** membership_changed で出入りした人 */
   target_user_id?: string;
+  /** membership_changed で出入りしたシステムのメンバー（招待・外す・自動の参加） */
+  system_member_id?: string;
   /** notifications_read で、そのチャンネルの通知を既読にした件数 */
   read_count?: number;
   /** notifications_created の宛先（配る側だけが使う。本人の接続へ流すときは外す） */
@@ -229,6 +232,29 @@ export const addMemberSchema = z.object({
   userId: uuidField.optional(),
 });
 export type AddMemberInput = z.infer<typeof addMemberSchema>;
+
+export const addChannelSystemMemberSchema = z.object({
+  systemMemberId: uuidField,
+});
+export type AddChannelSystemMemberInput = z.infer<typeof addChannelSystemMemberSchema>;
+
+/**
+ * チャンネルに参加しているシステムのメンバー（GET /message/channels/:channelId/system-members）。
+ * 人の参加者の一覧・人数には混ぜない（画面は「システム」の印つきの段で描く）。@ の候補もこの一覧から出す。
+ * `via`: invited = 招待の行 / default-channel = 既定のチャンネル（全員参加とみなす）/ dm = DM・グループ DM（居るとみなす）
+ */
+export type MessageChannelSystemMember = {
+  id: string;
+  name: string;
+  /** null なら同梱の既定の顔 */
+  iconUrl: string | null;
+  /** 既定のメンバー（旧い言葉 `@CoCo`・`@qaito` が当たる先） */
+  isDefault: boolean;
+  via: "invited" | "default-channel" | "dm";
+};
+
+/** 招待の候補（GET /message/system-members・Piazza に入れる有効なメンバー） */
+export type MessageInvitableSystemMember = { id: string; name: string; iconUrl: string | null; isDefault: boolean };
 
 /**
  * PATCH /message/channels/:id
@@ -558,7 +584,7 @@ export function toMessageAuthorKind(v: unknown): MessageAuthorKind {
   return v === "qaito" || v === "system" ? v : "user";
 }
 
-export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note"] as const;
+export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception"] as const;
 export type MessageSystemSource = (typeof MESSAGE_SYSTEM_SOURCES)[number];
 
 /** DB の値を出どころに絞る（system 以外・知らない値は null） */
@@ -569,7 +595,7 @@ export function toMessageSystemSource(v: unknown): MessageSystemSource | null {
 export const postSystemNoticeSchema = z.object({
   channelId: z.string().uuid(),
   content: pgText(z.string().trim().min(1).max(MESSAGE_CONTENT_MAX_LENGTH)),
-  source: z.enum(MESSAGE_SYSTEM_SOURCES),
+  source: z.enum(MESSAGE_SYSTEM_SOURCES).optional(),
   /** 出どころの行（電話受付なら受電 ID） */
   sourceId: z.string().uuid(),
 });
@@ -692,6 +718,7 @@ export type MessageRowView = {
   questionId: string | null;
   /** Qaito の投稿の根拠（Qaito 以外は null） */
   qaitoSources: MessageQaitoSource[] | null;
+  systemMemberId: string | null;
 };
 
 /** `users` はリアクションした人（付けた順・全員）。ユーザー行が引けない人は `name: null` */
@@ -718,6 +745,8 @@ export type MessageParentPreview = MessageAuthorFields & {
 /** 投稿（一覧・単票・検索）。投稿者・リアクション・添付などを同梱する */
 export type MessageView = MessageRowView & {
   author: MessageAuthor | null;
+  /** 書いたシステムのメンバーの見え方（名前とアイコン・一覧から引く）。人の投稿は null */
+  systemMember: SystemMemberAuthor | null;
   askedBy: MessageAuthor | null;
   reactions: MessageReactionSummary[];
   attachments: MessageAttachmentSummary[];

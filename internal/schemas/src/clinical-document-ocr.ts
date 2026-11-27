@@ -23,3 +23,10 @@ export type ClinicalDocumentOcrResult = {
 
 export const clinicalSourceStagedIdsSchema = z.array(z.uuid()).max(4)
   .refine((ids) => new Set(ids).size === ids.length);
+
+/**
+ * 臨床情報の元の書類（staging の用途 `clinical_record_source`）の MIME と上限。紙を撮った画像か PDF。
+ * ブラウザの事前の足切り・clinical-record の core と OCR・用途の宣言（`clinical-record/upload-purposes.ts`）が同じ値を引く
+ */
+export const CLINICAL_RECORD_SOURCE_MIME: readonly string[] = ["application/pdf", "image/jpeg", "image/png"];
+export const CLINICAL_RECORD_SOURCE_MAX_BYTES = 18 * 1024 * 1024;

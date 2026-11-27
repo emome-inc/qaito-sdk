@@ -55,6 +55,37 @@ export const careLevels = [
 ] as const;
 export type CareLevel = (typeof careLevels)[number];
 
+/**
+ * 要介護状態区分コード（数字 2 桁・国保連 共通編 項番14）。12 要支援1・13 要支援2・21〜25 要介護1〜5。
+ * 利用票の月（`riyohyo_months.care_level_code`）と国保連の CSV が使う。写しの正はここ 1 か所
+ * （claims の `claims-csv/forms/_codes.ts` の同じ表は、あとでここを読むように付け替える）。
+ */
+export const CARE_LEVEL_CODE_BY_LEVEL: Readonly<Record<CareLevel, string>> = {
+  support1: "12",
+  support2: "13",
+  care1: "21",
+  care2: "22",
+  care3: "23",
+  care4: "24",
+  care5: "25",
+};
+
+/** 総合事業の「事業対象者」の区分コード（06） */
+export const JIGYO_TAISHO_CARE_LEVEL_CODE = "06";
+
+/** 区分（`care1` など）→ 2 桁のコード。知らない値は null */
+export function careLevelCodeOf(level: string | null | undefined): string | null {
+  if (!level) return null;
+  return (CARE_LEVEL_CODE_BY_LEVEL as Record<string, string>)[level] ?? null;
+}
+
+/** 2 桁のコード → 区分（`care1` など）。事業対象者（06）・知らない値は null */
+export function careLevelOfCode(code: string | null | undefined): CareLevel | null {
+  if (!code) return null;
+  for (const [level, c] of Object.entries(CARE_LEVEL_CODE_BY_LEVEL)) if (c === code) return level as CareLevel;
+  return null;
+}
+
 export const scaleClasses = ["normal", "large1", "large2"] as const;
 export type ScaleClass = (typeof scaleClasses)[number];
 
@@ -119,6 +150,11 @@ export const additionGroups = [
   "kango_oral_link",
   "tokubetsu_chiiki",
   "chusankan_shokibo",
+  "kyotaku_tokutei_1",
+  "kyotaku_tokutei_2",
+  "kyotaku_tokutei_3",
+  "kyotaku_tokutei_a",
+  "kyotaku_iryo_kaigo_renkei",
 ] as const;
 export type AdditionGroup = (typeof additionGroups)[number];
 
@@ -223,6 +259,35 @@ const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInf
   kango_oral_link: { label: "口腔連携強化加算", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13", "63"] },
   tokubetsu_chiiki: { label: "特別地域加算", itemCodesByServiceType: {} },
   chusankan_shokibo: { label: "中山間地域等における小規模事業所加算", itemCodesByServiceType: {} },
+  kyotaku_tokutei_1: {
+    exclusiveSet: "kyotaku_tokutei",
+    label: "特定事業所加算(Ⅰ)（居宅介護支援）",
+    filingDescription: "主任介護支援専門員 2 人以上・常勤の介護支援専門員 3 人以上・24 時間の連絡体制・要介護 3〜5 の利用者が 4 割以上などの要件を満たして届け出た事業所です。",
+    itemCodesByServiceType: { "43": ["434002"] },
+  },
+  kyotaku_tokutei_2: {
+    exclusiveSet: "kyotaku_tokutei",
+    label: "特定事業所加算(Ⅱ)（居宅介護支援）",
+    filingDescription: "主任介護支援専門員 1 人以上・常勤の介護支援専門員 3 人以上・24 時間の連絡体制などの要件を満たして届け出た事業所です。",
+    itemCodesByServiceType: { "43": ["434003"] },
+  },
+  kyotaku_tokutei_3: {
+    exclusiveSet: "kyotaku_tokutei",
+    label: "特定事業所加算(Ⅲ)（居宅介護支援）",
+    filingDescription: "主任介護支援専門員 1 人以上・常勤の介護支援専門員 2 人以上・24 時間の連絡体制などの要件を満たして届け出た事業所です。",
+    itemCodesByServiceType: { "43": ["434004"] },
+  },
+  kyotaku_tokutei_a: {
+    exclusiveSet: "kyotaku_tokutei",
+    label: "特定事業所加算(A)（居宅介護支援）",
+    filingDescription: "主任介護支援専門員 1 人以上・常勤の介護支援専門員 1 人以上（他の事業所との連携で 24 時間の連絡体制）などの要件を満たして届け出た事業所です。",
+    itemCodesByServiceType: { "43": ["434006"] },
+  },
+  kyotaku_iryo_kaigo_renkei: {
+    label: "特定事業所医療介護連携加算（居宅介護支援）",
+    filingDescription: "前々年度 3 月〜前年度 2 月に、退院・退所で病院等と連携した回数が 35 回以上・ターミナルケアマネジメント加算の算定が 15 回以上で、特定事業所加算(Ⅰ)〜(Ⅲ)を算定している事業所です。実績は加算の表で数えて見せます。",
+    itemCodesByServiceType: { "43": ["434005"] },
+  },
 };
 
 /** 種別軸の宣言から和集合（`itemCodes`）を機械生成する（カタログ内での二重管理を作らない）。 */
@@ -307,6 +372,17 @@ export const officeNumberStructureSchema = z
 
 /** createBatch(input) */
 
+const riyohyoMonthCertFields = {
+  certValidFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  certValidTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  kubunShikyuLimitUnits: z.number().int().min(0).max(999999).nullish(),
+  limitPeriodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  limitPeriodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  careLevelChange: z
+    .object({ careLevelCode: z.string().max(2), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+    .nullish(),
+};
+
 export const createRiyohyoMonthSchema = z.object({
   clientId: z.string().uuid(),
   carePlanId: z.string().uuid().nullish(),
@@ -314,6 +390,7 @@ export const createRiyohyoMonthSchema = z.object({
   hokenshaNo: z.string().regex(/^\d{6}$/).nullish(),
   hihokenshaNo: z.string().regex(/^[H0-9][0-9]{9}$/).nullish(),
   careLevelCode: z.string().max(2).nullish(),
+  ...riyohyoMonthCertFields,
   facilityId: recordFacilityIdField,
 });
 export type CreateRiyohyoMonthBody = z.infer<typeof createRiyohyoMonthSchema>;
@@ -324,6 +401,7 @@ export const updateRiyohyoMonthHeaderSchema = z.object({
   hihokenshaNo: z.string().regex(/^[H0-9][0-9]{9}$/).nullish(),
   careLevelCode: z.string().max(2).nullish(),
   carePlanId: z.string().uuid().nullish(),
+  ...riyohyoMonthCertFields,
 });
 export type UpdateRiyohyoMonthHeaderBody = z.infer<typeof updateRiyohyoMonthHeaderSchema>;
 
@@ -777,16 +855,36 @@ export const userPaymentToolInputSchema = userPaymentInputSchema.omit({ matched:
 export const receivableStatuses = ["unpaid", "partial", "settled"] as const;
 export type ReceivableStatus = (typeof receivableStatuses)[number];
 
-export const compliancePeriodKinds = ["bcp", "gyakutai", "teicho", "jinketsu", "pt_kajo"] as const;
+export const compliancePeriodKinds = ["bcp", "gyakutai", "teicho", "jinketsu", "pt_kajo", "unei_kijun", "tokutei_shuchu"] as const;
 export type CompliancePeriodKind = (typeof compliancePeriodKinds)[number];
+
+/** 居宅介護支援（43）の事業所だけが選べる区分 */
+export const KYOTAKU_ONLY_COMPLIANCE_KINDS = ["unei_kijun", "tokutei_shuchu"] as const satisfies readonly CompliancePeriodKind[];
+
+/** 居宅介護支援（43）の事業所か */
+function isKyotakuShienServiceType(serviceTypeCode: string | null | undefined): boolean {
+  return serviceTypeCode === "43";
+}
 
 export const compliancePeriodRetroPolicies = ["none", "to_event_month", "to_discovery_month"] as const;
 export type CompliancePeriodRetroPolicy = (typeof compliancePeriodRetroPolicies)[number];
 
-/** 事業所のサービス種類で並ぶ区分。訪問看護（13・63）は訪問回数超過等減算も持つ */
+/** 事業所のサービス種類で並ぶ区分。訪問看護（13・63）は訪問回数超過等減算、居宅介護支援（43）は運営基準減算・特定事業所集中減算も持つ */
 export function complianceKindsFor(serviceTypeCode: string | null | undefined): CompliancePeriodKind[] {
   const base: CompliancePeriodKind[] = ["bcp", "gyakutai", "teicho", "jinketsu"];
-  return isNursingServiceType(serviceTypeCode) ? [...base, "pt_kajo"] : base;
+  if (isNursingServiceType(serviceTypeCode)) return [...base, "pt_kajo"];
+  if (isKyotakuShienServiceType(serviceTypeCode)) return [...base, ...KYOTAKU_ONLY_COMPLIANCE_KINDS];
+  return base;
+}
+
+/**
+ * その事業所で、この区分の期間を始めてよいか（保存の口が見る）。
+ * いまは居宅介護支援だけの区分（運営基準減算・特定事業所集中減算）だけを確かめる。
+ * ほかの区分はこれまでどおり事業所の種類を見ない。
+ */
+export function isComplianceKindAllowedFor(kind: CompliancePeriodKind, serviceTypeCode: string | null | undefined): boolean {
+  if ((KYOTAKU_ONLY_COMPLIANCE_KINDS as readonly string[]).includes(kind)) return isKyotakuShienServiceType(serviceTypeCode);
+  return true;
 }
 
 /**
@@ -817,12 +915,16 @@ function evidenceKeysValid(kind: CompliancePeriodKind, evidence: Record<string, 
  * - BCP・虐待防止: 所定単位数の 1%（-1/100）
  * - 定員超過・人員欠如: 所定単位数の 70%
  * - 訪問回数超過等減算: 理学療法士等の訪問 1 回につき 8 単位（介護予防の 12 月超は 15 単位）
+ * - 運営基準減算（居宅介護支援）: 所定単位数の 50%。2 か月以上続くと所定単位数は算定しない（告示20 イ注6）
+ * - 特定事業所集中減算（居宅介護支援）: 1 月につき 200 単位（告示20 イ注10）
  */
 export const COMPLIANCE_DEDUCTIONS = {
   ratePercent: 1,
   multiplierPercent: 70,
   ptKajoUnitsPerVisit: 8,
   ptKajoYoboOver12UnitsPerVisit: 15,
+  uneiKijunPercent: 50,
+  tokuteiShuchuUnitsPerMonth: 200,
 } as const;
 
 export const openCompliancePeriodInputSchema = z.object({
@@ -1140,6 +1242,42 @@ export const analyzeProvisionSheetSchema = z.object({
   year_month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
 });
 export type AnalyzeProvisionSheetBody = z.infer<typeof analyzeProvisionSheetSchema>;
+
+/** 一度に受けるケアプランデータ連携の CSV の数（利用票の組 UPPLAN + UPSIKYU + UPHOSOKU を、何組か） */
+export const PROVISION_PLAN_IMPORT_MAX_FILES = 30;
+
+export const importProvisionPlanCsvSchema = z.object({
+  facilityId: z.string().uuid(),
+  files: z
+    .array(z.object({ staged_id: z.string().uuid(), file_name: z.string().min(1).max(255) }))
+    .min(1)
+    .max(PROVISION_PLAN_IMPORT_MAX_FILES),
+});
+export type ImportProvisionPlanCsvBody = z.infer<typeof importProvisionPlanCsvSchema>;
+
+export const exportProvisionActualsCsvSchema = z.object({
+  facilityId: z.string().uuid(),
+  yearMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  replace: z.string().length(1).optional(),
+});
+export type ExportProvisionActualsCsvBody = z.infer<typeof exportProvisionActualsCsvSchema>;
+
+/** GET /claims/provision/plan-import/pending?facilityId= — 取り込めなかった（結び付け待ちの）利用者のまとまり */
+export const listProvisionPlanImportPendingQuerySchema = z.object({
+  facilityId: z.string().uuid(),
+});
+
+/** POST /claims/provision/plan-import/:fileId/groups/:groupNo/link — 結び付け待ちのまとまりを利用者に結んで予定に入れる */
+export const linkProvisionPlanImportSchema = z.object({
+  facilityId: z.string().uuid(),
+  clientId: z.string().uuid(),
+  /**
+   * 選んだ利用者にその月の被保険者証の登録が無く、CSV の番号と照らせないことを人が確かめた（true のときだけ結ぶ）。
+   * 登録があって番号が合わないときは、これを付けても結ばない（別の人の予定に書かない）
+   */
+  confirmNoInsuredNumber: z.boolean().optional(),
+});
+export type LinkProvisionPlanImportBody = z.infer<typeof linkProvisionPlanImportSchema>;
 
 /** 提供票の実績の 1 行（サービスコード単位。日 → 回数）。 */
 export const provisionActualLineSchema = z.object({

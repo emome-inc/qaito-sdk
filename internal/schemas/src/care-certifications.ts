@@ -7,6 +7,7 @@ import { partialForUpdate } from "./partial-for-update";
 export const careLevelSchema = z.enum([
   "support_1", "support_2",
   "care_1", "care_2", "care_3", "care_4", "care_5",
+  "jigyo_taisho",
 ]);
 
 export const dementiaLevelValues = ["01", "02", "03", "04", "05", "06", "07", "08"] as const;

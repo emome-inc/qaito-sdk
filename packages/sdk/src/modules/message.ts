@@ -29,9 +29,11 @@ import type {
   MessageChannelMember,
   MessageChannelNicknameResult,
   MessageChannelNotifyLevelResult,
+  MessageChannelSystemMember,
   MessageCustomEmoji,
   MessageCustomEmojiListItem,
   MessageDirectoryUser,
+  MessageInvitableSystemMember,
   MessageMentionTarget,
   MessageMessage,
   MessageMessageRow,
@@ -102,6 +104,17 @@ export function createMessageNamespace(tx: SdkTransport) {
         remove: (channelId: string, userId: string) =>
           tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/members/${pathParam(userId, "userId")}`),
       },
+      systemMembers: {
+        /** チャンネルに参加しているシステムのメンバー（@ の候補・一覧の「システム」の段）GET /message/channels/:channelId/system-members */
+        list: (channelId: string) =>
+          tx.request<MessageChannelSystemMember[]>("GET", `/message/channels/${pathParam(channelId, "channelId")}/system-members`),
+        /** システムのメンバーを招待（既定のチャンネル・DM・事業所チャンネルは不可）POST /message/channels/:channelId/system-members */
+        add: (channelId: string, systemMemberId: string) =>
+          tx.request<null>("POST", `/message/channels/${pathParam(channelId, "channelId")}/system-members`, { systemMemberId }),
+        /** システムのメンバーを外す DELETE /message/channels/:channelId/system-members/:systemMemberId */
+        remove: (channelId: string, systemMemberId: string) =>
+          tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/system-members/${pathParam(systemMemberId, "systemMemberId")}`),
+      },
       /** お気に入り POST /message/channels/:id/favorite */
       favorite: (id: string) =>
         tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/favorite`, {}),
@@ -117,6 +130,10 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** グループ DM に自分だけの呼び名を付ける・外す（nickname: null）PUT /message/channels/:id/nickname */
       setNickname: (id: string, input: SetMessageChannelNicknameInput) =>
         tx.request<MessageChannelNicknameResult>("PUT", `/message/channels/${pathParam(id, "id")}/nickname`, input),
+    },
+    systemMembers: {
+      /** 招待できるシステムのメンバー GET /message/system-members */
+      list: () => tx.request<MessageInvitableSystemMember[]>("GET", `/message/system-members`),
     },
     /** 投稿（スレッドは parentId） */
     messages: {

@@ -7,6 +7,8 @@ import type {
   CreateCareOfficeManagerInput,
   ExternalMasterImportInput,
   ExternalMasterImportResult,
+  LinkCareManagerStaffInput,
+  LinkCareOfficeFacilityInput,
   ListCareOfficeManagersParams,
   ListCareOfficesParams,
   MergeExternalMasterInput,
@@ -39,6 +41,8 @@ export function createCareOfficeNamespace(tx: SdkTransport) {
       /** 重なった事業所を統合する（id の所属ケアマネを intoId へ移し、id は統合済みとして削除）POST /care-office/offices/:id/merge */
       merge: (id: string, input: MergeExternalMasterInput) =>
         tx.request<CareOffice>("POST", `/care-office/offices/${pathParam(id, "id")}/merge`, input),
+      linkFacility: (id: string, input: LinkCareOfficeFacilityInput) =>
+        tx.request<CareOffice>("PUT", `/care-office/offices/${pathParam(id, "id")}/facility`, input),
       /** 居宅介護支援事業所の CSV 一括取込（dryRun=true は下見・エラーの行があると登録しない）POST /care-office/offices/import */
       import: (input: ExternalMasterImportInput) =>
         tx.request<ExternalMasterImportResult>("POST", "/care-office/offices/import", input),
@@ -59,6 +63,8 @@ export function createCareOfficeNamespace(tx: SdkTransport) {
         tx.request<CareOfficeManager>("PATCH", `/care-office/managers/${pathParam(id, "id")}`, input),
       /** ケアマネジャーを削除する（論理削除）DELETE /care-office/managers/:id */
       delete: (id: string) => tx.request<null>("DELETE", `/care-office/managers/${pathParam(id, "id")}`),
+      linkStaff: (id: string, input: LinkCareManagerStaffInput) =>
+        tx.request<CareOfficeManager>("PUT", `/care-office/managers/${pathParam(id, "id")}/staff`, input),
       /** ケアマネジャーの CSV 一括取込（所属は登録済みの事業所から探す・dryRun=true は下見）POST /care-office/managers/import */
       import: (input: ExternalMasterImportInput) =>
         tx.request<ExternalMasterImportResult>("POST", "/care-office/managers/import", input),

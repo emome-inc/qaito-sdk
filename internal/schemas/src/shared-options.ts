@@ -18,6 +18,7 @@ export const careLevelOptions = [
   { value: "care_3", label: "要介護3" },
   { value: "care_4", label: "要介護4" },
   { value: "care_5", label: "要介護5" },
+  { value: "jigyo_taisho", label: "事業対象者" },
 ] as const;
 
 export const serviceCategoryOptions = [

@@ -89,6 +89,7 @@ export type Client = {
   plan_creation_kind: "1" | "2" | "3" | null;
   /** 地域包括支援センター（委託元。`CareOffice` の officeKind = houkatsu） */
   houkatsu_office_id: string | null;
+  plan_request_notified_on: string | null;
   facility_id: string | null;
   kyotaku_facility_id: string | null;
   height_cm: number | null;
@@ -128,6 +129,23 @@ export type RecentClient = {
   facility_id: string | null;
   /** 登録日時（ISO 8601） */
   created_at: string;
+};
+
+export type MyCareClient = {
+  id: string;
+  name: string;
+  name_kana: string | null;
+  facility_id: string | null;
+  /** 担当になった日（YYYY-MM-DD・「前から」の行は null） */
+  assigned_from: string | null;
+  /** 居宅サービス計画作成区分（1 / 2 / 3） */
+  plan_creation_kind: string | null;
+};
+
+export type MyCareClients = {
+  linked: boolean;
+  care_manager_id: string | null;
+  clients: MyCareClient[];
 };
 
 export type UnassignedFacilityClient = {
@@ -189,6 +207,8 @@ export type CreateClientInput = {
   plan_creation_kind?: "1" | "2" | "3" | null;
   /** 地域包括支援センター（officeKind = houkatsu の事業所）。null で外す */
   houkatsu_office_id?: string | null;
+  /** 居宅サービス計画作成依頼（変更）届出年月日（YYYY-MM-DD）。null で消す */
+  plan_request_notified_on?: string | null;
   height_cm?: number | null;
   medication_management?: "self" | "facility" | "family" | null;
   bath_care_note?: string;
@@ -896,7 +916,7 @@ export type CareCertification = {
   id: string;
   organization_id: string;
   client_id: string;
-  care_level: "support_1" | "support_2" | "care_1" | "care_2" | "care_3" | "care_4" | "care_5";
+  care_level: "support_1" | "support_2" | "care_1" | "care_2" | "care_3" | "care_4" | "care_5" | "jigyo_taisho";
   service_category: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo";
   service_type_code: string | null;
   certified_date: string | null;
@@ -904,6 +924,8 @@ export type CareCertification = {
   valid_until: string | null;
   certification_status: "certified" | "applying" | "renewal_applying" | "change_applying";
   support_limit_amount: number | null;
+  /** 事業対象者（care_level = jigyo_taisho）の根拠の基本チェックリストの ID（無ければ null・便 3） */
+  basic_checklist_answer_id: string | null;
   /** 認知症高齢者の日常生活自立度（コード 01〜08: 01 自立 / 02 I / 03 IIa / 04 IIb / 05 IIIa / 06 IIIb / 07 IV / 08 M） */
   dementia_daily_living_level: string | null;
   /** 障害高齢者の日常生活自立度・寝たきり度（コード 01〜09: 01 自立 / 02 J1 / 03 J2 / 04 A1 / 05 A2 / 06 B1 / 07 B2 / 08 C1 / 09 C2） */
@@ -914,7 +936,7 @@ export type CareCertification = {
 };
 
 export type CreateCareCertificationInput = {
-  care_level: "support_1" | "support_2" | "care_1" | "care_2" | "care_3" | "care_4" | "care_5";
+  care_level: "support_1" | "support_2" | "care_1" | "care_2" | "care_3" | "care_4" | "care_5" | "jigyo_taisho";
   service_category?: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo";
   service_type_code?: string | null;
   certified_date?: string;
@@ -5729,6 +5751,15 @@ export type CareplanSchedule = {
   service_type: string | null;
   provider_name: string | null;
   memo: string | null;
+  service_office_id?: string | null;
+  /** サービス種類コード（2 桁） */
+  service_type_code?: string | null;
+  /** サービスコード（6 桁）。null なら利用票を起こすときに選ぶ */
+  service_code?: string | null;
+  /** 頻度（毎週・隔週 A・隔週 B・月 1 回） */
+  frequency?: "weekly" | "biweekly_a" | "biweekly_b" | "monthly";
+  /** 介護保険のサービスか（利用票に載せるか） */
+  is_insured?: boolean;
 };
 
 /** サービス担当者会議の出席者（第4表） */
@@ -5788,11 +5819,19 @@ export type UpdateCareplanConferenceInput = {
 export type CareplanProgressNote = {
   id: string;
   organizationId: string;
-  carePlanId: string;
+  /** 書いた事業所 */
+  facilityId: string | null;
+  carePlanId: string | null;
   clientId: string;
   /** 記録日（YYYY-MM-DD） */
   recordedOn: string;
   itemLabel: string | null;
+  /** 種類（visit / phone / conference / contact / document / other） */
+  kind: string;
+  /** 相手（本人・家族・事業所・医療機関 など） */
+  counterpart: string | null;
+  /** 訪問の場所 */
+  place: string | null;
   content: string;
   recordedBy: string | null;
   createdAt: string;
@@ -5805,14 +5844,262 @@ export type CreateCareplanProgressNoteInput = {
   facilityId?: string;
   recordedOn: string;
   itemLabel?: string;
+  /** 種類（visit / phone / conference / contact / document / other。省けば other） */
+  kind?: "visit" | "phone" | "conference" | "contact" | "document" | "other";
+  counterpart?: string;
+  place?: string;
   content: string;
 };
 
-/** PATCH /care-plan/plans/:id/progress-notes/:noteId リクエスト */
+/** PATCH /care-plan/plans/:id/progress-notes/:noteId・/kyotaku-plan/clients/:client_id/progress-notes/:note_id リクエスト */
 export type UpdateCareplanProgressNoteInput = {
   recordedOn?: string;
   itemLabel?: string | null;
+  kind?: "visit" | "phone" | "conference" | "contact" | "document" | "other";
+  counterpart?: string | null;
+  place?: string | null;
   content?: string;
+};
+
+/** 雛形・例文（`client.kyotaku_plan_phrases`・GET /kyotaku-plan/phrases） */
+export type KyotakuPlanPhrase = {
+  id: string;
+  /** 空なら組織で共有 */
+  facilityId: string | null;
+  /** 入っていれば本人だけ */
+  ownerUserId: string | null;
+  /** 作った人（共有の例文を直す・消せるのは作った本人か組織の管理者） */
+  createdByUserId: string | null;
+  /** 欄（wishes / policy / need / long_goal / short_goal / service_content / progress） */
+  field: string;
+  title: string;
+  body: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** 居宅のアセスメントの 1 つの欄の値 */
+export type KyotakuAssessmentAnswerValue = string | number | null;
+/** 項目のまとまり（項番 → 欄のキー → 値） */
+export type KyotakuAssessmentAnswerGroup = Record<string, Record<string, KyotakuAssessmentAnswerValue>>;
+
+/** アセスメントの材料のバイタル 1 件 */
+export type KyotakuMaterialVital = {
+  date: string;
+  bp: string | null;
+  pulse: number | null;
+  temp: string | null;
+  weight: string | null;
+  memo: string | null;
+};
+/** アセスメントの材料の記録 1 件（日々の記録・記録書Ⅱ） */
+export type KyotakuMaterialRecord = { date: string; kind: string; text: string };
+/** 材料の欄の見え方（ok のときだけ行がある・no_scope = 読む権限が無い・other_facility = 利用者の今の事業所の職員だけが見られる） */
+export type KyotakuMaterialVisibility = "ok" | "no_scope" | "other_facility";
+/** 材料の欄ごとの見え方 */
+export type KyotakuMaterialVisibilityMap = {
+  vitals: KyotakuMaterialVisibility;
+  careRecords: KyotakuMaterialVisibility;
+  nursing: KyotakuMaterialVisibility;
+};
+/** GET /assessment/clients/:client_id/kyotaku-materials（行は見え方が ok の欄だけ） */
+export type KyotakuAssessmentMaterials = {
+  from: string;
+  visibility: KyotakuMaterialVisibilityMap;
+  vitals?: KyotakuMaterialVital[];
+  careRecords?: KyotakuMaterialRecord[];
+  nursing?: KyotakuMaterialRecord[];
+};
+
+/** 居宅のアセスメント（課題分析標準項目 23 項目・GET /assessment/kyotaku-assessments/:id） */
+export type KyotakuAssessment = {
+  id: string;
+  clientId: string;
+  facilityId: string | null;
+  /** 項目の版（r5-10） */
+  formVersion: string;
+  /** 実施日（YYYY-MM-DD） */
+  assessedOn: string;
+  assessorStaffId: string | null;
+  reason: string;
+  certificationId: string | null;
+  /** draft（下書き）/ done（完了） */
+  status: string;
+  /** 項番 "1"〜"9" → 欄のキー → 値 */
+  basic: KyotakuAssessmentAnswerGroup;
+  /** 項番 "10"〜"23" → 欄のキー → 値 */
+  analysis: KyotakuAssessmentAnswerGroup;
+  summary: string | null;
+  previousId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+/** POST /assessment/clients/:client_id/kyotaku-assessments リクエスト */
+export type CreateKyotakuAssessmentInput = import("@qaito/schemas/kyotaku-assessment").CreateKyotakuAssessmentApi;
+/** PATCH /assessment/kyotaku-assessments/:id リクエスト */
+export type UpdateKyotakuAssessmentInput = import("@qaito/schemas/kyotaku-assessment").UpdateKyotakuAssessmentApi;
+/** POST /assessment/kyotaku-assessments/:id/copy リクエスト */
+export type CopyKyotakuAssessmentInput = import("@qaito/schemas/kyotaku-assessment").CopyKyotakuAssessmentApi;
+
+/** POST /kyotaku-plan/plans/:plan_id/conferences/:conference_id/calendar の結果（作ったカレンダーの予定） */
+export type CarePlanConferenceCalendarResult = { event_id: string };
+
+/** 予防の様式の表の欄（行の配列・形は @qaito/schemas/yobo-plans） */
+export type YoboRows = Record<string, unknown>[];
+/** 予防の様式のまとまりの欄（領域・チェックリストの該当数） */
+export type YoboRecord = Record<string, unknown>;
+
+/** 介護予防サービス・支援計画書（GET /kyotaku-plan/yobo-plans/:id・予防の様式） */
+export type YoboPlan = {
+  id: string;
+  facilityId: string | null;
+  clientId: string;
+  status: string;
+  planDate: string | null;
+  firstPlanDate: string | null;
+  creationKind: string | null;
+  certificationState: string | null;
+  supportLevel: string | null;
+  certifiedOn: string | null;
+  certValidFrom: string | null;
+  certValidUntil: string | null;
+  plannerName: string | null;
+  entrustOfficeName: string | null;
+  entrustOfficeAddress: string | null;
+  houkatsuCenterName: string | null;
+  goalDaily: string | null;
+  goalYearly: string | null;
+  areas: YoboRecord;
+  issues: YoboRows;
+  supports: YoboRows;
+  healthNotes: string | null;
+  fallbackPolicy: string | null;
+  overallPolicy: string | null;
+  checklistCounts: YoboRecord;
+  officeOpinion: string | null;
+  confirmedOn: string | null;
+  consentedOn: string | null;
+  consentedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type CreateYoboPlanInput = import("@qaito/schemas/yobo-plans").CreateYoboPlanApi;
+export type UpdateYoboPlanInput = import("@qaito/schemas/yobo-plans").UpdateYoboPlanApi;
+
+/** 介護予防支援・サービス評価表（GET /kyotaku-plan/yobo-evaluations/:id・予防の様式） */
+export type YoboEvaluation = {
+  id: string;
+  facilityId: string | null;
+  clientId: string;
+  yoboPlanId: string | null;
+  evaluatedOn: string | null;
+  plannerName: string | null;
+  goals: YoboRows;
+  overallPolicy: string | null;
+  officeOpinion: string | null;
+  planDecision: string | null;
+  nextCategory: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type CreateYoboEvaluationInput = import("@qaito/schemas/yobo-plans").CreateYoboEvaluationApi;
+export type UpdateYoboEvaluationInput = import("@qaito/schemas/yobo-plans").UpdateYoboEvaluationApi;
+
+/** 利用者基本情報（予防）（GET /kyotaku-plan/yobo-basic-infos/:id・予防の様式） */
+export type YoboBasicInfo = {
+  id: string;
+  facilityId: string | null;
+  clientId: string;
+  intakeId: string | null;
+  writtenOn: string | null;
+  writerName: string | null;
+  consultOn: string | null;
+  consultRoute: string | null;
+  consultKind: string | null;
+  currentPlace: string | null;
+  disabilityCertification: string | null;
+  housing: string | null;
+  economy: string | null;
+  visitorName: string | null;
+  visitorRelation: string | null;
+  emergencyContacts: YoboRows;
+  family: string | null;
+  lifeHistory: string | null;
+  currentLife: string | null;
+  dailySchedule: YoboRows;
+  hobbies: string | null;
+  community: string | null;
+  medicalHistory: YoboRows;
+  currentServices: YoboRows;
+  thirdPartyConsent: boolean | null;
+  thirdPartyConsentOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type CreateYoboBasicInfoInput = import("@qaito/schemas/yobo-plans").CreateYoboBasicInfoApi;
+export type UpdateYoboBasicInfoInput = import("@qaito/schemas/yobo-plans").UpdateYoboBasicInfoApi;
+
+/** 居宅の帳票の設定（GET /kyotaku-plan/form-settings/:facility_id・事業所ごと・無ければ既定） */
+export type KyotakuFormSettings = {
+  facilityId: string;
+  fontScale: "sm" | "md" | "lg";
+  showSignature: boolean;
+  consentText: string | null;
+  saved: boolean;
+  updatedAt: string | null;
+};
+/** PUT /kyotaku-plan/form-settings/:facility_id の入力（全部そろえて送る） */
+export type SaveKyotakuFormSettingsInput = {
+  fontScale: "sm" | "md" | "lg";
+  showSignature: boolean;
+  consentText?: string | null;
+};
+
+/** 相談受付（GET /kyotaku-plan/intakes/:id・利用者として登録する前でも書ける） */
+export type KyotakuIntake = {
+  id: string;
+  facilityId: string | null;
+  /** 受けた日（YYYY-MM-DD） */
+  receivedOn: string;
+  receivedByUserId: string | null;
+  /** self / family / houkatsu / hospital / care_office / municipality / other */
+  route: string;
+  consulterName: string | null;
+  consulterRelation: string | null;
+  personName: string;
+  personNameKana: string | null;
+  phone: string | null;
+  mainComplaint: string;
+  response: string | null;
+  /** open / contracted / closed */
+  status: string;
+  clientId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+/** POST /kyotaku-plan/intakes/:id/register-client の結果 */
+export type KyotakuIntakeRegistration = { intake: KyotakuIntake; client_id: string };
+/** POST /kyotaku-plan/intakes リクエスト */
+export type CreateKyotakuIntakeInput = import("@qaito/schemas/api/careplan").CreateKyotakuIntakeApi;
+/** PATCH /kyotaku-plan/intakes/:id リクエスト */
+export type UpdateKyotakuIntakeInput = import("@qaito/schemas/api/careplan").UpdateKyotakuIntakeApi;
+/** POST /kyotaku-plan/intakes/:id/register-client リクエスト */
+export type RegisterKyotakuIntakeClientInput = import("@qaito/schemas/api/careplan").RegisterKyotakuIntakeClientApi;
+
+/** POST /kyotaku-plan/phrases リクエスト */
+export type CreateKyotakuPlanPhraseInput = import("@qaito/schemas/api/careplan").CreateKyotakuPlanPhraseApi;
+/** PATCH /kyotaku-plan/phrases/:id リクエスト */
+export type UpdateKyotakuPlanPhraseInput = import("@qaito/schemas/api/careplan").UpdateKyotakuPlanPhraseApi;
+
+/** POST /kyotaku-plan/clients/:client_id/progress-notes リクエスト（carePlanId を省けば計画に結ばない） */
+export type CreateClientProgressNoteInput = CreateCareplanProgressNoteInput & { carePlanId?: string };
+
+/** GET /kyotaku-plan/clients/:client_id/progress-notes の絞り込み（期間は両端を含む） */
+export type ListClientProgressNotesQuery = {
+  from?: string;
+  to?: string;
+  kind?: "visit" | "phone" | "conference" | "contact" | "document" | "other";
 };
 
 /** POST /care-plan/plans/:id/needs リクエスト（第2表の 1 行・キーは camelCase） */
@@ -5849,6 +6136,26 @@ export type CareplanDetail = {
   overallPolicy: string | null;
   /** 生活援助中心型の理由 */
   lifeSupportReason: string | null;
+  /** 作成年月日 */
+  planDate: string | null;
+  /** 初回作成日 */
+  firstPlanDate: string | null;
+  /** 作成区分 */
+  creationKind: string | null;
+  /** 認定の状態 */
+  certificationState: string | null;
+  /** 認定審査会の意見 */
+  reviewBoardOpinion: string | null;
+  /** 生活援助中心型の算定理由 */
+  lifeSupportReasonCode: string | null;
+  /** 説明日 */
+  explainedOn: string | null;
+  /** 同意日 */
+  consentedOn: string | null;
+  /** 同意した人 */
+  consentedBy: string | null;
+  /** 交付日 */
+  deliveredOn: string | null;
   /** 状態 */
   status: string;
   /** 版数 */
@@ -5888,6 +6195,26 @@ export type CreateCareplanInput = {
   family_wishes?: string;
   overall_policy?: string;
   life_support_reason?: string;
+  /** 作成年月日 */
+  plan_date?: string;
+  /** 初回作成日 */
+  first_plan_date?: string;
+  /** 作成区分 */
+  creation_kind?: "first" | "referral" | "continuing";
+  /** 認定の状態 */
+  certification_state?: "certified" | "applying";
+  /** 認定審査会の意見 */
+  review_board_opinion?: string;
+  /** 生活援助中心型の算定理由 */
+  life_support_reason_code?: "living_alone" | "family_disability" | "other";
+  /** 説明日 */
+  explained_on?: string;
+  /** 同意日 */
+  consented_on?: string;
+  /** 同意した人 */
+  consented_by?: string;
+  /** 交付日 */
+  delivered_on?: string;
   effective_from?: string;
   effective_until?: string;
   needs?: Omit<CareplanNeed, "id" | "care_plan_id">[];
@@ -6088,18 +6415,146 @@ export type KyotakuClientPlanList = {
   overlaps: KyotakuPlanOverlap[];
 };
 
+/** GET /kyotaku-plan/home — 居宅介護のホームの「今月やること」の件数。読めなかったソースの件数はキーごと無い */
+export type KyotakuHomeCounts = {
+  /** mine = 自分の担当 / all = 見える利用者全部（ケアマネの名簿と結ばれていなければ all） */
+  view: string;
+  linked: boolean;
+  /** 今月（YYYY-MM・JST） */
+  year_month: string;
+  /** 認定の期限が近い（30 日以内と切れたもの・在籍の利用者） */
+  cert_expiring?: number;
+  /** 今月のモニタリングがまだ */
+  monitoring_missing?: number;
+  /** true のとき monitoring_missing は見える利用者全部の数（担当で絞る口がまだ無い） */
+  monitoring_counts_all: boolean;
+  /** 翌月の予定がまだ（利用票が無い・下書き） */
+  plan_not_ready?: number;
+  /** 今月の交付がまだ（利用者へ渡した記録が無い） */
+  not_delivered?: number;
+  /** 前月の実績がそろっていない */
+  actuals_incomplete?: number;
+  /** ケアプランの期限（30 日以内と切れたもの） */
+  plan_expiring?: number;
+  /** 説明と同意の日が無い今のケアプラン */
+  plan_no_consent?: number;
+};
+
 /** POST /careplan-link/files/:id/link・/rows/:rowNo/link の結果（結び付けた行・結び付け待ちの行・全部結び付けたか） */
-export type UpplanLinkSummary = {
+export type ReceivedPlanLinkSummary = {
   linked: number;
   pending: number;
   imported: boolean;
 };
 
 /** POST /careplan-link/files/:id/rows/:rowNo/link リクエスト */
-export type LinkUpplanRowInput = import("@qaito/schemas/api/careplan-link").LinkUpplanRowApi;
+export type LinkReceivedPlanRowInput = import("@qaito/schemas/api/careplan-link").LinkReceivedPlanRowApi;
 
-/** GET /careplan-link/upplan/pending の 1 行（被保険者番号は下 4 桁だけ） */
-export type PendingUpplanRow = {
+export type ExportCareplanLinkRiyohyoSetInput = import("@qaito/schemas/api/careplan-link").ExportCareplanLinkRiyohyoSetInput;
+/** GET /careplan-link/export/sets/:setKey のクエリ */
+export type DownloadCareplanLinkSetQuery = import("@qaito/schemas/api/careplan-link").DownloadCareplanLinkSetQuery;
+
+export type CareplanLinkReceivedPlanImportResult = {
+  /** outcome: stored / duplicate / file_name / kind_not_supported / decode_failed / empty / other_office / not_found / no_kyo1 */
+  files: { fileName: string; kind: string | null; outcome: string; fileId: string | null }[];
+  plans: { fileId: string; rows: number; link: ReceivedPlanLinkSummary | null; linkError: string | null }[];
+};
+
+export type ImportCareplanLinkActualsInput = import("@qaito/schemas/api/careplan-link").ImportCareplanLinkActualsInput;
+/** POST /careplan-link/import/:fileId/groups/:groupNo/link の入力 */
+export type LinkCareplanLinkActualsGroupInput = import("@qaito/schemas/api/careplan-link").LinkCareplanLinkActualsGroupInput;
+/** まとまりの結び付けの状態 */
+export type CareplanLinkActualsGroupLink = import("@qaito/schemas/api/careplan-link").ActualsGroupLink;
+
+/** 取り込んだファイル 1 本の結果（outcome: stored / duplicate / file_name / kind_not_supported / decode_failed / empty / other_office / not_found） */
+export type CareplanLinkActualsImportFile = { fileName: string; kind: string | null; outcome: string; fileId: string | null; skippedRows: number };
+/** 利用票に入れたまとまり */
+export type CareplanLinkActualsImported = { fileId: string; groupNo: number; riyohyoMonthId: string; lines: number; unmatchedLines: number };
+/** 入れられなかったまとまり（reason: invalid_key / month_not_found / month_ambiguous / office_unknown / not_written） */
+export type CareplanLinkActualsPendingResult = { fileId: string; groupNo: number; reason: string; detail: string | null };
+
+/** POST /careplan-link/import の結果 */
+export type CareplanLinkActualsImportResult = {
+  files: CareplanLinkActualsImportFile[];
+  imported: CareplanLinkActualsImported[];
+  pending: CareplanLinkActualsPendingResult[];
+};
+
+/** GET /careplan-link/import/pending の 1 行（被保険者番号は下 4 桁だけ） */
+export type CareplanLinkPendingActualsGroup = {
+  fileId: string;
+  fileName: string | null;
+  receivedAt: string;
+  groupNo: number;
+  /** YYYY-MM */
+  yearMonth: string;
+  insurerNumber: string;
+  insuredNumberLast4: string;
+  serviceOfficeNumber: string;
+  lines: number;
+  reason: string;
+  detail: string | null;
+};
+
+/** 出した組 */
+export type CareplanLinkExportedSet = {
+  /** 出力年月日時（14 桁） */
+  setKey: string;
+  fromOffice: string;
+  toOffice: string;
+  serviceTypeCode: string;
+  files: { id: string; kind: string; fileName: string }[];
+  months: number;
+};
+
+/**
+ * POST /careplan-link/export の結果。出せなかったときは場所だけを返す（文字そのもの・氏名は返さない）。
+ * status ごとに入る欄: exported = sets・replaced・skippedLines・excluded・notRecorded・truncated /
+ * unmappable = cells / invalid = issues / empty = excluded
+ */
+/** MS932 に無い文字の場所（文字そのものは持たない） */
+export type CareplanLinkExportCell = { kind: string; row: number; no: number; at: number; clientId: string | null };
+/** 定義書の形の問題 */
+export type CareplanLinkExportIssue = { kind: string; row: number; no: number | null; code: string; clientId: string | null };
+
+export type CareplanLinkExportResult = {
+  status: "exported" | "unmappable" | "invalid" | "empty";
+  sets?: CareplanLinkExportedSet[];
+  replaced?: number;
+  skippedLines?: { noCode: number; notLinked: number };
+  excluded?: { monthId: string; clientId: string; reason: string }[];
+  notRecorded?: { monthId: string; code: string }[];
+  truncated?: boolean;
+  cells?: CareplanLinkExportCell[];
+  issues?: CareplanLinkExportIssue[];
+};
+
+/** POST /careplan-link/export/yobo リクエスト（予防の様式 1 人分を連携の CSV で出す・便 3） */
+export type ExportCareplanLinkYoboSetInput = import("@qaito/schemas/api/careplan-link").ExportCareplanLinkYoboSetInput;
+
+/**
+ * POST /careplan-link/export/yobo の結果。status ごとに入る欄: exported = setKey・fromOffice・toOffice・serviceTypeCode・files・replaced /
+ * unmappable = cells / invalid = issues / not_ready = reason（no_insured_number / no_plan_office / no_destination_number）
+ */
+export type CareplanLinkYoboExportResult = {
+  status: "exported" | "unmappable" | "invalid" | "not_ready";
+  setKey?: string;
+  fromOffice?: string;
+  toOffice?: string;
+  serviceTypeCode?: string;
+  files?: { id: string; kind: string; fileName: string }[];
+  replaced?: number;
+  cells?: CareplanLinkYoboExportCell[];
+  issues?: CareplanLinkYoboExportIssue[];
+  reason?: "no_insured_number" | "no_plan_office" | "no_destination_number";
+};
+/** 予防の CSV で MS932 に無い文字の場所（文字そのものは持たない） */
+export type CareplanLinkYoboExportCell = { kind: string; row: number; no: number; at: number };
+/** 予防の CSV の定義書の形の問題 */
+export type CareplanLinkYoboExportIssue = { kind: string; row: number; no: number | null; code: string };
+
+/** GET /careplan-link/plans/pending の 1 行（受けた計画書の結び付け待ち・被保険者番号は下 4 桁だけ） */
+export type PendingReceivedPlanRow = {
   fileId: string;
   rowNo: number;
   /** invalid_key / no_date / office_unknown / client_not_found / client_ambiguous / receive_failed / not_tried */
@@ -6830,6 +7285,13 @@ export type CreateRiyohyoMonthInput = {
   hokenshaNo?: string | null;
   hihokenshaNo?: string | null;
   careLevelCode?: string | null;
+  certValidFrom?: string | null;
+  certValidTo?: string | null;
+  kubunShikyuLimitUnits?: number | null;
+  limitPeriodStart?: string | null;
+  limitPeriodEnd?: string | null;
+  /** 月の途中で認定が変わる人の、変更後の要介護度のコードと変わる日 */
+  careLevelChange?: { careLevelCode: string; from: string } | null;
   facilityId?: string;
 };
 
@@ -6838,6 +7300,328 @@ export type UpdateRiyohyoMonthInput = {
   hihokenshaNo?: string | null;
   careLevelCode?: string | null;
   carePlanId?: string | null;
+  certValidFrom?: string | null;
+  certValidTo?: string | null;
+  kubunShikyuLimitUnits?: number | null;
+  limitPeriodStart?: string | null;
+  limitPeriodEnd?: string | null;
+  /** 月の途中で認定が変わる人の、変更後の要介護度のコードと変わる日 */
+  careLevelChange?: { careLevelCode: string; from: string } | null;
+};
+
+export type SaveRiyohyoMonthGridInput = {
+  lines: {
+    serviceOfficeId: string;
+    serviceCategory: "kaigo_hoken" | "sogo_jigyo";
+    serviceTypeCode?: string | null;
+    serviceCode?: string | null;
+    serviceName?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    /** 割引後単位数 */
+    unitValue: number;
+    discountRatePermille?: number | null;
+    taisCode?: string | null;
+    equipmentName?: string | null;
+    days: { day: number; plannedCount?: number; actualCount?: number }[];
+  }[];
+};
+
+export type SavedRiyohyoMonthGrid = { monthId: string; savedLines: number; keptLines: number };
+
+export type RiyohyoMonthBoardQuery = { targetMonth: string; careManagerId?: string; clientId?: string };
+
+/** 月の一覧の 1 行（利用者 × 月） */
+export type RiyohyoMonthBoardRow = {
+  clientId: string;
+  clientName: string;
+  careManagerId: string | null;
+  careManagerName: string | null;
+  monthId: string | null;
+  /** 利用票の状態（月が無ければ null） */
+  status: string | null;
+  deliveredAt: string | null;
+  lineCount: number;
+  /** サービスコードが入っていない行の数 */
+  unresolvedLines: number;
+  offices: {
+    serviceOfficeId: string;
+    name: string;
+    isOwnFacility: boolean;
+    lineCount: number;
+    planConfirmed: boolean;
+    actualReceived: boolean;
+    actualReturned: boolean;
+    actualState: RiyohyoOfficeActualState;
+    deliveredOn: string | null;
+    deliveredMethod: string | null;
+  }[];
+  clientDeliveredOn: string | null;
+  actualsComplete: boolean;
+  actualsIncomplete: boolean;
+  needsReopen: boolean;
+};
+
+export type RiyohyoMonthBoard = { targetMonth: string; rows: RiyohyoMonthBoardRow[] };
+
+export type RiyohyoDeliveryMethod = "handover" | "mail" | "fax" | "link_csv" | "internal";
+
+/** 渡した記録を足す（`POST /care-plan/riyohyo/months/:id/deliveries`） */
+export type AnalyzeReturnedProvisionSheetInput = {
+  base64_content: string;
+  mime_type: "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "application/pdf";
+  extra_parts?: string[];
+  /** 事業所番号で当たらなかったときの事業所（名簿の行） */
+  service_office_id?: string;
+};
+
+/** 実績の下書き（保存しない）。`lineId` が null の行は画面で選ぶ */
+export type ReturnedProvisionSheetDraft = {
+  monthId: string;
+  serviceOfficeId: string | null;
+  serviceOfficeName: string | null;
+  yearMonthMatches: boolean | null;
+  insuredNumberMatches: boolean | null;
+  read: { yearMonth: string | null; officeNumber: string | null };
+  lines: {
+    lineId: string | null;
+    serviceCode: string | null;
+    name: string;
+    startTime: string | null;
+    endTime: string | null;
+    days: Record<string, number>;
+  }[];
+};
+
+export type RecordRiyohyoDeliveryInput = {
+  recipientKind: "client" | "service_office";
+  serviceOfficeId?: string;
+  method: RiyohyoDeliveryMethod;
+  /** YYYY-MM-DD */
+  deliveredOn: string;
+  revision?: number;
+  /** 連携の CSV で渡したときの授受ログの ID（method = link_csv のときだけ。この月を出したファイル） */
+  exportFileId?: string;
+};
+
+export type ImportRiyohyoActualsInput = import("@qaito/schemas/riyohyo").ImportRiyohyoActualsInput;
+
+/** 当たらなかった実績の行 */
+export type RiyohyoImportedActualLine = { serviceCode: string; startTime: string | null; endTime: string | null; days: Record<string, number> };
+/** 書かなかった行（confirmed = 事業所が確定した行 / internal = 自社の事業所の行） */
+export type RiyohyoActualImportSkipped = { serviceCode: string; startTime: string | null; reason: "confirmed" | "internal" };
+
+/** POST /care-plan/riyohyo/months/:id/actuals/import の結果 */
+export type RiyohyoActualImportResult = {
+  monthId: string;
+  /** 実績を書いた行の数 */
+  lines: number;
+  unmatched: RiyohyoImportedActualLine[];
+  skipped: RiyohyoActualImportSkipped[];
+  /** 月を進めた先（交付済み → actual_recording）。進めなければ null */
+  advancedTo: string | null;
+};
+
+/** 渡した記録の 1 行 */
+export type RiyohyoDelivery = {
+  id: string;
+  riyohyoMonthId: string;
+  revision: number;
+  recipientKind: "client" | "service_office";
+  serviceOfficeId: string | null;
+  serviceOfficeName: string | null;
+  method: string;
+  deliveredOn: string;
+  deliveredByUserId: string | null;
+  createdAt: string;
+};
+
+export type RiyohyoOfficeActualState = "none" | "recording" | "received";
+
+export type RiyohyoLinkageQuery = { targetMonth: string; careManagerId?: string; facilityId?: string; clientId?: string };
+
+/** 予定の日の食い違い（basis = schedule〔日ごとの予定〕/ contract〔契約の利用曜日〕） */
+export type RiyohyoDayMismatch = {
+  basis: "schedule" | "contract";
+  plannedOnlyDays: number[];
+  expectedOnlyDays: number[];
+};
+
+/** 同じ組織の事業所とのつながり（居宅が作った月だけ） */
+export type RiyohyoLinkage = {
+  targetMonth: string;
+  months: {
+    monthId: string;
+    clientId: string;
+    clientName: string;
+    careManagerId: string | null;
+    status: string;
+    revision: number;
+    deliveredAt: string | null;
+    offices: {
+      serviceOfficeId: string;
+      name: string;
+      facilityId: string | null;
+      actualState: RiyohyoOfficeActualState;
+      mismatch: RiyohyoDayMismatch | null;
+    }[];
+    actualsComplete: boolean;
+    actualsIncomplete: boolean;
+    needsReopen: boolean;
+  }[];
+  counts: {
+    months: number;
+    actualsComplete: number;
+    actualsIncomplete: number;
+    needsReopen: number;
+    mismatched: number;
+    awaitingFacilityActuals: number | null;
+  };
+};
+
+export type RiyohyoDraftSource = "plan" | "previous" | "contract";
+
+/** 利用者 1 人の月の予定を起こす（`POST /care-plan/riyohyo/drafts`） */
+export type DraftRiyohyoMonthInput = {
+  clientId: string;
+  /** YYYY-MM（YYYY-MM-01 も可） */
+  targetMonth: string;
+  source?: RiyohyoDraftSource;
+};
+
+/** サービスコードの候補（コードが 1 つに決まらなかった行） */
+export type RiyohyoServiceCodeCandidate = { code: string; name: string; unitValue: number | null; limitTarget: boolean };
+
+/** 起こした月 */
+export type DraftedRiyohyoMonth = {
+  monthId: string;
+  clientId: string;
+  targetMonth: string;
+  source: RiyohyoDraftSource;
+  /** 新しく月を作ったか（false = 下書きで行の無い月に入れた） */
+  created: boolean;
+  header: {
+    hokenshaNo: string | null;
+    hihokenshaNo: string | null;
+    careLevelCode: string | null;
+    certValidFrom: string | null;
+    certValidTo: string | null;
+    kubunShikyuLimitUnits: number | null;
+    careLevelChange: { careLevelCode: string; from: string } | null;
+  };
+  lines: {
+    lineNo: number;
+    serviceOfficeId: string;
+    serviceTypeCode: string | null;
+    serviceCode: string | null;
+    serviceName: string | null;
+    startTime: string | null;
+    endTime: string | null;
+    unitValue: number;
+    plannedTotal: number;
+    /** コードが 1 つに決まらなかったときの候補 */
+    candidates: RiyohyoServiceCodeCandidate[];
+    /** 日を入れなかった理由（前月に毎週でない曜日があった＝隔週・月 1 回など）。入れた行は null */
+    daysNotCopied: "previous_not_weekly" | null;
+    /** 前月に 1 週だけ抜けた曜日があり、毎週とみなして全部の日に入れた（祝日・休みの週も入っている） */
+    previousWeekFilled: boolean;
+  }[];
+  /** 起こせなかったもの（名簿に結ばれていない自社の事業所の契約） */
+  warnings: { kind: "office_not_registered"; facilityId: string }[];
+};
+
+/** まとめて起こす（`POST /care-plan/riyohyo/drafts/bulk`・200 人まで） */
+export type DraftRiyohyoMonthsInput = {
+  targetMonth: string;
+  source?: RiyohyoDraftSource;
+  clientIds?: string[];
+  careManagerId?: string;
+};
+
+export type DraftRiyohyoMonthsResult = {
+  items: (
+    | { clientId: string; ok: true; monthId: string; unresolvedLines: number; notCopiedLines: number; weekFilledLines: number }
+    | { clientId: string; ok: false; code: string; reason: string | null }
+  )[];
+  created: number;
+  skipped: number;
+};
+
+/** 別表を計算する（`POST /care-plan/riyohyo/months/:id/beppyo/compute`・保存しない） */
+export type ComputeRiyohyoBeppyoInput = {
+  basis?: "planned" | "actual";
+  /** 事業所（名簿の行の ID）ごとの単価（百分の一円。10.90 円 = 1090） */
+  unitPrices?: Record<string, number>;
+};
+
+/** 単価の出どころ（input = 入力 / facility = 自社の事業所の地域区分 / saved = 保存した別表 / assumed = 10 円の仮） */
+export type RiyohyoUnitPriceSource = "input" | "facility" | "saved" | "assumed";
+
+export type RiyohyoBeppyoComputedRow = {
+  rowNo: number;
+  serviceOfficeId: string;
+  serviceTypeCode: string | null;
+  serviceCode: string;
+  serviceName: string | null;
+  unitValue: number;
+  count: number;
+  unitsTotal: number;
+  benefitMgmtUnits: number | null;
+  kubunLimitOverUnits: number | null;
+  kubunLimitInUnits: number | null;
+  isManuallyAllocated: boolean;
+  unitPriceHundredths: number;
+  unitPriceSource: RiyohyoUnitPriceSource;
+  totalCostYen: number;
+  benefitRatePercent: number;
+  insuranceBenefitYen: number;
+  kohiBenefitYen: number;
+  copayInsuredYen: number;
+  copayFullYen: number;
+};
+
+export type RiyohyoBeppyoSubtotal = {
+  serviceOfficeId: string;
+  serviceTypeCode: string | null;
+  unitsTotal: number;
+  limitTargetUnits: number;
+  kubunLimitOverUnits: number;
+  kubunLimitInUnits: number;
+  unitPriceHundredths: number;
+  totalCostYen: number;
+  insuranceBenefitYen: number;
+  kohiBenefitYen: number;
+  copayInsuredYen: number;
+  copayFullYen: number;
+};
+
+/** 別表の計算の結果 */
+export type RiyohyoBeppyoComputation = {
+  monthId: string;
+  basis: "planned" | "actual";
+  benefitRatePercent: number;
+  kohiBenefitRatePercent: number | null;
+  /** 区分支給限度基準額の出どころ（month = 月のヘッダ / master = 要介護度からマスタ / none = 分からない） */
+  limitSource: "month" | "master" | "none";
+  rows: RiyohyoBeppyoComputedRow[];
+  subtotals: RiyohyoBeppyoSubtotal[];
+  totals: {
+    unitsTotal: number;
+    limitTargetUnits: number;
+    limitUnits: number | null;
+    overUnits: number;
+    manualOverExcess: number;
+    totalCostYen: number;
+    insuranceBenefitYen: number;
+    kohiBenefitYen: number;
+    copayInsuredYen: number;
+    copayFullYen: number;
+  };
+  skippedLines: number;
+  unknownCodes: string[];
+  assumedPriceOffices: string[];
+  /** 種類支給限度は計算しない */
+  typeLimit: "not_computed";
 };
 
 /** 利用票の状態の操作の本文。開き直し（reopen）は approvedByStaffId が要る */
@@ -7468,6 +8252,9 @@ export type ClaimsDashboardFacilityBatch = {
   total_copay_yen: number;
 };
 
+/** GET /claims/dashboard/return-assess-rate の絞り込み（任意。facilityId でその事業所だけ） */
+export type ClaimsDashboardReturnAssessRateQuery = { facilityId?: string };
+
 /** GET /claims/dashboard/return-assess-rate */
 export type ClaimsDashboardReturnAssessRate = {
   since: string;
@@ -7555,6 +8342,38 @@ export type ClaimsKyufuMonth = {
   row_count: number;
 };
 export type ListClaimsKyufuMonthsQuery = { targetMonth?: string };
+
+/** GET /claims/kyufu/houkatsu-itaku の絞り込み（facilityId = 居宅の事業所 / month = 提供月 YYYY-MM） */
+export type ClaimsHoukatsuItakuQuery = { facilityId: string; month: string };
+
+/** 地域包括へ出す分の 1 利用者（lines = 事業所 × サービス種類の計画の単位数・給付管理票の明細と同じ束ね） */
+export type ClaimsHoukatsuItakuClient = {
+  client_id: string;
+  /**
+   * 地域包括へ出す理由（居宅の請求から外すのと同じ判定）。itaku = 委託（要支援・作成区分 3）/ jigyo_taisho = 事業対象者 /
+   * sogo_only = 要支援で、その月の確定した利用票が総合事業のサービスだけ（第１号介護予防支援）
+   */
+  kind: "itaku" | "jigyo_taisho" | "sogo_only";
+  client_name: string | null;
+  insurer_number: string | null;
+  insured_number: string | null;
+  care_level_code: string | null;
+  lines: { service_office_number: string | null; service_type_code: string | null; plan_units: number }[];
+  plan_units_total: number;
+};
+
+/** 地域包括ごとの束（件数 = client_count・区分ごと = counts。金額は持たない。houkatsu_office_id が null = 割り当てに地域包括が無い人） */
+export type ClaimsHoukatsuItakuGroup = {
+  houkatsu_office_id: string | null;
+  houkatsu_name: string | null;
+  houkatsu_office_number: string | null;
+  client_count: number;
+  /** itaku = 委託 / sogo = 事業対象者 と 総合事業だけの月 */
+  counts: { itaku: number; sogo: number };
+  clients: ClaimsHoukatsuItakuClient[];
+};
+
+export type ClaimsHoukatsuItakuMonth = { facility_id: string; month: string; groups: ClaimsHoukatsuItakuGroup[] };
 
 /** GET /claims/provision/* の絞り込み（yearMonth = 提供年月 YYYY-MM / facilityId = 作業文脈の事業所） */
 export type ClaimsProvisionQuery = { yearMonth?: string; facilityId?: string };
@@ -7894,6 +8713,88 @@ export type ClaimsProvisionPlanBulkUndoResult = {
   skipped: { clientId: string; reason: string }[];
 };
 
+export type ImportClaimsProvisionPlanCsvInput = {
+  facilityId: string;
+  files: { staged_id: string; file_name: string }[];
+};
+
+/** 取り込めなかったまとまり（利用者 × 月）。被保険者番号は下 4 桁だけ */
+export type ClaimsProvisionPlanImportPendingGroup = {
+  fileId: string;
+  fileName: string | null;
+  receivedAt: string | null;
+  groupNo: number;
+  /** YYYY-MM */
+  yearMonth: string;
+  insurerNumber: string;
+  insuredNumberLast4: string;
+  /** 居宅の事業所番号 */
+  planOfficeNumber: string;
+  lines: number;
+  /** invalid_key / client_not_found / client_ambiguous / not_this_facility / plan_not_editable / save_failed */
+  reason: string;
+  detail: string | null;
+};
+
+/** POST /claims/provision/plan-import の結果 */
+export type ClaimsProvisionPlanImportResult = {
+  files: {
+    fileName: string;
+    kind: string | null;
+    /** stored / duplicate / file_name / kind_not_supported / decode_failed / empty / other_office */
+    outcome: string;
+    fileId: string | null;
+    skippedRows: number;
+    otherOfficeRows: number;
+  }[];
+  imported: { fileId: string; groupNo: number; clientId: string; yearMonth: string; lines: number }[];
+  pending: ClaimsProvisionPlanImportPendingGroup[];
+};
+
+/** GET /claims/provision/plan-import/pending のクエリ */
+export type ListClaimsProvisionPlanImportPendingQuery = { facilityId: string };
+
+/** POST /claims/provision/plan-import/:fileId/groups/:groupNo/link の入力 */
+export type LinkClaimsProvisionPlanImportInput = {
+  facilityId: string;
+  clientId: string;
+  /** 結ぶ利用者にその月の被保険者証の登録が無く、照らせないことを人が確かめた（番号が違うときは true でも結ばない） */
+  confirmNoInsuredNumber?: boolean;
+};
+
+export type ExportClaimsProvisionActualsCsvInput = { facilityId: string; yearMonth: string; replace?: string };
+
+/** POST /claims/provision/actuals-export の結果。中身は返さない（授受ログの組の zip で受け取る） */
+export type ClaimsProvisionActualsExportResult =
+  | {
+      status: "exported";
+      sets: {
+        setKey: string;
+        partnerOfficeNumber: string;
+        fromOfficeNumber: string;
+        serviceTypeCode: string;
+        fileId: string;
+        fileName: string;
+        clients: number;
+        rows: number;
+      }[];
+      /** reason: no_insured_number / no_plan_office / plan_office_ambiguous / plan_office_internal / no_lines / no_service_type */
+      excluded: { clientId: string; reason: string }[];
+      unconfirmed: number;
+      skippedLines: { noCode: number; notLinked: number };
+      replaced: number;
+    }
+  | { status: "unmappable"; cells: { row: number; no: number; at: number; clientId: string | null }[] }
+  | { status: "invalid"; issues: { row: number; no: number | null; code: string; clientId: string | null }[] };
+
+/** POST /claims/provision/plan-import/:fileId/groups/:groupNo/link の結果（まだ入れられなければ link.status = pending と理由） */
+export type ClaimsProvisionPlanImportLinkResult = {
+  link:
+    | { status: "imported"; clientId: string; riyohyoMonthId: string; importedAt: string }
+    | { status: "pending"; reason: string; detail?: string | null };
+  fileImported: boolean;
+};
+
 /** GET /claims/provision/monthly-status — 事業所ごとの月次請求バッチ（status=null は未作成） */
 export type ClaimsMonthlyBatchStatus = {
   facilityId: string;
@@ -8080,6 +8981,9 @@ export type ClaimsFacilityAdditionList = {
 /** GET /claims/teigen-assignments/board の絞り込み（両方必須） */
 export type ClaimsTeigenBoardQuery = { facilityId: string; month: string };
 
+/** GET /claims/teigen-assignments/addition-board の絞り込み（clientId は任意・渡すとその利用者の行だけ） */
+export type ClaimsKyotakuAdditionBoardQuery = { facilityId: string; month: string; clientId?: string };
+
 /** GET /claims/teigen-assignments/board — 居宅介護支援の逓減の割当ボード */
 export type ClaimsTeigenBoard = {
   facility: { id: string; name: string; office_number: string | null };
@@ -8090,6 +8994,9 @@ export type ClaimsTeigenBoard = {
     caseload_count: number | null;
     confirmed_at: string | null;
     memo: string | null;
+    fte: number | null;
+    /** 自動割当で数えた件数（介護予防は 1/3） */
+    auto_count: number | null;
   } | null;
   clients: {
     client_id: string;
@@ -8202,6 +9109,86 @@ export type UpsertClaimsTeigenMonthlyInput = {
   caseloadBand?: "band1" | "band2" | "band3" | null;
   caseloadCount?: number | null;
   memo?: string;
+};
+
+export type ClaimsKyotakuAdditionCell = {
+  /** claim 算定する / candidate 候補（人の確定待ち）/ needs_decision 算定する月を人が決める / missing 材料が足りない / skip 人が算定しないと決めた / blocked 同じ月に算定できない / none 該当なし */
+  status: "claim" | "candidate" | "needs_decision" | "missing" | "skip" | "blocked" | "none";
+  itemCode: string | null;
+  messages: string[];
+};
+
+/** GET /claims/teigen-assignments/addition-board — 居宅介護支援の加算の表（事業所 × 月） */
+export type ClaimsKyotakuAdditionBoard = {
+  facility: { id: string; name: string; service_type_code: string | null };
+  month: string;
+  /** 43（居宅介護支援）だけ判定する。46 は false */
+  supported: boolean;
+  /**
+   * 居宅の請求に入れないので表に出していない担当の利用者の人数（請求と同じ判定）。
+   * itaku = 地域包括から委託を受けた要支援（作成区分 3）。sogo = 事業対象者 と、要支援でその月の確定した利用票が総合事業の行だけの人
+   */
+  excluded: { itaku: number; sogo: number };
+  /** 事業所の加算の届出と、医療介護連携の実績（43 のときだけ） */
+  office: {
+    tokutei_group: string | null;
+    tokutei_conflict: boolean;
+    iryo_filed: boolean;
+    iryo_actuals: { from: string; to: string; taiin_info_count: number; terminal_count: number };
+  } | null;
+  rows: {
+    client_id: string;
+    client_name: string;
+    has_service_actual: boolean;
+    cells: Record<"shokai" | "nyuin" | "taiin" | "tsuin" | "kinkyu" | "terminal" | "iryo", ClaimsKyotakuAdditionCell>;
+    shokai_candidate: { candidate: boolean; reasons: string[] };
+    confirmations: Partial<Record<"shokai" | "terminal", { decision: "claim" | "skip"; note: string | null; confirmed_at: string | null }>>;
+    /** 運営基準減算の候補（材料の欠け。減算するかは人が決める） */
+    unei_candidate: { candidate: boolean; reasons: string[] };
+  }[];
+};
+
+export type ClaimsKyotakuForm7Status = {
+  /** 提供年月（YYYY-MM） */
+  month: string;
+  /** 請求年月（YYYY-MM） */
+  billing_month: string;
+  /** その請求年月のバッチがあるか */
+  batch_found: boolean;
+  form7_count: number;
+  form7no2_count: number;
+  /** 止まっている明細（利用者ごと・理由つき） */
+  stopped: { client_id: string; client_name: string | null; reasons: string[] }[];
+};
+
+/** POST /claims/teigen-assignments/auto — 逓減の自動割当の入力 */
+export type ComputeClaimsTeigenAutoInput = {
+  facilityId: string;
+  month: string;
+  /** 常勤換算（省けば月次の表の値 → ケアマネの雇用の形から出した値） */
+  fte?: number;
+};
+
+/** POST /claims/teigen-assignments/auto — 逓減の自動割当の結果 */
+export type ClaimsTeigenAutoResult = {
+  fte: number;
+  fte_source: "input" | "monthly" | "care_managers";
+  count: number;
+  assigned: number;
+  kept_manual: number;
+  /** (ⅱ)/(ⅲ) の境目をまたぐので書かなかった利用者（人が決める） */
+  needs_decision_client_ids: string[];
+  held_elsewhere: number;
+};
+
+/** PUT /claims/teigen-assignments/addition-confirmation — 初回・ターミナルの算定する / しないの確定 */
+export type ConfirmClaimsKyotakuAdditionInput = {
+  facilityId: string;
+  clientId: string;
+  month: string;
+  additionKind: "shokai" | "terminal";
+  decision: "claim" | "skip";
+  note?: string;
 };
 
 /** POST /claims/annual/scale — 規模区分の手動登録 */
@@ -8568,7 +9555,7 @@ export type EndClaimsAdditionFilingInput = {
 /** GET /claims/billing-settings/facilities/:facilityId/compliance-periods */
 export type ClaimsCompliancePeriod = {
   id: string;
-  kind: "bcp" | "gyakutai" | "teicho" | "jinketsu" | "pt_kajo";
+  kind: "bcp" | "gyakutai" | "teicho" | "jinketsu" | "pt_kajo" | "unei_kijun" | "tokutei_shuchu";
   applies_from: string;
   applies_until: string | null;
   evidence: Record<string, boolean> | null;
@@ -8582,7 +9569,7 @@ export type ClaimsCompliancePeriod = {
 
 /** POST /claims/billing-settings/facilities/:facilityId/compliance-periods */
 export type OpenClaimsCompliancePeriodInput = {
-  kind: "bcp" | "gyakutai" | "teicho" | "jinketsu" | "pt_kajo";
+  kind: "bcp" | "gyakutai" | "teicho" | "jinketsu" | "pt_kajo" | "unei_kijun" | "tokutei_shuchu";
   appliesFrom: string;
   evidence?: Record<string, boolean> | null;
   retroPolicy?: "none" | "to_event_month" | "to_discovery_month";
@@ -9444,6 +10431,8 @@ export type ClinicalRenkeiEvent = {
   participants: Record<string, unknown> | null;
   body: string | null;
   extraData: Record<string, unknown> | null;
+  /** 算定する月（YYYY-MM-01・居宅介護支援の入院時情報連携・退院退所。人が決めたときだけ） */
+  claimMonth: string | null;
   recordedBy: string | null;
   /** 確定した時刻（訪問看護の退院時共同指導。null = 下書き） */
   confirmedAt: string | null;
@@ -9528,6 +10517,14 @@ export type UpdateNursingProgressInput = Partial<Omit<CreateNursingProgressInput
   contactReflected?: boolean;
 };
 export type ListDayNursingProgressQuery = { facilityId: string; date: string };
+
+export type NursingPrevious = {
+  clientId: string;
+  /** 前回の処置の日（YYYY-MM-DD）。無ければ null */
+  lastTreatmentDate: string | null;
+  /** 前回撮った写真（撮った日 + 日常の記録の写真の ID）。media:read が無い・写真が無ければ null */
+  lastPhoto: { serviceDate: string; photoMediaLogIds: string[] } | null;
+};
 
 /** 看護経過表の 1 件（看護経過そのもの。利用者名は持たない） */
 export type NursingChartEntry = Omit<DayNursingProgress, "clientName">;
@@ -9691,6 +10688,8 @@ export type CreateRenkeiEventInput = {
   participants?: Record<string, unknown> | null;
   body?: string | null;
   extraData?: Record<string, unknown> | null;
+  /** 算定する月（YYYY-MM-01）。居宅介護支援の入院時情報連携・退院退所の月を人が決めたときだけ */
+  claimMonth?: string | null;
 };
 export type UpdateRenkeiEventInput = Partial<Omit<CreateRenkeiEventInput, "facilityId">>;
 /** 退院時共同指導を 1 回で保存する口の入力（`POST /clinical-record/renkei-events/clients/:clientId/discharge-guidance`） */
@@ -9829,6 +10828,24 @@ export type CareplanLinkFile = {
 };
 export type ListCareplanLinkFilesQuery = { direction?: string; status?: string; partnerOfficeNumber?: string; targetMonth?: string; limit?: number; offset?: number };
 /** GET /careplan-link/service-offices — 第6/7表に載せるサービス提供事業所（他社は facilityId = null） */
+export type SearchNationalServiceOfficesQuery = { q: string; limit?: number };
+
+/** 全国の事業所マスタの 1 件を名簿に足す（`POST /careplan-link/service-offices/import-national`） */
+export type ImportServiceOfficeFromNationalInput = { eefulFacilityId: number };
+
+/** 全国の事業所マスタの 1 件（名簿に足す候補） */
+export type NationalServiceOffice = {
+  eefulFacilityId: number;
+  officeNumber: string | null;
+  name: string | null;
+  nameKana: string | null;
+  serviceType: string | null;
+  prefecture: string | null;
+  city: string | null;
+  /** もう名簿にある行（同じ事業所番号・枝番なし）。無ければ null */
+  rosterId: string | null;
+};
+
 export type CareplanLinkServiceOffice = {
   id: string;
   officeNumber: string;
@@ -11875,6 +12892,16 @@ export type DayserviceContactSheetPhoto = {
   recordedOn: string;
 };
 
+/** 連絡票のバイタルの 1 回の測定 */
+export type DayserviceContactSheetVitalMeasurement = {
+  /** 記録の時刻（ISO） */
+  recordedAt: string;
+  tempCelsius: string | null;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulse: number | null;
+};
+
 /** 今日の連絡票 1 行 */
 export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   clientId: string;
@@ -11884,6 +12911,8 @@ export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   pulse: number | null;
   /** その日に 2 回以上測った（体温・血圧・脈拍は最後の測定 = 再検の値） */
   vitalRechecked: boolean;
+  /** その日の測定を測った順に（体重だけの行は数えない）。上の体温・血圧・脈拍は最後の要素と同じ値 */
+  vitalMeasurements: DayserviceContactSheetVitalMeasurement[];
   weightKg: string | null;
   mealStaplePct: number | null;
   mealSidePct: number | null;
@@ -11980,6 +13009,68 @@ export type CreateCopayCertificateInput = {
 };
 
 export type UpdateCopayCertificateInput = Partial<CreateCopayCertificateInput>;
+
+export type AddressExceptionRegistration = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  /** 施設所在保険者番号 */
+  facilityInsurerNumber: string;
+  /** 施設の名前 */
+  facilityName: string | null;
+  /** 有効開始日 */
+  validFrom: string;
+  /** 有効終了日 */
+  validUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateAddressExceptionRegistrationInput = {
+  /** 施設所在保険者番号（6 桁） */
+  facilityInsurerNumber: string;
+  /** 住所地特例対象施設の名前（任意） */
+  facilityName?: string | null;
+  /** 有効開始日（YYYY-MM-DD） */
+  validFrom: string;
+  /** 有効終了日（YYYY-MM-DD。NULL は無期限） */
+  validUntil?: string | null;
+};
+
+export type UpdateAddressExceptionRegistrationInput = Partial<CreateAddressExceptionRegistrationInput>;
+
+export type BurdenLimitCertificate = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  /** 利用者負担段階 */
+  burdenStage: "1" | "2" | "3a" | "3b";
+  /** 食費の限度額 */
+  foodLimitYen: number | null;
+  /** 居住費の限度額 */
+  residenceLimitYen: number | null;
+  /** 有効開始日 */
+  validFrom: string;
+  /** 有効終了日 */
+  validUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateBurdenLimitCertificateInput = {
+  /** 利用者負担段階（1=第1段階 / 2=第2段階 / 3a=第3段階① / 3b=第3段階②） */
+  burdenStage: "1" | "2" | "3a" | "3b";
+  /** 食費の負担限度額（円/日） */
+  foodLimitYen?: number | null;
+  /** 居住費（滞在費）の負担限度額（円/日・使う部屋の種類の額） */
+  residenceLimitYen?: number | null;
+  /** 有効開始日（YYYY-MM-DD） */
+  validFrom: string;
+  /** 有効終了日（YYYY-MM-DD。NULL は無期限） */
+  validUntil?: string | null;
+};
+
+export type UpdateBurdenLimitCertificateInput = Partial<CreateBurdenLimitCertificateInput>;
 
 /** 公費受給者証（0〜3 件/人） — client.kohi_certificates */
 export type KohiCertificate = {
@@ -12159,6 +13250,17 @@ export type MessageChannelMember = {
   joinedAt: string;
 };
 
+export type MessageChannelSystemMember = {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  /** 既定のメンバー（旧い言葉 `@CoCo`・`@qaito` が当たる先） */
+  isDefault: boolean;
+  via: "invited" | "default-channel" | "dm";
+};
+/** 招待できるシステムのメンバー（Piazza に入れる有効なメンバー） */
+export type MessageInvitableSystemMember = { id: string; name: string; iconUrl: string | null; isDefault: boolean };
+
 /** リアクションした人。`name` はユーザー行が引けないとき null */
 export type MessageReactionUser = { id: string; name: string | null };
 
@@ -12229,6 +13331,7 @@ export type MessageMessageRow = {
   questionId: string | null;
   /** Qaito の答えの根拠の投稿（5 件まで・ID だけ。Qaito 以外は null） */
   qaitoSources: MessageQaitoSource[] | null;
+  systemMemberId: string | null;
 };
 
 /** 投稿の発言者の種類（user = 人 / qaito = AI の答え / system = 自動の通知〔表示「電話受付」〕）。正本は `@qaito/schemas/message` の messageAuthorKindValues */
@@ -12241,6 +13344,8 @@ export type MessageQaitoSource = { messageId: string; channelId: string; parentI
 /** 投稿（一覧・単票・検索）。投稿者・リアクション・添付などを同梱する */
 export type MessageMessage = MessageMessageRow & {
   author: MessageAuthor | null;
+  /** 書いたシステムのメンバーの見え方（名前とアイコン・一覧から引く。iconUrl が null なら同梱の既定の顔）。人の投稿は null */
+  systemMember: { id: string; name: string; iconUrl: string | null } | null;
   /** Qaito の答えを頼んだ人（Qaito 以外・退職では null） */
   askedBy: MessageAuthor | null;
   reactions: MessageReactionSummary[];
@@ -13483,6 +14588,7 @@ export type CareOffice = {
   memo: string | null;
   /** 統合した先（統合された側だけ・統合された側は削除済み） */
   mergedIntoId: string | null;
+  facilityId: string | null;
   /** 所属するケアマネジャーの人数 */
   managerCount: number;
   deletedAt: string | null;
@@ -13547,6 +14653,7 @@ export type CareOfficeManager = {
   nameKana: string | null;
   /** 介護支援専門員番号（8 桁・未登録は null） */
   cmNumber: string | null;
+  staffId: string | null;
   phone: string | null;
   email: string | null;
   phoneE164: string | null;
@@ -13558,6 +14665,7 @@ export type CareOfficeManager = {
 };
 export type ListCareOfficeManagersParams = ListExternalMasterParams & {
   careOfficeId?: string;
+  staffId?: string;
   /** 担当を外れた人も含める */
   includeInactive?: boolean;
 };
@@ -13573,6 +14681,8 @@ export type CreateCareOfficeManagerInput = {
   memo?: string | null;
 };
 export type UpdateCareOfficeManagerInput = Partial<CreateCareOfficeManagerInput>;
+export type LinkCareManagerStaffInput = { staffId: string | null; cmNumber?: string | null };
+export type LinkCareOfficeFacilityInput = { facilityId: string | null };
 
 /** 関係先の電話番号 */
 export type ContactPartyPhone = {
@@ -14927,6 +16037,19 @@ export type ReceptionNotifyTarget = {
   lastTestErrorCode: ReceptionNotificationErrorCode | null;
 };
 
+export type ReceptionNotificationStatus = import("@qaito/schemas/reception").ReceptionNotificationStatus;
+/** 外へ送った記録の 1 行（1 試行 = 1 行・本文と宛先は持たない） */
+export type ReceptionNotification = {
+  id: string;
+  logId: string;
+  facilityId: string;
+  targetId: string | null;
+  channel: ReceptionNotifyChannel;
+  status: ReceptionNotificationStatus;
+  errorCode: ReceptionNotificationErrorCode | null;
+  attemptedAt: string;
+};
+
 /** POST /reception/notify-targets/:id/test の応答（テスト送信の結果。来訪者の情報は含まない） */
 export type ReceptionNotifyTestResult = import("@qaito/schemas/reception").ReceptionNotifyTestResult;
 
@@ -14934,6 +16057,8 @@ export type ReceptionNotifyTestResult = import("@qaito/schemas/reception").Recep
 export type CreateReceptionLogInput = import("@qaito/schemas/reception").CreateReceptionLogInput;
 /** GET /reception/logs */
 export type ListReceptionLogsParams = { facilityId?: string; limit?: number; offset?: number };
+/** GET /reception/notifications（失敗の確認は status: "failed"） */
+export type ListReceptionNotificationsParams = { facilityId?: string; logId?: string; status?: ReceptionNotificationStatus; limit?: number; offset?: number };
 /** POST /reception/facilities/:facilityId/notify-targets（channel ごとに宛先が排他。slack は webhookUrl を平文で渡す） */
 export type CreateReceptionNotifyTargetInput = import("@qaito/schemas/reception").CreateReceptionNotifyTargetInput;
 /** PATCH /reception/notify-targets/:id（宛先の種類は変えない。slack は webhookUrl で鍵を入れ替えられる） */

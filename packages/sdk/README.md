@@ -487,6 +487,23 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.2 での変更
+
+口と型を足し、いくつかの口に省略できる引数を足しました。今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。
+
+- **居宅介護の口を足しました**
+  - 居宅のアセスメント: `assessment.kyotakuAssessments.*`（一覧・材料・作る・1 件・直す・複製・前のアセスメントから下書き・消す）
+  - 居宅のホーム・支援経過・予防の計画: `careplan.home.get`・`careplan.clientProgressNotes.*`・`careplan.yoboPlans.*`（PDF を含む）・`careplan.yoboEvaluations.*`・`careplan.conferences.addToCalendar`
+  - 利用票・提供票: `riyohyo.board`・`print`・`linkage`・`drafts.create` / `bulk`・`months.saveGrid`・`months.deliveries.*`・`months.actuals.import`・`months.analyzeReturnedSheet`・`months.computeBeppyo`・`serviceOffices.searchNational` / `importNational`
+  - 請求: `claims.kyufu.houkatsuItaku`・`claims.provision.*`（連携の CSV の取込・実績の CSV の出力）・`claims.teigen.*`（加算の表・様式第七の状態・逓減の自動の割り当て・加算の確定）
+  - 利用者: `client.clients.mine`（自分の担当）・`insurance.addressExceptionRegistrations.*`（住所地特例）・`insurance.burdenLimitCertificates.*`（負担限度額認定証）
+- **ケアプランデータ連携**: `careplanLink.export` / `import` が使えるようになりました（前は将来の予約で 501）。`exportYobo`・`sets.download`・`receivedPlans.import` / `pending`・`actuals.pending` / `linkGroup` を足しました。結び付け待ちの一覧は `upplan.pending` から `receivedPlans.pending` に名前が替わりました（この口は前の版では準備中で、呼べませんでした）
+- **省略できる引数を足しました**: `claims.dashboard.returnAssessRate(params?)`（`facilityId` で事業所を 1 つに）・`monitoring.monitorings.missingCount(yearMonth, params?)`（`client_ids` で担当の利用者だけ）
+- **臨床情報**: `clinicalRecord.nursingProgress.listPrevious`（事業所 × 日の前回の看護経過）を足しました
+- **社内メッセージ**: `message.channels.systemMembers.list` / `add` / `remove` と `message.systemMembers.list` を足しました
+- **来社受付**: `reception.notifications.list` を足しました。通知先に Qaito Piazza のチャンネルを選べます
+- 型 `AddressExceptionRegistration`・`BurdenLimitCertificate`（と作る・直すときの入力の型）、`MessageChannelSystemMember`・`MessageInvitableSystemMember` を export しました
+
 ## 0.3.1 での変更
 
 口と型を足しただけで、今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。

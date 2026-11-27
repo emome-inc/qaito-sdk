@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SLACK_WEBHOOK_URL_PREFIX, isAllowedSlackWebhookUrl } from "./notify-channel";
 
 export const RECEPTION_LOG_KINDS = ["specific", "general", "delivery"] as const;
 export type ReceptionLogKind = (typeof RECEPTION_LOG_KINDS)[number];
@@ -14,7 +15,8 @@ export const RECEPTION_CREDENTIAL_VALUE_MAX = 1000;
  * - `no_target`: 事業所に有効な通知先が 1 件も無い
  * - `credential_missing`: 通知先は設定されているが鍵（Slack の Webhook URL）が無い・消えている
  * - `slack_failed`: Slack への送信そのものが失敗した（Webhook が 4xx/5xx・到達不可）
- * - `channel_unavailable`: まだ実装していないチャネル（email / line_group / piazza）の通知先しか無い
+ * - `channel_unavailable`: まだ実装していないチャネル（email / line_group）の通知先しか無い・Piazza のチャンネルが消えた / アーカイブされた
+ * - `piazza_failed`: Piazza への投稿が失敗した（チャンネルが使えない場合は `channel_unavailable`）
  * - `internal_error`: それ以外の予期しない失敗
  */
 export const RECEPTION_NOTIFICATION_ERROR_CODES = [
@@ -22,9 +24,27 @@ export const RECEPTION_NOTIFICATION_ERROR_CODES = [
   "credential_missing",
   "slack_failed",
   "channel_unavailable",
+  "piazza_failed",
   "internal_error",
 ] as const;
 export type ReceptionNotificationErrorCode = (typeof RECEPTION_NOTIFICATION_ERROR_CODES)[number];
+
+/**
+ * 外へ送った記録（`tool.reception_notifications`）の 1 試行の状態。Slack も Piazza（システムのメンバーの名義）も
+ * 受付の処理の中でその場で送るので、`sent` / `failed` だけが入る。
+ */
+export const RECEPTION_NOTIFICATION_STATUSES = ["sent", "failed"] as const;
+export type ReceptionNotificationStatus = (typeof RECEPTION_NOTIFICATION_STATUSES)[number];
+
+/** GET /reception/notifications（送った記録の一覧・失敗の確認用） */
+export const listReceptionNotificationsQuerySchema = z.object({
+  facilityId: z.string().uuid().optional(),
+  logId: z.string().uuid().optional(),
+  status: z.enum(RECEPTION_NOTIFICATION_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+export type ListReceptionNotificationsQuery = z.output<typeof listReceptionNotificationsQuerySchema>;
 
 const visitorLine = (max: number) =>
   z
@@ -67,12 +87,10 @@ export type ReceptionNotifyChannel = (typeof RECEPTION_NOTIFY_CHANNELS)[number];
 export const RECEPTION_NOTIFY_CREDENTIAL_KINDS = ["slack_webhook_url"] as const;
 export type ReceptionNotifyCredentialKind = (typeof RECEPTION_NOTIFY_CREDENTIAL_KINDS)[number];
 
-export const RECEPTION_SLACK_WEBHOOK_URL_PREFIX = "https://hooks.slack.com/";
+export const RECEPTION_SLACK_WEBHOOK_URL_PREFIX = SLACK_WEBHOOK_URL_PREFIX;
 
-/** Slack の Webhook URL か（宛先ドメイン固定。ほかは保存も送信もしない）。phone と同じ規律。 */
-export function isAllowedSlackWebhookUrl(url: string): boolean {
-  return url.startsWith(RECEPTION_SLACK_WEBHOOK_URL_PREFIX) && !/\s/.test(url);
-}
+/** Slack の Webhook URL か（宛先ドメイン固定。規律は電話受付と同じ 1 本・`./notify-channel`） */
+export { isAllowedSlackWebhookUrl };
 
 const notifyTargetCommon = {
   label: z.string().trim().max(RECEPTION_TARGET_LABEL_MAX).nullable().optional(),
@@ -165,6 +183,19 @@ export type ReceptionNotifyTarget = {
   readonly lastTestAt: string | null;
   /** 最後のテスト送信の失敗の種類（成功・未送信は null） */
   readonly lastTestErrorCode: ReceptionNotificationErrorCode | null;
+};
+
+/** 外へ送った記録の 1 行（1 試行 = 1 行。本文・宛先は持たない）。 */
+export type ReceptionNotification = {
+  readonly id: string;
+  readonly logId: string;
+  readonly facilityId: string;
+  /** 通知先が 1 件も無いときだけ null（status = failed・errorCode = no_target） */
+  readonly targetId: string | null;
+  readonly channel: ReceptionNotifyChannel;
+  readonly status: ReceptionNotificationStatus;
+  readonly errorCode: ReceptionNotificationErrorCode | null;
+  readonly attemptedAt: string;
 };
 
 /** テスト送信の結果（POST /reception/notify-targets/:id/test の応答）。 */

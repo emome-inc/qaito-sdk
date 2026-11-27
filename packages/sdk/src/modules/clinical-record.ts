@@ -31,6 +31,7 @@ import type {
   MatchDiagnosisNamesInput,
   NursingChart,
   NursingChartQuery,
+  NursingPrevious,
   SaveDischargeGuidanceInput,
   SaveDischargeGuidanceResult,
   SetVitalRecheckThresholdsInput,
@@ -215,6 +216,14 @@ export function createClinicalRecordNamespace(tx: SdkTransport) {
       listDay: (params: ListDayNursingProgressQuery) => {
         const qs = new URLSearchParams({ facilityId: params.facilityId, date: params.date }).toString();
         return tx.request<DayNursingProgress[]>("GET", `/clinical-record/nursing-progress/day?${qs}`);
+      },
+      /**
+       * 事業所 × 日の「前回」（その日より前の直近の処置の日と、直近に撮った写真）。本文は返さない
+       * GET /clinical-record/nursing-progress/previous?facilityId=uuid&date=YYYY-MM-DD
+       */
+      listPrevious: (params: ListDayNursingProgressQuery) => {
+        const qs = new URLSearchParams({ facilityId: params.facilityId, date: params.date }).toString();
+        return tx.request<NursingPrevious[]>("GET", `/clinical-record/nursing-progress/previous?${qs}`);
       },
       /**
        * 1 利用者の看護経過表（行 = 日・新しい順）と前回の処置

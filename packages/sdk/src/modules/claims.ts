@@ -24,6 +24,7 @@ import type {
   ClaimsDashboardOutstandingSummary,
   ClaimsDashboardReconciliationSummary,
   ClaimsDashboardReturnAssessRate,
+  ClaimsDashboardReturnAssessRateQuery,
   ClaimsEquipmentRentalStatement,
   ClaimsErrorCodeInfo,
   ClaimsFacilityAdditionList,
@@ -32,8 +33,13 @@ import type {
   ClaimsFacilitySummary,
   ClaimsFormOutput,
   ClaimsFormOutputQuery,
+  ClaimsHoukatsuItakuMonth,
+  ClaimsHoukatsuItakuQuery,
   ClaimsImportPreview,
   ClaimsInvoiceDetail,
+  ClaimsKyotakuAdditionBoard,
+  ClaimsKyotakuAdditionBoardQuery,
+  ClaimsKyotakuForm7Status,
   ClaimsKyufuMonth,
   ClaimsMasterVersion,
   ClaimsMonthlyBatchStatus,
@@ -44,6 +50,7 @@ import type {
   ClaimsPaperFormKind,
   ClaimsPaperFormsPdfQuery,
   ClaimsPaymentNotice,
+  ClaimsProvisionActualsExportResult,
   ClaimsProvisionConfirmResult,
   ClaimsProvisionListRow,
   ClaimsProvisionOcrDraft,
@@ -51,6 +58,9 @@ import type {
   ClaimsProvisionPlanBulkEdit,
   ClaimsProvisionPlanBulkPreview,
   ClaimsProvisionPlanBulkUndoResult,
+  ClaimsProvisionPlanImportLinkResult,
+  ClaimsProvisionPlanImportPendingGroup,
+  ClaimsProvisionPlanImportResult,
   ClaimsProvisionQuery,
   ClaimsProvisionSheet,
   ClaimsProvisionWriteResult,
@@ -68,6 +78,7 @@ import type {
   ClaimsStatement,
   ClaimsStatementCandidate,
   ClaimsStatementDetail,
+  ClaimsTeigenAutoResult,
   ClaimsTeigenBoard,
   ClaimsTeigenBoardQuery,
   ClaimsTransmissionOverview,
@@ -78,8 +89,10 @@ import type {
   ClaimsUserPayment,
   CloseClaimsCompliancePeriodInput,
   ComputeClaimsScaleEvidenceInput,
+  ComputeClaimsTeigenAutoInput,
   ConfirmClaimsBatchInput,
   ConfirmClaimsBatchResult,
+  ConfirmClaimsKyotakuAdditionInput,
   ConfirmClaimsNursingBillingInput,
   ConfirmClaimsProvisionSheetInput,
   ConfirmClaimsScaleClassificationInput,
@@ -94,15 +107,19 @@ import type {
   CreateClaimsStatementRevisionResult,
   EndClaimsAdditionFilingInput,
   ExportClaimsBatchResult,
+  ExportClaimsProvisionActualsCsvInput,
   GenerateClaimsInvoicesForMonthInput,
   GenerateClaimsInvoicesResult,
   ImportClaimsNoticeInput,
+  ImportClaimsProvisionPlanCsvInput,
   IssueClaimsReceiptInput,
+  LinkClaimsProvisionPlanImportInput,
   ListClaimsBatchesQuery,
   ListClaimsComplianceDeclarationsQuery,
   ListClaimsInvoicesQuery,
   ListClaimsKyufuMonthsQuery,
   ListClaimsProvisionPlanBulkEditsQuery,
+  ListClaimsProvisionPlanImportPendingQuery,
   ListClaimsReceivablesQuery,
   ListClaimsReceivingAccountsQuery,
   ListClaimsReconciliationCandidatesQuery,
@@ -346,9 +363,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** GET /claims/dashboard/facility-batches — 今月の事業所別バッチ内訳 */
       facilityBatches: () =>
         tx.request<ClaimsDashboardFacilityBatch[]>("GET", "/claims/dashboard/facility-batches"),
-      /** GET /claims/dashboard/return-assess-rate — 直近 6 か月の返戻・査定の件数 */
-      returnAssessRate: () =>
-        tx.request<ClaimsDashboardReturnAssessRate>("GET", "/claims/dashboard/return-assess-rate"),
+      /** GET /claims/dashboard/return-assess-rate — 直近 6 か月の返戻・査定の件数（facilityId で事業所を 1 つに絞る・任意） */
+      returnAssessRate: (params?: ClaimsDashboardReturnAssessRateQuery) =>
+        tx.request<ClaimsDashboardReturnAssessRate>("GET", `/claims/dashboard/return-assess-rate${buildQueryString(params ?? {})}`),
       /** GET /claims/dashboard/reconciliation-summary — 国保連入金消込の件数・決定額 */
       reconciliationSummary: () =>
         tx.request<ClaimsDashboardReconciliationSummary>("GET", "/claims/dashboard/reconciliation-summary"),
@@ -362,6 +379,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** GET /claims/kyufu/months — 確定済みの給付管理票（利用者×月）。出力に渡す monthId を引く */
       listMonths: (params?: ListClaimsKyufuMonthsQuery) =>
         tx.request<ClaimsKyufuMonth[]>("GET", `/claims/kyufu/months${buildQueryString(params)}`),
+      /** GET /claims/kyufu/houkatsu-itaku — 地域包括へ出す分（委託・作成区分 3 の利用者を地域包括ごとに。給付管理票の元の単位数と委託料の件数） */
+      houkatsuItaku: (params: ClaimsHoukatsuItakuQuery) =>
+        tx.request<ClaimsHoukatsuItakuMonth>("GET", `/claims/kyufu/houkatsu-itaku${buildQueryString(params)}`),
       /** GET /claims/kyufu/months/:monthId/pdf — 給付管理票（様式第十一）1 利用者分の PDF の短期ダウンロード URL */
       monthPdf: (monthId: string) =>
         tx.request<{ downloadUrl: string }>("GET", `/claims/kyufu/months/${pathParam(monthId, "monthId")}/pdf`),
@@ -412,6 +432,18 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** POST /claims/provision/plan-bulk/:bulkEditId/undo — 提供票の一括設定を取り消す（直されていない人だけを戻す） */
       undoBulk: (bulkEditId: string) =>
         tx.request<ClaimsProvisionPlanBulkUndoResult>("POST", `/claims/provision/plan-bulk/${pathParam(bulkEditId, "bulkEditId")}/undo`),
+      /** POST /claims/provision/plan-import — ケアマネの予定（ケアプランデータ連携の CSV）を取り込み、この事業所の行を提供票の予定に入れる */
+      importPlanCsv: (input: ImportClaimsProvisionPlanCsvInput) =>
+        tx.request<ClaimsProvisionPlanImportResult>("POST", `/claims/provision/plan-import`, input),
+      /** GET /claims/provision/plan-import/pending — 取り込めなかったケアマネの予定のまとまり（被保険者番号は下 4 桁だけ） */
+      planImportPending: (params: ListClaimsProvisionPlanImportPendingQuery) =>
+        tx.request<ClaimsProvisionPlanImportPendingGroup[]>("GET", `/claims/provision/plan-import/pending${buildQueryString(params)}`),
+      /** POST /claims/provision/plan-import/:fileId/groups/:groupNo/link — 取り込めなかったまとまりを利用者に結んで予定に入れる */
+      linkPlanImport: (fileId: string, groupNo: number, input: LinkClaimsProvisionPlanImportInput) =>
+        tx.request<ClaimsProvisionPlanImportLinkResult>("POST", `/claims/provision/plan-import/${pathParam(fileId, "fileId")}/groups/${pathParam(groupNo, "groupNo")}/link`, input),
+      /** POST /claims/provision/actuals-export — 実績を居宅へ返す CSV（UPJSK）を作って授受ログに残す（実績を確定した人だけ・中身は返さない） */
+      exportActualsCsv: (input: ExportClaimsProvisionActualsCsvInput) =>
+        tx.request<ClaimsProvisionActualsExportResult>("POST", `/claims/provision/actuals-export`, input),
       /** GET /claims/provision/monthly-status — 事業所ごとの月次請求バッチの状態（未作成は status=null） */
       monthlyStatus: (params?: ClaimsProvisionQuery) =>
         tx.request<ClaimsMonthlyBatchStatus[]>("GET", `/claims/provision/monthly-status${buildQueryString(params)}`),
@@ -479,6 +511,15 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** PUT /claims/teigen-assignments/monthly — 事業所別の逓減区分と取扱件数の確定 */
       upsertMonthly: (input: UpsertClaimsTeigenMonthlyInput) =>
         tx.request<Record<string, unknown>>("PUT", "/claims/teigen-assignments/monthly", input),
+      additionBoard: (params: ClaimsKyotakuAdditionBoardQuery) =>
+        tx.request<ClaimsKyotakuAdditionBoard>("GET", `/claims/teigen-assignments/addition-board${buildQueryString(params)}`),
+      form7Status: (params: ClaimsTeigenBoardQuery) =>
+        tx.request<ClaimsKyotakuForm7Status>("GET", `/claims/teigen-assignments/form7-status${buildQueryString(params)}`),
+      auto: (input: ComputeClaimsTeigenAutoInput) =>
+        tx.request<ClaimsTeigenAutoResult>("POST", "/claims/teigen-assignments/auto", input),
+      /** PUT /claims/teigen-assignments/addition-confirmation — 初回・ターミナルの算定する / しないの確定 */
+      confirmAddition: (input: ConfirmClaimsKyotakuAdditionInput) =>
+        tx.request<{ id: string }>("PUT", "/claims/teigen-assignments/addition-confirmation", input),
     },
     adjustments: {
       /** POST /claims/adjustments — 是正の手動起票（detected_by は起票経路が決める） */

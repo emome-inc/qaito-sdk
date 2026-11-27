@@ -137,10 +137,18 @@ export const RECREATION_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * 入稿のアップロードの用途（`@qaito/schemas/upload` の `UPLOAD_PURPOSES` に同じ名前で載る）。
- * ここで upload.ts を import しないのは、upload.ts がこのファイルの MIME と上限を読むため（循環を作らない）。
+ * 用途の宣言（MIME・上限・発行の権限）は recreation モジュールの `upload-purposes.ts` が下の `RECREATION_UPLOAD_LIMITS` を引いて書く。
  */
 export const RECREATION_UPLOAD_PURPOSES = ["recreation_document", "recreation_image"] as const;
 export type RecreationUploadPurpose = (typeof RECREATION_UPLOAD_PURPOSES)[number];
+
+/** 入稿の用途ごとの MIME と上限（ブラウザの事前の足切りと、モジュールの用途の宣言が同じ値を引く） */
+export const RECREATION_UPLOAD_LIMITS: {
+  readonly [P in RecreationUploadPurpose]: { readonly mime: readonly string[]; readonly maxBytes: number };
+} = {
+  recreation_document: { mime: RECREATION_DOCUMENT_CONTENT_TYPES, maxBytes: RECREATION_DOCUMENT_MAX_BYTES },
+  recreation_image: { mime: RECREATION_IMAGE_CONTENT_TYPES, maxBytes: RECREATION_IMAGE_MAX_BYTES },
+};
 
 /** 役割ごとのアップロードの用途。添付は PDF、ほかは画像 */
 export const RECREATION_FILE_UPLOAD_PURPOSES: { readonly [R in RecreationFileRole]: RecreationUploadPurpose } = {

@@ -1,4 +1,14 @@
 
+import {
+  careplanCertificationStateValues,
+  careplanCreationKindValues,
+  careplanLifeSupportReasonCodeValues,
+  careplanScheduleFrequencyValues,
+  type CareplanCertificationState,
+  type CareplanCreationKind,
+  type CareplanLifeSupportReasonCode,
+  type CareplanScheduleFrequency,
+} from "./api/careplan";
 
 export const carePlanStatuses = [
   "draft",
@@ -49,6 +59,46 @@ export const sourceLabels: Record<CarePlanSource, string> = {
 export const sourceOptions = carePlanSources.map((s) => ({
   value: s,
   label: sourceLabels[s],
+}));
+
+/** 作成区分（第1表の「初回・紹介・継続」） */
+export const careplanCreationKindLabels: Readonly<Record<CareplanCreationKind, string>> = {
+  first: "初回",
+  referral: "紹介",
+  continuing: "継続",
+};
+export const careplanCreationKindOptions = careplanCreationKindValues.map((v) => ({ value: v, label: careplanCreationKindLabels[v] }));
+
+/** 認定の状態（第1表の「認定済・申請中」） */
+export const careplanCertificationStateLabels: Readonly<Record<CareplanCertificationState, string>> = {
+  certified: "認定済",
+  applying: "申請中",
+};
+export const careplanCertificationStateOptions = careplanCertificationStateValues.map((v) => ({
+  value: v,
+  label: careplanCertificationStateLabels[v],
+}));
+
+/** 生活援助中心型の算定理由（第1表の 1〜3） */
+export const careplanLifeSupportReasonCodeLabels: Readonly<Record<CareplanLifeSupportReasonCode, string>> = {
+  living_alone: "一人暮らし",
+  family_disability: "家族等が障害、疾病等",
+  other: "その他",
+};
+export const careplanLifeSupportReasonCodeOptions = careplanLifeSupportReasonCodeValues.map((v) => ({
+  value: v,
+  label: careplanLifeSupportReasonCodeLabels[v],
+}));
+
+export const careplanScheduleFrequencyLabels: Readonly<Record<CareplanScheduleFrequency, string>> = {
+  weekly: "毎週",
+  biweekly_a: "隔週（第 1 週から）",
+  biweekly_b: "隔週（第 2 週から）",
+  monthly: "月 1 回",
+};
+export const careplanScheduleFrequencyOptions = careplanScheduleFrequencyValues.map((v) => ({
+  value: v,
+  label: careplanScheduleFrequencyLabels[v],
 }));
 
 export const daysOfWeek = [

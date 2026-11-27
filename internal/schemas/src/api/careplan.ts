@@ -12,6 +12,36 @@ export const careplanStatusValues = [
   "revised",
 ] as const;
 
+export const careplanCreationKindValues = ["first", "referral", "continuing"] as const;
+export type CareplanCreationKind = (typeof careplanCreationKindValues)[number];
+
+/** 第1表の認定の状態（認定済・申請中）。`kyotaku_plans.certification_state` */
+export const careplanCertificationStateValues = ["certified", "applying"] as const;
+export type CareplanCertificationState = (typeof careplanCertificationStateValues)[number];
+
+/** 生活援助中心型の算定理由（一人暮らし・家族等が障害・疾病等・その他）。`kyotaku_plans.life_support_reason_code` */
+export const careplanLifeSupportReasonCodeValues = ["living_alone", "family_disability", "other"] as const;
+export type CareplanLifeSupportReasonCode = (typeof careplanLifeSupportReasonCodeValues)[number];
+
+const sheet1LegalFields = {
+  planDate: z.string().date(),
+  firstPlanDate: z.string().date(),
+  creationKind: z.enum(careplanCreationKindValues),
+  certificationState: z.enum(careplanCertificationStateValues),
+  reviewBoardOpinion: z.string().max(5000),
+  lifeSupportReasonCode: z.enum(careplanLifeSupportReasonCodeValues),
+  explainedOn: z.string().date(),
+  consentedOn: z.string().date(),
+  consentedBy: z.string().max(200),
+  deliveredOn: z.string().date(),
+} as const;
+const sheet1LegalFieldsCreate = Object.fromEntries(
+  Object.entries(sheet1LegalFields).map(([k, s]) => [k, s.optional()]),
+) as { [K in keyof typeof sheet1LegalFields]: z.ZodOptional<(typeof sheet1LegalFields)[K]> };
+const sheet1LegalFieldsUpdate = Object.fromEntries(
+  Object.entries(sheet1LegalFields).map(([k, s]) => [k, s.nullish()]),
+) as { [K in keyof typeof sheet1LegalFields]: z.ZodOptional<z.ZodNullable<(typeof sheet1LegalFields)[K]>> };
+
 const needApiSchema = z.object({
   sortOrder: z.number().int().min(0).optional(),
   need: z.string().max(2000).optional(),
@@ -29,6 +59,9 @@ const needApiSchema = z.object({
   periodEnd: z.string().date().optional(),
 });
 
+export const careplanScheduleFrequencyValues = ["weekly", "biweekly_a", "biweekly_b", "monthly"] as const;
+export type CareplanScheduleFrequency = (typeof careplanScheduleFrequencyValues)[number];
+
 const scheduleApiSchema = z.object({
   /**
    * 曜日。**保存形は 0=日〜6=土**（JS / ISO と同じ）だが、`7`（日曜）も受ける。
@@ -43,6 +76,11 @@ const scheduleApiSchema = z.object({
   serviceType: z.string().max(200).optional(),
   providerName: z.string().max(200).optional(),
   memo: z.string().max(2000).optional(),
+  serviceOfficeId: z.string().guid().optional(),
+  serviceTypeCode: z.string().regex(/^[0-9A-Z]{2}$/).optional(),
+  serviceCode: z.string().regex(/^[0-9A-Z]{6}$/).optional(),
+  frequency: z.enum(careplanScheduleFrequencyValues).optional(),
+  isInsured: z.boolean().optional(),
 });
 
 /**
@@ -64,6 +102,7 @@ export const createCareplanApiSchema = z.object({
   familyWishes: z.string().max(5000).optional(),
   overallPolicy: z.string().max(5000).optional(),
   lifeSupportReason: z.string().max(5000).optional(),
+  ...sheet1LegalFieldsCreate,
   effectiveFrom: z.string().date().optional(),
   effectiveUntil: z.string().date().optional(),
   needs: z.array(needApiSchema).max(50).optional(),
@@ -89,6 +128,7 @@ export const updateCareplanApiSchema = z.object({
   familyWishes: z.string().max(5000).nullish(),
   overallPolicy: z.string().max(5000).nullish(),
   lifeSupportReason: z.string().max(5000).nullish(),
+  ...sheet1LegalFieldsUpdate,
   effectiveFrom: z.string().date().nullish(),
   effectiveUntil: z.string().date().nullish(),
   needs: z.array(needApiSchema).max(50).optional(),
@@ -138,10 +178,34 @@ const conferenceAttendeeApiSchema = z.object({
   affiliation: z.string().max(200).optional(),
 });
 
-/** POST /care-plan/plans/:id/conferences リクエストボディ */
+const conferenceInviteeApiSchema = z.object({
+  name: z.string().max(200).optional(),
+  role: z.string().max(200).optional(),
+  affiliation: z.string().max(200).optional(),
+  response: z.enum(["pending", "attend", "absent"]).optional(),
+});
+/** 欠席者への照会（照会した日・内容・回答） */
+const conferenceInquiryApiSchema = z.object({
+  to: z.string().max(200).optional(),
+  affiliation: z.string().max(200).optional(),
+  sentOn: z.string().date().optional(),
+  content: z.string().max(2000).optional(),
+  answer: z.string().max(2000).optional(),
+  answeredOn: z.string().date().optional(),
+});
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** 会議の状態（planned = 招集した・まだ開いていない / held = 開いた） */
+export const CAREPLAN_CONFERENCE_STATUSES = ["planned", "held"] as const;
+
+/** POST /care-plan/plans/:id/conferences リクエストボディ（status を省けば held = 開いた会議の記録） */
 export const createCareplanConferenceApiSchema = z.object({
   facilityId: recordFacilityIdField,
   heldOn: z.string().date(),
+  status: z.enum(CAREPLAN_CONFERENCE_STATUSES).optional(),
+  startTime: timeOfDay.optional(),
+  endTime: timeOfDay.optional(),
+  invitees: z.array(conferenceInviteeApiSchema).max(20).optional(),
+  inquiries: z.array(conferenceInquiryApiSchema).max(20).optional(),
   location: z.string().max(500).optional(),
   attendees: z.array(conferenceAttendeeApiSchema).max(20).optional(),
   agendaItems: z.string().max(5000).optional(),
@@ -153,6 +217,11 @@ export const createCareplanConferenceApiSchema = z.object({
 /** PATCH /care-plan/plans/:id/conferences/:conferenceId リクエストボディ（null = 空にする） */
 export const updateCareplanConferenceApiSchema = z.object({
   heldOn: z.string().date().optional(),
+  status: z.enum(CAREPLAN_CONFERENCE_STATUSES).optional(),
+  startTime: timeOfDay.nullish(),
+  endTime: timeOfDay.nullish(),
+  invitees: z.array(conferenceInviteeApiSchema).max(20).nullish(),
+  inquiries: z.array(conferenceInquiryApiSchema).max(20).nullish(),
   location: z.string().max(500).nullish(),
   attendees: z.array(conferenceAttendeeApiSchema).max(20).nullish(),
   agendaItems: z.string().max(5000).nullish(),
@@ -164,11 +233,21 @@ export const updateCareplanConferenceApiSchema = z.object({
 export type CreateCareplanConferenceApi = z.infer<typeof createCareplanConferenceApiSchema>;
 export type UpdateCareplanConferenceApi = z.infer<typeof updateCareplanConferenceApiSchema>;
 
+export const PROGRESS_NOTE_KINDS = ["visit", "phone", "conference", "contact", "document", "other"] as const;
+export type ProgressNoteKind = (typeof PROGRESS_NOTE_KINDS)[number];
+const progressNoteKindField = z.enum(PROGRESS_NOTE_KINDS);
+
 /** POST /care-plan/plans/:id/progress-notes リクエストボディ */
 export const createCareplanProgressNoteApiSchema = z.object({
   facilityId: recordFacilityIdField,
   recordedOn: z.string().date(),
   itemLabel: z.string().max(200).optional(),
+  /** 省けば other */
+  kind: progressNoteKindField.optional(),
+  /** 相手（本人・家族・事業所・医療機関 など） */
+  counterpart: z.string().max(200).optional(),
+  /** 訪問の場所（居宅・病院 など） */
+  place: z.string().max(200).optional(),
   content: z.string().max(5000),
 });
 
@@ -176,11 +255,31 @@ export const createCareplanProgressNoteApiSchema = z.object({
 export const updateCareplanProgressNoteApiSchema = z.object({
   recordedOn: z.string().date().optional(),
   itemLabel: z.string().max(200).nullish(),
+  kind: progressNoteKindField.optional(),
+  counterpart: z.string().max(200).nullish(),
+  place: z.string().max(200).nullish(),
   content: z.string().max(5000).optional(),
+});
+
+/**
+ * POST /kyotaku-plan/clients/:client_id/progress-notes リクエストボディ（利用者ごと）。
+ * `carePlanId` を省けば計画に結ばない（計画が無い時期・相談の段階）。渡すならその利用者の計画。
+ */
+export const createClientProgressNoteApiSchema = createCareplanProgressNoteApiSchema.extend({
+  carePlanId: z.string().uuid().optional(),
+});
+
+/** GET /kyotaku-plan/clients/:client_id/progress-notes の期間（両端を含む・省けば全部）と種類 */
+export const listClientProgressNotesQuerySchema = z.object({
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+  kind: progressNoteKindField.optional(),
 });
 
 export type CreateCareplanProgressNoteApi = z.infer<typeof createCareplanProgressNoteApiSchema>;
 export type UpdateCareplanProgressNoteApi = z.infer<typeof updateCareplanProgressNoteApiSchema>;
+export type CreateClientProgressNoteApi = z.infer<typeof createClientProgressNoteApiSchema>;
+export type ListClientProgressNotesQuery = z.infer<typeof listClientProgressNotesQuerySchema>;
 
 /** POST /care-plan/plans/:id/needs リクエストボディ（第2表の 1 行）。`sortOrder` を省けば末尾 */
 export const createCareplanNeedApiSchema = needApiSchema;
@@ -232,3 +331,108 @@ export const generateCareplanDraftApiSchema = z.object({
 
 export type CareplanOcrAnalyzeApi = z.infer<typeof careplanOcrAnalyzeApiSchema>;
 export type GenerateCareplanDraftApi = z.infer<typeof generateCareplanDraftApiSchema>;
+
+export const kyotakuHomeCountsQuerySchema = z.object({
+  view: z.enum(["mine", "all"]).optional(),
+});
+export type KyotakuHomeCountsQuery = z.infer<typeof kyotakuHomeCountsQuerySchema>;
+
+/** 例文を置く欄（計画書の第 1・2 表の欄と、支援経過） */
+export const KYOTAKU_PHRASE_FIELDS = ["wishes", "policy", "need", "long_goal", "short_goal", "service_content", "progress"] as const;
+export type KyotakuPhraseField = (typeof KYOTAKU_PHRASE_FIELDS)[number];
+/** 共有の範囲（org = 組織 / facility = 事業所 / mine = 本人だけ） */
+export const KYOTAKU_PHRASE_SHARES = ["org", "facility", "mine"] as const;
+
+/** GET /kyotaku-plan/phrases の絞り込み */
+export const listKyotakuPlanPhrasesQuerySchema = z.object({
+  field: z.enum(KYOTAKU_PHRASE_FIELDS).optional(),
+});
+
+/** POST /kyotaku-plan/phrases。share = facility なら facilityId が要る。利用者の名前など個人の情報を入れない */
+export const createKyotakuPlanPhraseApiSchema = z.object({
+  field: z.enum(KYOTAKU_PHRASE_FIELDS),
+  title: z.string().trim().min(1).max(100),
+  body: z.string().trim().min(1).max(2000),
+  share: z.enum(KYOTAKU_PHRASE_SHARES).optional(),
+  facilityId: z.string().uuid().optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+});
+
+/** PATCH /kyotaku-plan/phrases/:id（渡したキーだけ。共有の範囲は変えない） */
+export const updateKyotakuPlanPhraseApiSchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  body: z.string().trim().min(1).max(2000).optional(),
+  sortOrder: z.number().int().min(0).max(9999).optional(),
+});
+
+export type ListKyotakuPlanPhrasesQuery = z.infer<typeof listKyotakuPlanPhrasesQuerySchema>;
+export type CreateKyotakuPlanPhraseApi = z.infer<typeof createKyotakuPlanPhraseApiSchema>;
+export type UpdateKyotakuPlanPhraseApi = z.infer<typeof updateKyotakuPlanPhraseApiSchema>;
+
+/** 相談の経路 */
+export const kyotakuIntakeRouteOptions = [
+  { value: "self", label: "本人" },
+  { value: "family", label: "家族" },
+  { value: "houkatsu", label: "地域包括支援センター" },
+  { value: "hospital", label: "病院・診療所" },
+  { value: "care_office", label: "ほかの居宅・事業所" },
+  { value: "municipality", label: "市町村" },
+  { value: "other", label: "その他" },
+] as const;
+/** 相談の状態（open = 対応中 / contracted = 契約して利用者に登録した / closed = 契約に至らず終えた） */
+export const kyotakuIntakeStatusOptions = [
+  { value: "open", label: "対応中" },
+  { value: "contracted", label: "契約・登録済み" },
+  { value: "closed", label: "終了" },
+] as const;
+const intakeRoute = z.enum(kyotakuIntakeRouteOptions.map((o) => o.value) as [string, ...string[]]);
+
+/** POST /kyotaku-plan/intakes */
+export const createKyotakuIntakeApiSchema = z.object({
+  facilityId: z.string().uuid().optional(),
+  receivedOn: z.string().date(),
+  route: intakeRoute,
+  /** 相談した人（本人なら空でよい） */
+  consulterName: z.string().max(100).optional(),
+  /** 相談した人の続柄・所属（長女・〇〇病院の MSW など） */
+  consulterRelation: z.string().max(100).optional(),
+  /** 相談の対象の人（利用者として登録する前の名前） */
+  personName: z.string().trim().min(1).max(100),
+  personNameKana: z.string().max(100).optional(),
+  phone: z.string().max(30).optional(),
+  mainComplaint: z.string().max(4000),
+  response: z.string().max(4000).optional(),
+});
+
+/** PATCH /kyotaku-plan/intakes/:id（渡したキーだけ。状態は open / closed だけ〔contracted は登録の口が立てる〕） */
+export const updateKyotakuIntakeApiSchema = z.object({
+  receivedOn: z.string().date().optional(),
+  route: intakeRoute.optional(),
+  consulterName: z.string().max(100).nullish(),
+  consulterRelation: z.string().max(100).nullish(),
+  personName: z.string().trim().min(1).max(100).optional(),
+  personNameKana: z.string().max(100).nullish(),
+  phone: z.string().max(30).nullish(),
+  mainComplaint: z.string().max(4000).optional(),
+  response: z.string().max(4000).nullish(),
+  status: z.enum(["open", "closed"]).optional(),
+});
+
+/** GET /kyotaku-plan/intakes の絞り込み */
+export const listKyotakuIntakesQuerySchema = z.object({
+  status: z.enum(kyotakuIntakeStatusOptions.map((o) => o.value) as [string, ...string[]]).optional(),
+});
+
+/** POST /kyotaku-plan/intakes/:id/register-client — 契約したら利用者に登録する（client の口・氏名は人が確かめて入れる） */
+export const registerKyotakuIntakeClientApiSchema = z.object({
+  familyName: z.string().trim().min(1).max(50),
+  givenName: z.string().trim().max(50).optional(),
+  familyNameKana: z.string().max(50).optional(),
+  givenNameKana: z.string().max(50).optional(),
+  birthDate: z.string().date().optional(),
+});
+
+export type CreateKyotakuIntakeApi = z.infer<typeof createKyotakuIntakeApiSchema>;
+export type UpdateKyotakuIntakeApi = z.infer<typeof updateKyotakuIntakeApiSchema>;
+export type ListKyotakuIntakesQuery = z.infer<typeof listKyotakuIntakesQuerySchema>;
+export type RegisterKyotakuIntakeClientApi = z.infer<typeof registerKyotakuIntakeClientApiSchema>;

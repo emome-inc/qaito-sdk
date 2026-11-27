@@ -9,14 +9,18 @@ import type {
   AssessmentScore,
   BarthelUpdateInput,
   BasicChecklist,
+  CopyKyotakuAssessmentInput,
   CreateAssessmentInput,
   CreateAssessmentScoreInput,
   CreateBasicChecklistInput,
   CreateInterestChecklistInput,
+  CreateKyotakuAssessmentInput,
   CreateLifeFunctionChecklistInput,
   CreateLifeSubmissionInput,
   CreateRecordingInput,
   InterestChecklist,
+  KyotakuAssessment,
+  KyotakuAssessmentMaterials,
   LifeFunctionChecklist,
   LifeSubmission,
   Recording,
@@ -24,6 +28,7 @@ import type {
   UpdateAssessmentScoreInput,
   UpdateBasicChecklistInput,
   UpdateInterestChecklistInput,
+  UpdateKyotakuAssessmentInput,
   UpdateLifeFunctionChecklistInput,
   UpdateLifeSubmissionInput,
   UploadUrlResponse,
@@ -143,6 +148,32 @@ export function createAssessmentNamespace(tx: SdkTransport) {
     barthel: {
       update: (clientId: string, assessmentId: string, input: BarthelUpdateInput) =>
         tx.request<AssessmentAdl>("PATCH", `/assessment/clients/${pathParam(clientId, "clientId")}/assessments/${pathParam(assessmentId, "assessmentId")}/adl/barthel`, input),
+    },
+    kyotakuAssessments: {
+      /** GET /assessment/clients/:client_id/kyotaku-assessments — 居宅のアセスメント（23 項目）の版（実施日の新しい順） */
+      list: (clientId: string) =>
+        tx.request<KyotakuAssessment[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/kyotaku-assessments`),
+      /** GET /assessment/clients/:client_id/kyotaku-materials — アセスメントの材料（通所・訪問看護の記録・読めるものだけ） */
+      materials: (clientId: string) =>
+        tx.request<KyotakuAssessmentMaterials>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/kyotaku-materials`),
+      /** POST /assessment/clients/:client_id/kyotaku-assessments — 下書きを作る */
+      create: (clientId: string, input: CreateKyotakuAssessmentInput) =>
+        tx.request<KyotakuAssessment>("POST", `/assessment/clients/${pathParam(clientId, "clientId")}/kyotaku-assessments`, input),
+      /** GET /assessment/kyotaku-assessments/:id — 1 件 */
+      get: (id: string) =>
+        tx.request<KyotakuAssessment>("GET", `/assessment/kyotaku-assessments/${pathParam(id, "id")}`),
+      /** PATCH /assessment/kyotaku-assessments/:id — 直す（下書きだけ・status: done で完了） */
+      update: (id: string, input: UpdateKyotakuAssessmentInput) =>
+        tx.request<KyotakuAssessment>("PATCH", `/assessment/kyotaku-assessments/${pathParam(id, "id")}`, input),
+      /** POST /assessment/kyotaku-assessments/:id/copy — 前の版を写した下書きを作る */
+      copy: (id: string, input: CopyKyotakuAssessmentInput) =>
+        tx.request<KyotakuAssessment>("POST", `/assessment/kyotaku-assessments/${pathParam(id, "id")}/copy`, input),
+      /** POST /assessment/assessments/:id/kyotaku-draft — 今のアセスメントの 1 件から下書きを作る（対応が付く項目だけ） */
+      fromLegacy: (assessmentId: string, input: CopyKyotakuAssessmentInput) =>
+        tx.request<KyotakuAssessment>("POST", `/assessment/assessments/${pathParam(assessmentId, "assessmentId")}/kyotaku-draft`, input),
+      /** DELETE /assessment/kyotaku-assessments/:id — 論理削除 */
+      delete: (id: string) =>
+        tx.request<null>("DELETE", `/assessment/kyotaku-assessments/${pathParam(id, "id")}`),
     },
   };
 }

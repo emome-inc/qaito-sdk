@@ -54,6 +54,8 @@ export const nursingPlanPrintDetailsSchema = z.object({
   quantity: z.string().max(NURSING_PLAN_PRINT_LIMITS.quantity).optional(),
   authorOccupation: z.string().max(NURSING_PLAN_PRINT_LIMITS.authorOccupation).optional(),
   secondAuthor: z.string().max(NURSING_PLAN_PRINT_LIMITS.secondAuthor).optional(),
+  /** 作成者②を職員から選んだときの職員 ID。あれば名前と職種は台帳から書く（作成者①と同じ）。空文字は選択を外す */
+  secondAuthorStaffId: z.union([z.string().uuid(), z.literal("")]).optional(),
   secondOccupation: z.string().max(NURSING_PLAN_PRINT_LIMITS.secondOccupation).optional(),
   documentDate: z.string().max(NURSING_PLAN_PRINT_LIMITS.documentDate).optional(),
   managerName: z.string().max(NURSING_PLAN_PRINT_LIMITS.managerName).optional(),

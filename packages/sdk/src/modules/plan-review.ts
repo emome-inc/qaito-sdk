@@ -31,9 +31,12 @@ export function createMonitoringNamespace(tx: SdkTransport) {
         const q = qs.toString();
         return tx.request<Monitoring[]>("GET", `/plan-review/monitorings${q ? `?${q}` : ""}`);
       },
-      /** GET /plan-review/monitorings/missing-count?year_month=YYYY-MM — その月のモニタリングが未実施の利用者数（有効な居宅サービス計画を持つ利用者が母数） */
-      missingCount: (yearMonth: string) =>
-        tx.request<MonitoringMissingCount>("GET", `/plan-review/monitorings/missing-count?year_month=${encodeURIComponent(yearMonth)}`),
+      /** GET /plan-review/monitorings/missing-count?year_month=YYYY-MM — その月のモニタリングが未実施の利用者数（有効な居宅サービス計画を持つ利用者が母数・client_ids で担当の利用者だけ） */
+      missingCount: (yearMonth: string, params?: { client_ids?: string[] }) => {
+        const qs = new URLSearchParams({ year_month: yearMonth });
+        if (params?.client_ids) qs.set("client_ids", params.client_ids.join(","));
+        return tx.request<MonitoringMissingCount>("GET", `/plan-review/monitorings/missing-count?${qs.toString()}`);
+      },
       get: (id: string) => tx.request<Monitoring>("GET", `/plan-review/monitorings/${pathParam(id, "id")}`),
       create: (input: CreateMonitoringInput) =>
         tx.request<Monitoring>("POST", "/plan-review/monitorings", toApiCamel(input as Record<string, unknown>)),

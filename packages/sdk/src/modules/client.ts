@@ -1,5 +1,6 @@
 
 import type {
+  AddressExceptionRegistration,
   ApplyInsuranceCardInput,
   AssignClientsFacilityInput,
   AssignClientsFacilityResult,
@@ -7,6 +8,7 @@ import type {
   BulkAttendanceRowInput,
   BulkRowsInput,
   BulkWriteSummary,
+  BurdenLimitCertificate,
   CareCertification,
   Client,
   ClientCertificateListQuery,
@@ -26,6 +28,8 @@ import type {
   ClientSchedule,
   ClientSensitive,
   CopayCertificate,
+  CreateAddressExceptionRegistrationInput,
+  CreateBurdenLimitCertificateInput,
   CreateCareCertificationInput,
   CreateClientDocumentInput,
   CreateClientFamilyInput,
@@ -63,9 +67,12 @@ import type {
   ListImportJobsQuery,
   ListRecentClientsQuery,
   ListUnassignedFacilityClientsQuery,
+  MyCareClients,
   RecentClient,
   SaveClientDocumentOcrResultInput,
   UnassignedFacilityClient,
+  UpdateAddressExceptionRegistrationInput,
+  UpdateBurdenLimitCertificateInput,
   UpdateCareCertificationInput,
   UpdateClientFamilyInput,
   UpdateClientInput,
@@ -93,6 +100,7 @@ export function createClientNamespace(tx: SdkTransport) {
         tx.request<Client[]>("GET", `/client/clients?q=${encodeURIComponent(query)}`),
       recent: (params?: ListRecentClientsQuery) =>
         tx.request<RecentClient[]>("GET", `/client/clients/recent${buildQueryString(params)}`),
+      mine: () => tx.request<MyCareClients>("GET", "/client/clients/mine"),
       unassignedFacility: (params?: ListUnassignedFacilityClientsQuery) =>
         tx.request<UnassignedFacilityClient[]>("GET", `/client/clients/unassigned-facility${buildQueryString(params)}`),
       assignFacility: (input: AssignClientsFacilityInput) =>
@@ -308,6 +316,34 @@ export function createInsuranceNamespace(tx: SdkTransport) {
       /** DELETE /client/clients/:client_id/copay-certificates/:copay_certificate_id */
       delete: (clientId: string, copayCertificateId: string) =>
         tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/copay-certificates/${pathParam(copayCertificateId, "copayCertificateId")}`),
+    },
+    addressExceptionRegistrations: {
+      /** GET /client/clients/:client_id/address-exception-registrations */
+      list: (clientId: string) =>
+        tx.request<AddressExceptionRegistration[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/address-exception-registrations`),
+      /** POST /client/clients/:client_id/address-exception-registrations */
+      create: (clientId: string, input: CreateAddressExceptionRegistrationInput) =>
+        tx.request<AddressExceptionRegistration>("POST", `/client/clients/${pathParam(clientId, "clientId")}/address-exception-registrations`, input),
+      /** PATCH /client/clients/:client_id/address-exception-registrations/:address_exception_registration_id */
+      update: (clientId: string, addressExceptionRegistrationId: string, input: UpdateAddressExceptionRegistrationInput) =>
+        tx.request<AddressExceptionRegistration>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/address-exception-registrations/${pathParam(addressExceptionRegistrationId, "addressExceptionRegistrationId")}`, input),
+      /** DELETE /client/clients/:client_id/address-exception-registrations/:address_exception_registration_id */
+      delete: (clientId: string, addressExceptionRegistrationId: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/address-exception-registrations/${pathParam(addressExceptionRegistrationId, "addressExceptionRegistrationId")}`),
+    },
+    burdenLimitCertificates: {
+      /** GET /client/clients/:client_id/burden-limit-certificates */
+      list: (clientId: string) =>
+        tx.request<BurdenLimitCertificate[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/burden-limit-certificates`),
+      /** POST /client/clients/:client_id/burden-limit-certificates */
+      create: (clientId: string, input: CreateBurdenLimitCertificateInput) =>
+        tx.request<BurdenLimitCertificate>("POST", `/client/clients/${pathParam(clientId, "clientId")}/burden-limit-certificates`, input),
+      /** PATCH /client/clients/:client_id/burden-limit-certificates/:burden_limit_certificate_id */
+      update: (clientId: string, burdenLimitCertificateId: string, input: UpdateBurdenLimitCertificateInput) =>
+        tx.request<BurdenLimitCertificate>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/burden-limit-certificates/${pathParam(burdenLimitCertificateId, "burdenLimitCertificateId")}`, input),
+      /** DELETE /client/clients/:client_id/burden-limit-certificates/:burden_limit_certificate_id */
+      delete: (clientId: string, burdenLimitCertificateId: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/burden-limit-certificates/${pathParam(burdenLimitCertificateId, "burdenLimitCertificateId")}`),
     },
     /** 公費受給者証（0〜3 件/人） — client.kohi_certificates */
     kohiCertificates: {

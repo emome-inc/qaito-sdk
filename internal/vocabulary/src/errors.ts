@@ -13,6 +13,7 @@ export const ERROR_MESSAGES = {
   serverError: "処理中にエラーが発生しました",
   databaseError: "データベースエラーが発生しました",
   planHasReviewRecords: "モニタリング・評価の記録がある計画は削除できません",
+  planDateRequired: "確定にするには、第1表の作成年月日を入れてください",
   rateLimited: "レートリミットに達しました",
   mfaRequired: "MFA 認証が必要です",
   oauthOrgMismatch: "別の組織でログインしています。このアプリを使う組織で入るには、いったんサインアウトしてから入り直してください。",
@@ -90,6 +91,8 @@ export const ERROR_MESSAGES = {
   institutionDuplicate: "同じ名前・同じ診療科の医療機関がすでに登録されています。一覧から選んでください",
   /** 所属するケアマネが残っている居宅介護支援事業所を消そうとした（care-office） */
   careOfficeHasManagers: "この事業所に所属するケアマネジャーがいるため削除できません。先にケアマネジャーを別の事業所へ移すか、削除してください",
+  careManagerStaffTaken: "この職員はすでに別のケアマネジャーに結ばれています。先にそちらを外してください",
+  careOfficeFacilityTaken: "この事業所はすでに名簿の別の居宅介護支援事業所に結ばれています。先にそちらを外してください",
   /** 担当者が残っている法人・団体の関係先を消そうとした（contact） */
   contactPartyHasChildren: "この関係先に所属する担当者がいるため削除できません。先に担当者を削除するか、別の関係先へ移してください",
   /** 統合先が使えない（自分自身・削除済み・別の組織・統合済み） */

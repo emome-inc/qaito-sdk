@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { normalizeKanaName } from "./kana";
 import { partialForUpdate } from "./partial-for-update";
+import { normalizePersonName } from "./person-name";
 import { PHONE_LOOKUP_MAX_NUMBERS } from "./phone";
 
 export const EXTERNAL_MASTER_NAME_MAX = 200;
@@ -17,6 +18,7 @@ const optionalText = (max: number) => z.string().trim().max(max).nullable().opti
 /** ふりがな（カタカナにそろえる）。 */
 const optionalKana = z.string().max(EXTERNAL_MASTER_KANA_MAX).transform(normalizeKanaName).nullable().optional();
 const requiredName = z.string().trim().min(1, "名称は必須です").max(EXTERNAL_MASTER_NAME_MAX);
+const requiredPersonName = z.string().overwrite(normalizePersonName).min(1, "氏名は必須です").max(EXTERNAL_MASTER_NAME_MAX);
 const optionalEmail = z
   .union([z.literal(""), z.string().trim().max(EXTERNAL_MASTER_EMAIL_MAX).email()])
   .nullable()
@@ -127,7 +129,7 @@ export const listCareOfficesQuerySchema = z.object({ ...listBase, officeKind: z.
 export const createCareOfficeManagerSchema = z.object({
   /** 所属先（任意・E2）。同じ組織の削除していない事業所だけ */
   careOfficeId: optionalUuid,
-  name: requiredName,
+  name: requiredPersonName,
   nameKana: optionalKana,
   /** 介護支援専門員番号（8 桁の数字・任意。給付管理票の作成区分 1 のときに要る） */
   cmNumber: z
@@ -143,10 +145,23 @@ export const createCareOfficeManagerSchema = z.object({
 /** PATCH /care-office/managers/:id */
 export const updateCareOfficeManagerSchema = partialForUpdate(createCareOfficeManagerSchema);
 
+export const linkCareManagerStaffSchema = z.object({
+  staffId: z.string().uuid().nullable(),
+  cmNumber: z
+    .union([z.literal(""), z.string().trim().regex(/^[0-9]{8}$/, "介護支援専門員番号は 8 桁の数字です")])
+    .nullable()
+    .optional(),
+});
+
+export const linkCareOfficeFacilitySchema = z.object({
+  facilityId: z.string().uuid().nullable(),
+});
+
 /** GET /care-office/managers（`careOfficeId` で所属先に絞る・`includeInactive` で担当外も出す） */
 export const listCareOfficeManagersQuerySchema = z.object({
   ...listBase,
   careOfficeId: z.string().uuid().optional(),
+  staffId: z.string().uuid().optional(),
   includeInactive: z
     .union([z.boolean(), z.enum(["true", "false"])])
     .transform((v) => v === true || v === "true")

@@ -1,6 +1,7 @@
 
 import type {
   CarePlanClientServicePlanList,
+  CarePlanConferenceCalendarResult,
   CarePlanMaterials,
   CarePlanNewPlanMaterials,
   CarePlanOverview,
@@ -18,9 +19,12 @@ import type {
   CreateCareplanProgressNoteInput,
   CreateCareplanScheduleInput,
   CreateClientCarePlanInput,
+  CreateClientProgressNoteInput,
   CreateDayservicePlanInput,
   CreateEquipmentPlanInput,
   CreateHomecarePlanInput,
+  CreateKyotakuIntakeInput,
+  CreateKyotakuPlanPhraseInput,
   CreateNursingIntakeInput,
   CreateNursingPlanInput,
   CreateNursingReportFromSourcesInput,
@@ -30,6 +34,9 @@ import type {
   CreateRehabDoctorInstructionInput,
   CreateRehabPlanInput,
   CreateTrainingPlanDetailInput,
+  CreateYoboBasicInfoInput,
+  CreateYoboEvaluationInput,
+  CreateYoboPlanInput,
   CreatedClientCarePlan,
   DayservicePlanDraft,
   DayservicePlanWithDetails,
@@ -39,7 +46,13 @@ import type {
   HomecarePlan,
   HomecarePlanStatus,
   KyotakuClientPlanList,
+  KyotakuFormSettings,
+  KyotakuHomeCounts,
+  KyotakuIntake,
+  KyotakuIntakeRegistration,
   KyotakuOriginDocumentLink,
+  KyotakuPlanPhrase,
+  ListClientProgressNotesQuery,
   ListEquipmentQuery,
   ListHomecarePlansQuery,
   ListNursingPlansQuery,
@@ -57,6 +70,7 @@ import type {
   NursingReportStatusRow,
   NursingReportWithAiStatus,
   ReceiveExternalKyotakuPlanInput,
+  RegisterKyotakuIntakeClientInput,
   RehabAssessment,
   RehabConference,
   RehabDoctorInstruction,
@@ -64,6 +78,7 @@ import type {
   ReplaceCarePlanMaterialsInput,
   ReplaceEquipmentPlanItemsInput,
   ReplaceHomecarePatternsInput,
+  SaveKyotakuFormSettingsInput,
   TrainingPlanDetail,
   TrainingPlanDetailCreateInput,
   TrainingPlanDetailRecord,
@@ -79,6 +94,8 @@ import type {
   UpdateDayservicePlanStatusInput,
   UpdateEquipmentPlanInput,
   UpdateHomecarePlanInput,
+  UpdateKyotakuIntakeInput,
+  UpdateKyotakuPlanPhraseInput,
   UpdateNursingIntakeInput,
   UpdateNursingPlanInput,
   UpdateNursingReportInput,
@@ -87,6 +104,12 @@ import type {
   UpdateRehabDoctorInstructionInput,
   UpdateRehabPlanInput,
   UpdateTrainingPlanDetailInput,
+  UpdateYoboBasicInfoInput,
+  UpdateYoboEvaluationInput,
+  UpdateYoboPlanInput,
+  YoboBasicInfo,
+  YoboEvaluation,
+  YoboPlan,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString, toApiCamel } from "../serialize.js";
@@ -182,6 +205,148 @@ export function createCareplanNamespace(tx: SdkTransport) {
       /** GET /kyotaku-plan/plans/:id/origin-document — 読み取りで受け取った元の書類の短期の署名 URL（元の書類が無い計画は 404） */
       originDocument: (planId: string) =>
         tx.request<KyotakuOriginDocumentLink>("GET", `/kyotaku-plan/plans/${pathParam(planId, "planId")}/origin-document`),
+    },
+    home: {
+      /** GET /kyotaku-plan/home — 居宅介護のホームの「今月やること」の件数（?view=mine|all・既定は mine。読めないソースの件数は返らない） */
+      get: (params?: { view?: "mine" | "all" }) => {
+        const query = params?.view ? `?view=${encodeURIComponent(params.view)}` : "";
+        return tx.request<KyotakuHomeCounts>("GET", `/kyotaku-plan/home${query}`);
+      },
+    },
+    clientProgressNotes: {
+      /** GET /kyotaku-plan/clients/:client_id/progress-notes — 利用者の居宅介護支援経過（第5表・新しい順。?from=&to=&kind=） */
+      list: (clientId: string, params?: ListClientProgressNotesQuery) => {
+        const q = new URLSearchParams();
+        if (params?.from) q.set("from", params.from);
+        if (params?.to) q.set("to", params.to);
+        if (params?.kind) q.set("kind", params.kind);
+        const qs = q.toString();
+        return tx.request<CareplanProgressNote[]>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/progress-notes${qs ? `?${qs}` : ""}`);
+      },
+      /** POST /kyotaku-plan/clients/:client_id/progress-notes — 利用者の居宅介護支援経過を書く（carePlanId を省けば計画に結ばない） */
+      create: (clientId: string, input: CreateClientProgressNoteInput) =>
+        tx.request<CareplanProgressNote>("POST", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/progress-notes`, input),
+      /** PATCH /kyotaku-plan/clients/:client_id/progress-notes/:note_id — 利用者の居宅介護支援経過を直す */
+      update: (clientId: string, noteId: string, input: UpdateCareplanProgressNoteInput) =>
+        tx.request<CareplanProgressNote>("PATCH", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/progress-notes/${pathParam(noteId, "noteId")}`, input),
+      /** DELETE /kyotaku-plan/clients/:client_id/progress-notes/:note_id — 論理削除（法定保存） */
+      delete: (clientId: string, noteId: string) =>
+        tx.request<null>("DELETE", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/progress-notes/${pathParam(noteId, "noteId")}`),
+      /** GET /kyotaku-plan/clients/:client_id/progress-notes/form — 第5表の xlsx（期間で・?from=&to=） */
+      form: (clientId: string, params?: { from?: string; to?: string }) => {
+        const q = new URLSearchParams();
+        if (params?.from) q.set("from", params.from);
+        if (params?.to) q.set("to", params.to);
+        const qs = q.toString();
+        return tx.request<Blob>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/progress-notes/form${qs ? `?${qs}` : ""}`);
+      },
+    },
+    conferences: {
+      /** POST /kyotaku-plan/plans/:plan_id/conferences/:conference_id/calendar — 招集した会議を呼んだ人のカレンダーに入れる */
+      addToCalendar: (planId: string, conferenceId: string) =>
+        tx.request<CarePlanConferenceCalendarResult>("POST", `/kyotaku-plan/plans/${pathParam(planId, "planId")}/conferences/${pathParam(conferenceId, "conferenceId")}/calendar`),
+    },
+    yoboPlans: {
+      /** GET /kyotaku-plan/clients/:client_id/yobo-plans — 利用者の介護予防サービス・支援計画書（日付の新しい順） */
+      list: (clientId: string) =>
+        tx.request<YoboPlan[]>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-plans`),
+      /** POST /kyotaku-plan/clients/:client_id/yobo-plans — 介護予防サービス・支援計画書を作る */
+      create: (clientId: string, input: CreateYoboPlanInput) =>
+        tx.request<YoboPlan>("POST", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-plans`, input),
+      /** GET /kyotaku-plan/yobo-plans/:id — 1 件 */
+      get: (id: string) => tx.request<YoboPlan>("GET", `/kyotaku-plan/yobo-plans/${pathParam(id, "id")}`),
+      /** PATCH /kyotaku-plan/yobo-plans/:id — 直す（渡したキーだけ） */
+      update: (id: string, input: UpdateYoboPlanInput) =>
+        tx.request<YoboPlan>("PATCH", `/kyotaku-plan/yobo-plans/${pathParam(id, "id")}`, input),
+      /** DELETE /kyotaku-plan/yobo-plans/:id — 論理削除 */
+      delete: (id: string) =>
+        tx.request<{ deleted: true }>("DELETE", `/kyotaku-plan/yobo-plans/${pathParam(id, "id")}`),
+      /** GET /kyotaku-plan/yobo-plans/:id/pdf — 介護予防サービス・支援計画書の PDF（出力の記録を残す） */
+      pdf: (id: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/kyotaku-plan/yobo-plans/${pathParam(id, "id")}/pdf`),
+    },
+    yoboEvaluations: {
+      /** GET /kyotaku-plan/clients/:client_id/yobo-evaluations — 利用者の介護予防支援・サービス評価表（日付の新しい順） */
+      list: (clientId: string) =>
+        tx.request<YoboEvaluation[]>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-evaluations`),
+      /** POST /kyotaku-plan/clients/:client_id/yobo-evaluations — 介護予防支援・サービス評価表を作る */
+      create: (clientId: string, input: CreateYoboEvaluationInput) =>
+        tx.request<YoboEvaluation>("POST", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-evaluations`, input),
+      /** GET /kyotaku-plan/yobo-evaluations/:id — 1 件 */
+      get: (id: string) =>
+        tx.request<YoboEvaluation>("GET", `/kyotaku-plan/yobo-evaluations/${pathParam(id, "id")}`),
+      /** PATCH /kyotaku-plan/yobo-evaluations/:id — 直す（渡したキーだけ） */
+      update: (id: string, input: UpdateYoboEvaluationInput) =>
+        tx.request<YoboEvaluation>("PATCH", `/kyotaku-plan/yobo-evaluations/${pathParam(id, "id")}`, input),
+      /** DELETE /kyotaku-plan/yobo-evaluations/:id — 論理削除 */
+      delete: (id: string) =>
+        tx.request<{ deleted: true }>("DELETE", `/kyotaku-plan/yobo-evaluations/${pathParam(id, "id")}`),
+      /** GET /kyotaku-plan/yobo-evaluations/:id/pdf — 介護予防支援・サービス評価表の PDF（出力の記録を残す） */
+      pdf: (id: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/kyotaku-plan/yobo-evaluations/${pathParam(id, "id")}/pdf`),
+    },
+    yoboBasicInfos: {
+      /** GET /kyotaku-plan/clients/:client_id/yobo-basic-infos — 利用者の利用者基本情報（予防）（日付の新しい順） */
+      list: (clientId: string) =>
+        tx.request<YoboBasicInfo[]>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-basic-infos`),
+      /** POST /kyotaku-plan/clients/:client_id/yobo-basic-infos — 利用者基本情報（予防）を作る */
+      create: (clientId: string, input: CreateYoboBasicInfoInput) =>
+        tx.request<YoboBasicInfo>("POST", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-basic-infos`, input),
+      /** GET /kyotaku-plan/yobo-basic-infos/:id — 1 件 */
+      get: (id: string) =>
+        tx.request<YoboBasicInfo>("GET", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}`),
+      /** PATCH /kyotaku-plan/yobo-basic-infos/:id — 直す（渡したキーだけ） */
+      update: (id: string, input: UpdateYoboBasicInfoInput) =>
+        tx.request<YoboBasicInfo>("PATCH", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}`, input),
+      /** DELETE /kyotaku-plan/yobo-basic-infos/:id — 論理削除 */
+      delete: (id: string) =>
+        tx.request<{ deleted: true }>("DELETE", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}`),
+      /** GET /kyotaku-plan/yobo-basic-infos/:id/pdf — 利用者基本情報（予防）の PDF（出力の記録を残す） */
+      pdf: (id: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}/pdf`),
+    },
+    formSettings: {
+      /** GET /kyotaku-plan/form-settings/:facility_id — 事業所の帳票の設定（無ければ既定） */
+      get: (facilityId: string) =>
+        tx.request<KyotakuFormSettings>("GET", `/kyotaku-plan/form-settings/${pathParam(facilityId, "facilityId")}`),
+      /** PUT /kyotaku-plan/form-settings/:facility_id — 事業所の帳票の設定を保存する */
+      save: (facilityId: string, input: SaveKyotakuFormSettingsInput) =>
+        tx.request<KyotakuFormSettings>("PUT", `/kyotaku-plan/form-settings/${pathParam(facilityId, "facilityId")}`, input),
+    },
+    intakes: {
+      /** GET /kyotaku-plan/intakes — 相談受付の一覧（?status=） */
+      list: (params?: { status?: string }) => {
+        const query = params?.status ? `?status=${encodeURIComponent(params.status)}` : "";
+        return tx.request<KyotakuIntake[]>("GET", `/kyotaku-plan/intakes${query}`);
+      },
+      /** POST /kyotaku-plan/intakes — 相談を書く */
+      create: (input: CreateKyotakuIntakeInput) =>
+        tx.request<KyotakuIntake>("POST", "/kyotaku-plan/intakes", input),
+      /** GET /kyotaku-plan/intakes/:id — 1 件 */
+      get: (id: string) => tx.request<KyotakuIntake>("GET", `/kyotaku-plan/intakes/${pathParam(id, "id")}`),
+      /** PATCH /kyotaku-plan/intakes/:id — 直す（状態は open / closed） */
+      update: (id: string, input: UpdateKyotakuIntakeInput) =>
+        tx.request<KyotakuIntake>("PATCH", `/kyotaku-plan/intakes/${pathParam(id, "id")}`, input),
+      /** POST /kyotaku-plan/intakes/:id/register-client — 契約した人を利用者に登録して結ぶ */
+      registerClient: (id: string, input: RegisterKyotakuIntakeClientInput) =>
+        tx.request<KyotakuIntakeRegistration>("POST", `/kyotaku-plan/intakes/${pathParam(id, "id")}/register-client`, input),
+      /** DELETE /kyotaku-plan/intakes/:id — 論理削除 */
+      delete: (id: string) => tx.request<null>("DELETE", `/kyotaku-plan/intakes/${pathParam(id, "id")}`),
+    },
+    phrases: {
+      /** GET /kyotaku-plan/phrases — 雛形・例文の一覧（?field=） */
+      list: (params?: { field?: string }) => {
+        const query = params?.field ? `?field=${encodeURIComponent(params.field)}` : "";
+        return tx.request<KyotakuPlanPhrase[]>("GET", `/kyotaku-plan/phrases${query}`);
+      },
+      /** POST /kyotaku-plan/phrases — 例文を足す（share = org / facility / mine） */
+      create: (input: CreateKyotakuPlanPhraseInput) =>
+        tx.request<KyotakuPlanPhrase>("POST", "/kyotaku-plan/phrases", input),
+      /** PATCH /kyotaku-plan/phrases/:id — 例文を直す（題・本文・並び） */
+      update: (id: string, input: UpdateKyotakuPlanPhraseInput) =>
+        tx.request<KyotakuPlanPhrase>("PATCH", `/kyotaku-plan/phrases/${pathParam(id, "id")}`, input),
+      /** DELETE /kyotaku-plan/phrases/:id — 論理削除 */
+      delete: (id: string) => tx.request<null>("DELETE", `/kyotaku-plan/phrases/${pathParam(id, "id")}`),
     },
     clientServicePlans: {
       /** GET /care-plan/clients/:client_id/plans — 利用者の事業所の計画書の版・元のケアプラン・見直しのきっかけ（?date= 省略時は今日） */

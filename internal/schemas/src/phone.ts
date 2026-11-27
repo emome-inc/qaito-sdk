@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
 import { transcriptionOutputKey } from "./transcription";
+import { SLACK_WEBHOOK_URL_PREFIX, isAllowedSlackWebhookUrl } from "./notify-channel";
 
 const FULLWIDTH_DIGITS = "０１２３４５６７８９";
 
@@ -54,7 +55,7 @@ export const PHONE_RECORDING_SID_PATTERN = /^RE[0-9a-f]{32}$/;
 /** LINE の受信口のトークン（サーバが生成する 256 bit の乱数・小文字 hex 64 文字） */
 export const PHONE_LINE_ENDPOINT_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 export const phoneTranscriptOutputKey = (orgId: string, callId: string) => transcriptionOutputKey("phoneCall", orgId, callId);
-export const PHONE_SLACK_WEBHOOK_URL_PREFIX = "https://hooks.slack.com/";
+export const PHONE_SLACK_WEBHOOK_URL_PREFIX = SLACK_WEBHOOK_URL_PREFIX;
 
 export const PHONE_ENDPOINT_KINDS = ["twilio_number", "line_webhook"] as const;
 export type PhoneEndpointKind = (typeof PHONE_ENDPOINT_KINDS)[number];
@@ -443,10 +444,8 @@ export const setPhoneCredentialSchema = z.object({
   label: optionalText(PHONE_TARGET_LABEL_MAX),
 });
 
-/** Slack の Webhook URL か（宛先ドメイン固定。ほかは保存も送信もしない） */
-export function isAllowedSlackWebhookUrl(url: string): boolean {
-  return url.startsWith(PHONE_SLACK_WEBHOOK_URL_PREFIX) && !/[\s]/.test(url);
-}
+/** Slack の Webhook URL か（宛先ドメイン固定。規律は来社受付と同じ 1 本・`./notify-channel`） */
+export { isAllowedSlackWebhookUrl };
 
 /** GET /phone/calls */
 /** 受電の一覧のキーワードの長さの上限 */

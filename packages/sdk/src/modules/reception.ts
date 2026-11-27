@@ -3,7 +3,9 @@ import type {
   CreateReceptionLogInput,
   CreateReceptionNotifyTargetInput,
   ListReceptionLogsParams,
+  ListReceptionNotificationsParams,
   ReceptionLog,
+  ReceptionNotification,
   ReceptionNotifyTarget,
   ReceptionNotifyTestResult,
   ReceptionPermissionContext,
@@ -29,7 +31,13 @@ export function createReceptionNamespace(tx: SdkTransport) {
       /** 来社記録を消す（論理削除）DELETE /reception/logs/:id */
       delete: (id: string) => tx.request<null>("DELETE", `/reception/logs/${pathParam(id, "id")}`),
     },
-    /** 通知先（今日送れるのは Slack だけ。他のチャネルは行を作れても送信は縮退する） */
+    /** 外へ送った記録（Slack の結果と Piazza の送る待ち・結果。失敗の確認用） */
+    notifications: {
+      /** 外へ送った記録の一覧（新しい順・status: "failed" で失敗だけ）GET /reception/notifications */
+      list: (params?: ListReceptionNotificationsParams) =>
+        tx.request<ReceptionNotification[]>("GET", `/reception/notifications${buildQueryString(params)}`),
+    },
+    /** 通知先（送れるのは Slack と Piazza〔どちらもその場で〕。LINE は登録できない） */
     notifyTargets: {
       /** 事業所の通知先（鍵は last4 しか含まない）GET /reception/facilities/:facilityId/notify-targets */
       list: (facilityId: string) =>
