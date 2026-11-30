@@ -143,7 +143,6 @@ export type BuiltinExternalAppDef = {
   /** dev の seed がメンバーのグループへ割り当てる、このアプリだけを入れた権限セットの名前と説明。 */
   readonly memberAppSet: { readonly name: string; readonly description: string };
   readonly optIn?: boolean;
-  readonly operatorOnly?: boolean;
   /**
    * 有効化の口が既定の権限セットに足す scope（`optIn` のアプリだけ）。`admin` は既定のオーナー・管理者の権限セット、
    * `member` は既定のメンバーの権限セットへ（冪等・既に持つものは足さない）。入場（表示権限セット）と一緒に配らないと
@@ -249,7 +248,6 @@ export const BUILTIN_EXTERNAL_APPS = {
     memberAppSet: { name: "Qaito 受付", description: "Qaito 受付だけ" },
     usesWideLogo: true,
     optIn: true,
-    operatorOnly: true,
     activationScopes: {
       admin: ["reception:read", "reception:write", "reception:delete"],
       member: ["reception:read", "reception:write"],
@@ -306,12 +304,6 @@ export const DEFAULT_BUILTIN_EXTERNAL_APP_KEYS: readonly BuiltinExternalAppKey[]
 );
 
 /** 既定では備え付けない組み込みアプリか（有効化の口でだけ作る）。 */
-/** 有効にできるのが運営だけのアプリか（`operatorOnly`）。キーでない値は false。 */
-export function isOperatorOnlyBuiltinExternalApp(key: string | null | undefined): boolean {
-  if (!isBuiltinExternalAppKey(key)) return false;
-  return (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).operatorOnly === true;
-}
-
 /** そのアプリの画面が横長ロゴを使うか（`usesWideLogo`）。キーでない値・組み込みでない連携アプリは false。 */
 export function builtinExternalAppUsesWideLogo(key: string | null | undefined): boolean {
   if (!isBuiltinExternalAppKey(key)) return false;
