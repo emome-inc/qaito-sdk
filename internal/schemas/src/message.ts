@@ -584,12 +584,17 @@ export function toMessageAuthorKind(v: unknown): MessageAuthorKind {
   return v === "qaito" || v === "system" ? v : "user";
 }
 
-export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception"] as const;
+export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception", "job_report"] as const;
 export type MessageSystemSource = (typeof MESSAGE_SYSTEM_SOURCES)[number];
 
-/** DB の値を出どころに絞る（system 以外・知らない値は null） */
+/**
+ * DB の値を出どころに絞る（system 以外・知らない値は null）。
+ * システムのメンバーの主体では、頼んだモジュールの slug（`job-report`）から出どころ（`job_report`）を引くのにも使う
+ * （slug の `-` は出どころの `_` に読み替える）
+ */
 export function toMessageSystemSource(v: unknown): MessageSystemSource | null {
-  return (MESSAGE_SYSTEM_SOURCES as readonly unknown[]).includes(v) ? (v as MessageSystemSource) : null;
+  const key = typeof v === "string" ? v.replace(/-/g, "_") : v;
+  return (MESSAGE_SYSTEM_SOURCES as readonly unknown[]).includes(key) ? (key as MessageSystemSource) : null;
 }
 
 export const postSystemNoticeSchema = z.object({

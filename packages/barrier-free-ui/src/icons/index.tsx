@@ -84,6 +84,7 @@ import {
   UserRound,
   Users,
   Waypoints,
+  Workflow,
   Wrench,
   type LucideIcon,
   type LucideProps,
@@ -197,6 +198,7 @@ export const MODULE_ICON_MAP: Record<string, LucideIcon> = {
   UserRound,
   Users,
   Waypoints,
+  Workflow,
   Wrench,
 };
 

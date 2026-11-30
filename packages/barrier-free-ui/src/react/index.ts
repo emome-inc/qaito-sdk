@@ -55,6 +55,13 @@ export { StickyActionBar } from "./StickyActionBar";
 export { StatGrid, Stat, type StatTone } from "./Stat";
 export { CopyField } from "./CopyField";
 export { ChangeRow } from "./ChangeRow";
+export {
+  ProgressRowList,
+  ProgressRow,
+  ProgressRowNotice,
+  type ProgressRowSteps,
+  type ProgressRowNoticeTone,
+} from "./ProgressRow";
 export { MergeFieldRow, type MergeFieldPick } from "./MergeFieldRow";
 export { EmptyState } from "./EmptyState";
 

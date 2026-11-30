@@ -31,7 +31,7 @@ export type LoadAppHeaderOptions = {
 export async function loadAppHeader(client: QaitoClient, opts: LoadAppHeaderOptions): Promise<AppHeaderMaterials> {
   const [apps, launcher] = await Promise.all([
     client.apps.list().catch(() => []),
-    client.integration.launcher().catch(() => ({ console_access: false, calendar_access: false, library_access: false, external_apps: [] })),
+    client.integration.launcher().catch(() => ({ console_access: false, calendar_access: false, library_access: false, workflow_access: false, external_apps: [] })),
   ]);
   return buildAppHeaderMaterials(
     {

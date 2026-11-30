@@ -92,6 +92,7 @@
     "./media-log": "./src/media-log.ts",
     "./directive": "./src/directive.ts",
     "./feedback": "./src/feedback.ts",
+    "./job-report": "./src/job-report.ts",
     "./message": "./src/message.ts",
     "./transcription": "./src/transcription.ts",
     "./upload": "./src/upload.ts",

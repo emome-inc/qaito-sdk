@@ -46,6 +46,7 @@ export const SCOPED_MODULES = [
   "facility",
   "feedback",
   "forms",
+  "job-report",
   "reception",
   "library",
   "life",
@@ -94,6 +95,7 @@ export const MODULE_OPERATIONS: Readonly<Record<string, readonly ScopeOperation[
   analytics: ["read", "write"],
   "careplan-link": ["read", "write"],
   forms: ["read"],
+  "job-report": ["read", "delete"],
   reference: ["read", "write"],
 };
 

@@ -44,6 +44,7 @@ import { createLifeNamespace } from "./modules/life.js";
 import { createMediaLogNamespace } from "./modules/media.js";
 import { createDirectiveNamespace } from "./modules/directive.js";
 import { createFeedbackNamespace } from "./modules/feedback.js";
+import { createJobReportNamespace } from "./modules/job-report.js";
 import { createMonitoringNamespace, createEvaluationNamespace } from "./modules/plan-review.js";
 import { createScheduleNamespace } from "./modules/schedule.js";
 import { createShiftNamespace } from "./modules/shift.js";
@@ -54,6 +55,7 @@ import { createLlmNamespace, createChatNamespace } from "./platform/chat.js";
 import { createTalkNamespace, createDevicesNamespace } from "./platform/device.js";
 import { createStorageNamespace } from "./platform/storage.js";
 import { createAccessControlNamespace } from "./platform/access-control.js";
+import { createAuditNamespace } from "./platform/audit.js";
 import { createPublicationNamespace } from "./platform/publication.js";
 import { createOrganizationNamespace } from "./platform/organization.js";
 import { createMapNamespace } from "./platform/map.js";
@@ -561,6 +563,8 @@ export class QaitoClient {
 
   feedback = createFeedbackNamespace(this.tx);
 
+  jobReport = createJobReportNamespace(this.tx);
+
   chat = createChatNamespace(this.tx);
   llm = createLlmNamespace(this.tx);
 
@@ -575,6 +579,8 @@ export class QaitoClient {
   accessControl = createAccessControlNamespace(this.tx);
 
   publication = createPublicationNamespace(this.tx);
+
+  audit = createAuditNamespace(this.tx);
 
   organization = createOrganizationNamespace(this.tx);
 

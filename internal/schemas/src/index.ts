@@ -48,6 +48,7 @@ export * from "./alerts";
 export * from "./api/alerts";
 export * from "./directive";
 export * from "./feedback";
+export * from "./job-report";
 export * from "./nursing-visit-statuses";
 export * from "./nursing-home";
 export * from "./nursing-client-summary";

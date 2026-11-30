@@ -65,6 +65,7 @@
 @import "./components/steps.css";
 @import "./components/flow-tree.css";
 @import "./components/progress.css";
+@import "./components/progress-row.css";
 @import "./components/tooltip.css";
 @import "./components/hover-hint.css";
 @import "./components/info-hint.css";

@@ -27,6 +27,7 @@ export const BASE_APP_THEME_COLORS = {
   drive: { light: "oklch(0.52 0.11 250)", dark: "oklch(0.70 0.11 250)" },
   calendar: { light: "oklch(0.52 0.085 190)", dark: "oklch(0.70 0.085 190)" },
   library: { light: "oklch(0.52 0.11 60)", dark: "oklch(0.70 0.11 60)" },
+  workflow: { light: "oklch(0.52 0.11 340)", dark: "oklch(0.70 0.11 340)" },
   chat: { light: "oklch(0.52 0.11 130)", dark: "oklch(0.70 0.11 130)" },
 } as const;
 
@@ -53,6 +54,56 @@ export const LIBRARY_LAUNCH: LaunchMeta = {
   iconName: "BookOpen",
   themeToken: BASE_APP_THEME_COLORS.library.light,
 };
+
+export const WORKFLOW_LAUNCH: LaunchMeta = {
+  slug: "workflow",
+  label: "Qaito ワークフロー",
+  href: "/workflow",
+  iconName: "Workflow",
+  themeToken: BASE_APP_THEME_COLORS.workflow.light,
+};
+
+export type WorkflowMenuEntry = {
+  readonly key: string;
+  readonly label: string;
+  /** 子の画面を出す scope のモジュール（`selfService` でない子は、この read を持つ人に出す） */
+  readonly module: string;
+  readonly pages: readonly WorkflowMenuPage[];
+};
+
+/** Qaito ワークフローのメニューの子の画面 1 つ */
+export type WorkflowMenuPage = {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string;
+  /** ポータルの中のパス */
+  readonly path: string;
+  readonly selfService?: true;
+};
+
+export const WORKFLOW_MENU: readonly WorkflowMenuEntry[] = [
+  {
+    key: "job-report",
+    label: "マイジョブ報告",
+    module: "job-report",
+    pages: [
+      {
+        key: "records",
+        label: "作業記録",
+        description: "自分のマイジョブ報告と、その日の作業（アプリごとに何を何件）を、日を選んで見ます",
+        path: "/workflow/records",
+        selfService: true,
+      },
+      {
+        key: "job-report",
+        label: "報告一覧",
+        description: "設定事業所のみんなのマイジョブ報告を、日を選んで見ます（本人のみにも絞れます）",
+        path: "/workflow/job-report",
+        selfService: true,
+      },
+    ],
+  },
+];
 
 /** 柱（アプリではない）。ランチャーの頭の帯に出す */
 export const PORTAL_LAUNCH: LaunchMeta = {
@@ -94,6 +145,8 @@ export type LauncherInput = {
   calendarHref?: string | null;
   /** `library:read` を持つ人だけ */
   libraryHref?: string | null;
+  /** `WORKFLOW_MENU` の子の画面のどれかを使える人だけ（`selfService` の画面は全員・ほかは親の `module` の read） */
+  workflowHref?: string | null;
   /** 表示権で絞った業務アプリ（URL は組み立て済み） */
   apps: readonly { slug: string; name: string; url: string; iconName: string | null; logoUrl?: string | null; themeToken?: string | null }[];
   /** 拡張アプリ（builtinKey あり）と連携アプリ（なし） */
@@ -114,6 +167,7 @@ export function buildLauncherSections(input: LauncherInput): LauncherSection[] {
     tileOf(DRIVE_LAUNCH, input.driveHref),
     ...(input.calendarHref ? [tileOf(CALENDAR_LAUNCH, input.calendarHref)] : []),
     ...(input.libraryHref ? [tileOf(LIBRARY_LAUNCH, input.libraryHref)] : []),
+    ...(input.workflowHref ? [tileOf(WORKFLOW_LAUNCH, input.workflowHref)] : []),
   ];
   const ext = (e: LauncherInput["externalApps"][number], external: boolean): LauncherTile => ({
     key: e.id,
@@ -161,7 +215,7 @@ export type AccountMenuEntry = {
   iconName: string;
   separatorBefore?: boolean;
   /** この scope を持つ人だけに出す（判定は呼ぶ側） */
-  needs?: "calendar" | "library";
+  needs?: "calendar" | "library" | "workflow";
 };
 
 export const ACCOUNT_MENU_ENTRIES: readonly AccountMenuEntry[] = [
@@ -170,6 +224,7 @@ export const ACCOUNT_MENU_ENTRIES: readonly AccountMenuEntry[] = [
   { key: "drive", label: DRIVE_LAUNCH.label, path: DRIVE_LAUNCH.href, iconName: DRIVE_LAUNCH.iconName },
   { key: "calendar", label: CALENDAR_LAUNCH.label, path: CALENDAR_LAUNCH.href, iconName: CALENDAR_LAUNCH.iconName, needs: "calendar" },
   { key: "library", label: LIBRARY_LAUNCH.label, path: LIBRARY_LAUNCH.href, iconName: LIBRARY_LAUNCH.iconName, needs: "library" },
+  { key: "workflow", label: WORKFLOW_LAUNCH.label, path: WORKFLOW_LAUNCH.href, iconName: WORKFLOW_LAUNCH.iconName, needs: "workflow" },
   { key: "mfa", label: "MFA設定", path: "/settings/mfa", iconName: "ShieldCheck" },
   { key: "mcp", label: "MCP で接続", path: "/settings/mcp", iconName: "Link2" },
 ];

@@ -51,11 +51,6 @@ export const nursingReportAiFieldLabels: Record<NursingReportAiFieldKey, string>
   memo: "特記すべき事項",
 };
 
-/**
- * AI に頼む本文の文字数。保存の上限は病状410字・看護/家庭220字・特記100字。
- * 病状は月内バイタル行をプログラムで先頭に追加するので、その実際の長さを差し引いて動的に予算を減らす。
- * 目安を超えて返った文は捨てず、看護師が編集し、保存時の上限とプレビューのはみ出し検知で確認する。
- */
 export const NURSING_REPORT_AI_TARGET_CHARS: Record<NursingReportAiFieldKey, number> = {
   conditionProgress: 300,
   nursingContent: 200,

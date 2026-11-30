@@ -2084,6 +2084,8 @@ export type LauncherView = {
   calendar_access: boolean;
   /** ヘッダーにライブラリを出すか（同上） */
   library_access: boolean;
+  /** ヘッダーに Qaito ワークフローを出すか（中のモジュールのどれかの read がある・同上） */
+  workflow_access: boolean;
   external_apps: LauncherExternalApp[];
 };
 
@@ -16006,6 +16008,45 @@ export type ServiceConferenceAudioJob = {
   id: string;
   status: "queued" | "transcribing" | "done" | "failed";
   draft: import("@qaito/schemas/service-conferences").ServiceConferenceAudioDraft | null;
+};
+
+export type JobReportTodayState = import("@qaito/schemas/job-report").JobReportTodayState;
+
+/** 報告 1 件。退勤を出すまで、退勤時の項目は null。 */
+export type JobReport = {
+  id: string;
+  userId: string;
+  /** 報告した人の氏名 */
+  userName: string;
+  workDate: string;
+  /** 報告の事業所（必須） */
+  facilityId: string;
+  facilityName: string;
+  /** 出勤場所（入力の 1 行） */
+  location: string;
+  /** 出勤の時刻（ISO 8601） */
+  clockInAt: string;
+  planText: string;
+  goalText: string;
+  startNote: string | null;
+  /** 退勤の時刻（ISO 8601） */
+  clockOutAt: string | null;
+  /** 次回の出勤の時刻（HH:MM） */
+  nextStartTime: string | null;
+  doneText: string | null;
+  goalResultText: string | null;
+  endNote: string | null;
+  /** 呼んだ人の報告か（直せるか） */
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** 自分の今日の状態と報告（GET /job-report/me/today） */
+export type JobReportMyToday = {
+  workDate: string;
+  state: JobReportTodayState;
+  report: JobReport | null;
 };
 
 export type ReceptionLogKind = import("@qaito/schemas/reception").ReceptionLogKind;

@@ -1,0 +1,176 @@
+
+.bf-progressrows {
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bf-progressrow {
+  --bf-progressrow-chip-h: calc(1.875rem * var(--bf-scale));
+  display: grid;
+  grid-template-columns:
+    minmax(calc(8rem * var(--bf-scale)), 1fr)
+    calc(5.5rem * var(--bf-scale))
+    calc(9.5rem * var(--bf-scale))
+    minmax(calc(11rem * var(--bf-scale)), 2fr)
+    var(--bf-tap-min);
+  grid-template-areas: "title meta steps notices action";
+  column-gap: var(--bf-space-3);
+  row-gap: var(--bf-space-1);
+  align-items: center;
+  min-height: var(--bf-row-h);
+  padding-block: var(--bf-space-2);
+  border-bottom: var(--bf-border-w) solid var(--bf-border);
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-normal);
+  color: var(--bf-fg);
+}
+.bf-progressrow:last-child {
+  border-bottom: 0;
+}
+
+.bf-progressrow__title {
+  grid-area: title;
+  min-width: 0;
+  font-size: var(--bf-font-base);
+  font-weight: var(--bf-weight-bold);
+  overflow-wrap: anywhere;
+}
+.bf-progressrow__title > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--bf-tap-min);
+  color: inherit;
+  text-decoration: none;
+}
+.bf-progressrow__title > a:hover {
+  text-decoration: underline;
+}
+.bf-progressrow__title > a:focus-visible {
+  outline: var(--bf-border-w-strong) solid var(--bf-ring, var(--bf-primary));
+  outline-offset: 2px;
+}
+
+.bf-progressrow__meta {
+  grid-area: meta;
+  min-width: 0;
+  color: var(--bf-muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.bf-progressrow__steps {
+  grid-area: steps;
+  display: grid;
+  gap: var(--bf-space-1);
+  min-width: 0;
+  color: var(--bf-muted-fg);
+}
+.bf-progressrow__bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(0.1875rem * var(--bf-scale));
+}
+.bf-progressrow__bar {
+  display: block;
+  height: calc(0.25rem * var(--bf-scale));
+  background: var(--bf-border);
+}
+.bf-progressrow__bar[data-done] {
+  background: var(--bf-primary);
+}
+.bf-progressrow__caption {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bf-progressrow__notices {
+  grid-area: notices;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: max(var(--bf-space-1), calc(var(--bf-tap-min) - var(--bf-progressrow-chip-h)));
+  column-gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.bf-progressrow__action {
+  grid-area: action;
+  display: inline-flex;
+  justify-content: flex-end;
+  justify-self: end;
+}
+.bf-progressrow__action .bf-button:has(> svg:only-child) {
+  min-width: var(--bf-tap-min);
+  min-height: var(--bf-tap-min);
+  padding: 0;
+}
+
+.bf-progressrow-notice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-1);
+  min-height: var(--bf-progressrow-chip-h);
+  padding-block: 0;
+  padding-inline: var(--bf-space-3) var(--bf-space-2);
+  border-radius: var(--bf-radius-pill);
+  font-size: var(--bf-font-xs);
+  font-weight: var(--bf-weight-normal);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  color: color-mix(in oklch, var(--bf-danger) 85%, var(--bf-fg));
+  background: var(--bf-surface-2);
+}
+.bf-progressrow-notice[data-tone="danger"] {
+  background: color-mix(in oklch, var(--bf-danger) 12%, var(--bf-bg));
+}
+.bf-progressrow-notice svg {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+.bf-progressrow-notice::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block: min(0px, calc((var(--bf-tap-min) - var(--bf-progressrow-chip-h)) / -2));
+}
+a.bf-progressrow-notice {
+  cursor: pointer;
+}
+a.bf-progressrow-notice:hover {
+  background-image: linear-gradient(var(--bf-hover-bg), var(--bf-hover-bg));
+  text-decoration: underline;
+}
+.bf-progressrow-notice:focus-visible {
+  outline: var(--bf-border-w-strong) solid var(--bf-ring, var(--bf-primary));
+  outline-offset: 2px;
+}
+
+@container (max-width: 48rem) {
+  .bf-progressrow {
+    grid-template-columns: minmax(0, 1fr) calc(7.5rem * var(--bf-scale)) var(--bf-tap-min);
+    grid-template-areas:
+      "title steps action"
+      "meta steps action"
+      "notices notices notices";
+  }
+}
+
+@media (forced-colors: active) {
+  .bf-progressrow__bar {
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+  .bf-progressrow__bar[data-done] {
+    background: Highlight;
+  }
+  .bf-progressrow-notice {
+    border: 1px solid CanvasText;
+  }
+}

@@ -13,6 +13,7 @@ import {
   CALENDAR_LAUNCH,
   DRIVE_LAUNCH,
   LIBRARY_LAUNCH,
+  WORKFLOW_LAUNCH,
   buildLauncherPillars,
   buildLauncherSections,
   type LauncherInput,
@@ -47,11 +48,12 @@ export type AppHeaderInput = {
   /** `GET /auth/userinfo` の avatar_version */
   avatarVersion: string | null;
   apps: readonly InternalApp[];
-  /** `GET /integration/launcher`（カレンダー・ライブラリ・管理コンソールを出すかは api が決めて返す。ここで scope を見ない） */
+  /** `GET /integration/launcher`（カレンダー・ライブラリ・ワークフロー・管理コンソールを出すかは api が決めて返す。ここで scope を見ない） */
   launcher: {
     console_access: boolean;
     calendar_access: boolean;
     library_access: boolean;
+    workflow_access: boolean;
     external_apps: readonly ExternalApp[];
   };
   /** 今いる組み込みアプリのキー（そのマスに印を付ける） */
@@ -88,6 +90,7 @@ export function buildAppHeaderMaterials(input: AppHeaderInput, urls: AppHeaderUr
   const assets = urls.hostOrigin(ASSET_HOST);
   const showCalendar = input.launcher.calendar_access;
   const showLibrary = input.launcher.library_access;
+  const showWorkflow = input.launcher.workflow_access;
 
   const externalApps: LauncherInput["externalApps"][number][] = [];
   for (const e of input.launcher.external_apps) {
@@ -104,6 +107,7 @@ export function buildAppHeaderMaterials(input: AppHeaderInput, urls: AppHeaderUr
         driveHref: `${portal}${DRIVE_LAUNCH.href}`,
         calendarHref: showCalendar ? `${portal}${CALENDAR_LAUNCH.href}` : null,
         libraryHref: showLibrary ? `${portal}${LIBRARY_LAUNCH.href}` : null,
+        workflowHref: showWorkflow ? `${portal}${WORKFLOW_LAUNCH.href}` : null,
         apps: input.apps.map((a) => ({
           slug: a.slug,
           name: a.name,
@@ -118,7 +122,8 @@ export function buildAppHeaderMaterials(input: AppHeaderInput, urls: AppHeaderUr
 
   const accountEntries: AppHeaderAccountEntry[] = portal
     ? ACCOUNT_MENU_ENTRIES.filter(
-        (e) => (e.needs !== "calendar" || showCalendar) && (e.needs !== "library" || showLibrary),
+        (e) =>
+          (e.needs !== "calendar" || showCalendar) && (e.needs !== "library" || showLibrary) && (e.needs !== "workflow" || showWorkflow),
       ).map((e) => ({
         key: e.key,
         label: e.label,

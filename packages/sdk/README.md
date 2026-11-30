@@ -487,6 +487,18 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.3 での変更
+
+口と型を足しただけで、今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。
+
+- **マイジョブ報告の口を足しました**
+  - 自分の分: `jobReport.me.today` / `startDraft` / `endDraft` / `activity` / `submitStart` / `submitEnd` / `listReports` / `getReport` / `deleteReport`
+  - ほかの人の分: `jobReport.reports.list` / `get` / `delete`
+  - 画面の出し分けの材料: `jobReport.permissionContext`
+- **本人の作業のまとめの口を足しました**: `audit.me.activitySummary`
+- **ランチャー**: `integration.launcher` の応答に `workflow_access` が増えました
+- 型 `JobReport`・`JobReportMyToday`・`JobReportTodayState` を export しました
+
 ## 0.3.2 での変更
 
 口と型を足し、いくつかの口に省略できる引数を足しました。今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。
