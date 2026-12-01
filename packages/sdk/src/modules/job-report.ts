@@ -9,13 +9,13 @@ import type { SdkTransport } from "../transport.js";
 
 /**
  * マイジョブ報告 — 出勤時・退勤時の報告。自分の報告（`me`）は scope なし（人のサインインの資格だけ）。
- * ほかの人の報告（`reports`）は見るのが `job-report:read`、消すのが `job-report:delete`。casing = camelCase。
+ * ほかの人の報告（`reports`）は見るだけ（`job-report:read`）。casing = camelCase。
  */
 export function createJobReportNamespace(tx: SdkTransport) {
   return {
-    /** 画面の出し分けの材料（ほかの人の報告を見られるか・消せるか）GET /job-report/permission-context */
+    /** 画面の出し分けの材料（ほかの人の報告を見られるか）GET /job-report/permission-context */
     permissionContext: () =>
-      tx.request<{ userId: string | null; canRead: boolean; canDelete: boolean }>("GET", "/job-report/permission-context"),
+      tx.request<{ userId: string | null; canRead: boolean }>("GET", "/job-report/permission-context"),
     /** 自分の報告（今日・下書き・出勤と退勤を出す・自分の履歴・消す）。scope なし */
     me: {
       /** 自分の今日の状態と報告 GET /job-report/me/today */
@@ -45,16 +45,16 @@ export function createJobReportNamespace(tx: SdkTransport) {
       deleteReport: (id: string) =>
         tx.request<{ id: string }>("DELETE", `/job-report/me/reports/${pathParam(id, "id")}`),
     },
-    /** ほかの人の報告の一覧・1 件（job-report:read）・消す（job-report:delete） */
+    /** ほかの人の報告の一覧・1 件・作業記録（job-report:read） */
     reports: {
       /** 一覧（日付・期間・事業所・人で絞る）GET /job-report/reports */
       list: (params?: Partial<import("@qaito/schemas/job-report").ListJobReportsQuery>) =>
         tx.request<{ rows: JobReport[]; total: number }>("GET", `/job-report/reports${buildQueryString(params)}`),
       /** GET /job-report/reports/:id */
       get: (id: string) => tx.request<JobReport>("GET", `/job-report/reports/${pathParam(id, "id")}`),
-      /** ほかの人の報告を消す（論理削除・job-report:delete）PATCH /job-report/reports/:id/delete */
-      delete: (id: string) =>
-        tx.request<{ id: string }>("PATCH", `/job-report/reports/${pathParam(id, "id")}/delete`),
+      /** 報告 1 つの作業記録（その報告の人の、その日の件数・job-report:read）GET /job-report/reports/:id/activity */
+      activity: (id: string) =>
+        tx.request<import("@qaito/schemas/job-report").JobReportMyActivity>("GET", `/job-report/reports/${pathParam(id, "id")}/activity`),
     },
   };
 }

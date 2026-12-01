@@ -48,4 +48,6 @@ a.bf-app-tile:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: var(--bf-leading-tight, 1.3);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }

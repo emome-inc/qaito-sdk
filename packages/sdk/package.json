@@ -1,6 +1,6 @@
 {
   "name": "@qaito/sdk",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Qaito プラットフォームの TypeScript クライアント（API・ログイン）",
   "license": "MIT",
   "type": "module",

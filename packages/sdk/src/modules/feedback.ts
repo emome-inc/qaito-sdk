@@ -1,6 +1,7 @@
 
 import type {
   FeedbackItem,
+  FeedbackScreenshotUrl,
   FeedbackStatus,
   ListFeedbackQuery,
   ListMyFeedbackQuery,
@@ -42,6 +43,9 @@ export function createFeedbackNamespace(tx: SdkTransport) {
       },
       /** GET /feedback/items/:id */
       get: (id: string) => tx.request<FeedbackItem>("GET", `/feedback/items/${pathParam(id, "id")}`),
+      /** 添えた画面の画像の短い署名つき GET の URL（5 分）GET /feedback/items/:id/screenshot */
+      screenshot: (id: string) =>
+        tx.request<FeedbackScreenshotUrl>("GET", `/feedback/items/${pathParam(id, "id")}/screenshot`),
       /** 状態を変える PATCH /feedback/items/:id/status */
       setStatus: (id: string, status: FeedbackStatus) =>
         tx.request<FeedbackItem>("PATCH", `/feedback/items/${pathParam(id, "id")}/status`, { status }),

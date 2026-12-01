@@ -143,6 +143,11 @@ export interface JobReportStartDraft {
 export interface JobReportActivityItem {
   /** モジュール（または基盤）の表示名。引けなければ「その他」（英語の内部名は出さない） */
   label: string;
+  /**
+   * 画面がアイコンを引くモジュール（または基盤）の slug（監査の旧い頭は今の slug に読み替えたあと）。同じ名前（「その他」など）に
+   * 違うモジュールがまとまった行は null。古い呼び手のために省いてよい欄
+   */
+  moduleSlug?: string | null;
   created: number;
   updated: number;
   deleted: number;
@@ -180,6 +185,12 @@ export interface JobReportEndDraft {
 
 /** `summarizeMyActivity` の入力。省くと今日（JST）。 */
 export const myActivitySummaryQuerySchema = z.object({ day: workDate.optional() });
+
+/**
+ * 基盤 audit の、マイジョブ報告の報告 1 つの作業記録の口（port 越しだけ）の入力。報告から引いた人と業務日。
+ * 呼ぶのは job-report の手順だけで、利用者の入力を直に受けない。
+ */
+export const jobReportActivitySummaryQuerySchema = z.object({ userId: z.string().uuid(), day: workDate });
 
 /** モジュールごとの件数（本人の分だけ。対象の ID・中身は持たない）。 */
 export interface MyActivitySummaryLine {

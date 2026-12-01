@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const UPLOAD_PURPOSES = ["kaipoke_records", "intake_xlsx", "app_logo", "app_wide_logo", "portal_link_image", "library_asset", "direct_debit_result", "kokuhoren_notice", "kyotaku_plan_origin", "clinical_record_source", "face_photo", "own_face_photo", "announcement_thumbnail", "recreation_document", "recreation_image", "careplan_link_csv"] as const;
+export const UPLOAD_PURPOSES = ["kaipoke_records", "intake_xlsx", "app_logo", "app_wide_logo", "portal_link_image", "library_asset", "direct_debit_result", "kokuhoren_notice", "kyotaku_plan_origin", "clinical_record_source", "face_photo", "own_face_photo", "announcement_thumbnail", "recreation_document", "recreation_image", "careplan_link_csv", "feedback_screenshot"] as const;
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 export const uploadPurposeSchema = z.enum(UPLOAD_PURPOSES);

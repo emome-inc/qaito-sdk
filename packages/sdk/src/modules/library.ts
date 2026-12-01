@@ -3,8 +3,12 @@ import type {
   CopyLibraryNodeInput,
   CreateLibraryNodeInput,
   EditLibraryDesignInput,
+  GetLibraryAreaTopQuery,
   GetLibraryNodeQuery,
   GetLibraryTreeQuery,
+  LibraryAreaTop,
+  LibraryAreaTopEnsured,
+  LibraryAreaTopInput,
   LibraryAsset,
   LibraryAssetUploadUrl,
   LibraryAssetUploadUrlInput,
@@ -53,6 +57,15 @@ export function createLibraryNamespace(tx: SdkTransport) {
       /** 置き場の木（入れるノード + 名前だけの非公開）GET /library/tree */
       get: (params: GetLibraryTreeQuery) =>
         tx.request<LibraryTree>("GET", `/library/tree${buildQueryString(params)}`),
+    },
+    /** 置き場のトップページ（置き場ごとに 1 枚・木には出ない） */
+    areaTop: {
+      /** 置き場のトップページ（無ければ node は null・canEdit は作れる / 直せるか）GET /library/areas/top */
+      get: (params: GetLibraryAreaTopQuery) =>
+        tx.request<LibraryAreaTop>("GET", `/library/areas/top${buildQueryString(params)}`),
+      /** 置き場のトップページを作る（あれば同じ id・本文は nodes.saveBody で書く）POST /library/areas/top */
+      ensure: (input: LibraryAreaTopInput) =>
+        tx.request<LibraryAreaTopEnsured>("POST", "/library/areas/top", input),
     },
     /** 読めるノードを探す（題名と本文・錠つきは出さない）GET /library/search */
     search: (params: SearchLibraryNodesQuery) =>

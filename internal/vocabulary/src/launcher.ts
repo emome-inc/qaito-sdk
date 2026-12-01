@@ -66,8 +66,6 @@ export const WORKFLOW_LAUNCH: LaunchMeta = {
 export type WorkflowMenuEntry = {
   readonly key: string;
   readonly label: string;
-  /** 子の画面を出す scope のモジュール（`selfService` でない子は、この read を持つ人に出す） */
-  readonly module: string;
   readonly pages: readonly WorkflowMenuPage[];
 };
 
@@ -78,20 +76,26 @@ export type WorkflowMenuPage = {
   readonly description: string;
   /** ポータルの中のパス */
   readonly path: string;
+  /** この画面のデータを持つモジュール（scope の接頭辞）。`selfService` でない画面は、この read を持つ人に出す */
+  readonly module: string;
   readonly selfService?: true;
 };
 
+/**
+ * Qaito ワークフローのメニュー（親と子の 2 段）。報告・申請を足すときは親か子を足す。
+ * 作成の画面（業務連絡を送る・お知らせを書く）はメニューに出さず、一覧の画面の右上のボタンから開く。
+ */
 export const WORKFLOW_MENU: readonly WorkflowMenuEntry[] = [
   {
     key: "job-report",
     label: "マイジョブ報告",
-    module: "job-report",
     pages: [
       {
         key: "records",
         label: "作業記録",
         description: "自分のマイジョブ報告と、その日の作業（アプリごとに何を何件）を、日を選んで見ます",
         path: "/workflow/records",
+        module: "job-report",
         selfService: true,
       },
       {
@@ -99,7 +103,35 @@ export const WORKFLOW_MENU: readonly WorkflowMenuEntry[] = [
         label: "報告一覧",
         description: "設定事業所のみんなのマイジョブ報告を、日を選んで見ます（本人のみにも絞れます）",
         path: "/workflow/job-report",
+        module: "job-report",
         selfService: true,
+      },
+    ],
+  },
+  {
+    key: "notice",
+    label: "連絡",
+    pages: [
+      {
+        key: "directives",
+        label: "業務連絡",
+        description: "事業所・グループ・個人を選んで業務連絡を送り、確認の状況を見ます",
+        path: "/workflow/directives",
+        module: "directive",
+      },
+      {
+        key: "announcements",
+        label: "お知らせ",
+        description: "組織の全員に向けたお知らせを書きます。掲示期間中は、職員のポータルのホームに出ます",
+        path: "/workflow/announcements",
+        module: "announcement",
+      },
+      {
+        key: "feedback",
+        label: "ご意見箱",
+        description: "職員から届いたご意見と障害報告を読み、状態を変えたり返事を書いたりします",
+        path: "/workflow/feedback",
+        module: "feedback",
       },
     ],
   },

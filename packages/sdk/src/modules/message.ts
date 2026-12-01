@@ -29,10 +29,14 @@ import type {
   MessageChannelMember,
   MessageChannelNicknameResult,
   MessageChannelNotifyLevelResult,
+  MessageChannelPlacePreview,
   MessageChannelSystemMember,
   MessageCustomEmoji,
   MessageCustomEmojiListItem,
+  MessageDirectoryQuery,
   MessageDirectoryUser,
+  MessageFacility,
+  MessageFacilityFilterQuery,
   MessageInvitableSystemMember,
   MessageMentionTarget,
   MessageMessage,
@@ -53,6 +57,7 @@ import type {
   MessageTypingInput,
   MessageUnreadSummary,
   MessageUserPrefs,
+  MoveMessageChannelPlaceInput,
   SearchMessagesQuery,
   SetMessageChannelNicknameInput,
   SetMessageChannelNotifyLevelInput,
@@ -68,21 +73,27 @@ export function createMessageNamespace(tx: SdkTransport) {
   return {
     /** チャンネル（公開 / 非公開 / DM / グループ DM / 施設） */
     channels: {
-      /** 可視集合 V + 未読件数・お気に入り・参加状態 GET /message/channels */
+      /** 可視集合 V + 未読件数・参加状態 GET /message/channels */
       list: (params?: ListMessageChannelsQuery) =>
         tx.request<MessageChannel[]>("GET", `/message/channels${buildQueryString(params)}`),
       /** 1 件（一覧の 1 行と同じ形。見えないチャンネルは 404）GET /message/channels/:id */
       get: (id: string) => tx.request<MessageChannel>("GET", `/message/channels/${pathParam(id, "id")}`),
-      /** 作成（公開 / 非公開）POST /message/channels */
+      /** 作成（公開 / 非公開・facilityId で事業所に置く。非公開は Piazza の管理者だけ）POST /message/channels */
       create: (input: CreateMessageChannelInput) =>
         tx.request<MessageChannel>("POST", "/message/channels", input),
-      /** DM / グループ DM の get-or-create POST /message/channels/dm */
+      /** 置き場を移すとどうなるか（to = "org" か事業所の id・読むだけ）GET /message/channels/:id/place-preview */
+      placePreview: (id: string, to: string) =>
+        tx.request<MessageChannelPlacePreview>("GET", `/message/channels/${pathParam(id, "id")}/place-preview${buildQueryString({ to })}`),
+      /** 置き場（組織共通 / 事業所）を移す（作成者かモデレーター以上・普通のチャンネルだけ）PATCH /message/channels/:id/place */
+      place: (id: string, input: MoveMessageChannelPlaceInput) =>
+        tx.request<MessageChannel>("PATCH", `/message/channels/${pathParam(id, "id")}/place`, input),
+      /** DM / グループ DM の get-or-create（facilityId でその事業所の DM。省くと今ある組織共通の DM だけ・無ければ 403 FACILITY_REQUIRED）POST /message/channels/dm */
       createDm: (input: CreateMessageDmInput) =>
         tx.request<MessageChannel>("POST", "/message/channels/dm", input),
-      /** 施設チャンネルの get-or-create（console 柱アクセス限定）POST /message/channels/facility */
+      /** 事業所の既定のチャンネル（事業所連絡・マイジョブ報告）の get-or-create（その事業所が自分の事業所の範囲に入る人）POST /message/channels/facility */
       createFacility: (input: CreateMessageFacilityChannelInput) =>
         tx.request<MessageChannel>("POST", "/message/channels/facility", input),
-      /** 更新（作成者 or console 柱アクセス）PATCH /message/channels/:id */
+      /** 更新（作成者 or console 柱アクセス。公開と非公開の切り替えは Piazza の管理者だけ）PATCH /message/channels/:id */
       update: (id: string, input: UpdateMessageChannelInput) =>
         tx.request<MessageChannel>("PATCH", `/message/channels/${pathParam(id, "id")}`, input),
       /** アーカイブ PATCH /message/channels/:id/archive */
@@ -94,13 +105,13 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** 削除（`message:delete` + console 柱アクセス）DELETE /message/channels/:id */
       delete: (id: string) => tx.request<null>("DELETE", `/message/channels/${pathParam(id, "id")}`),
       members: {
-        /** 参加者 GET /message/channels/:channelId/members */
+        /** 参加者（Piazza の管理者と、DM・グループ DM の参加者だけ）GET /message/channels/:channelId/members */
         list: (channelId: string) =>
           tx.request<MessageChannelMember[]>("GET", `/message/channels/${pathParam(channelId, "channelId")}/members`),
-        /** 参加（userId 省略で自己参加。DM / 施設チャンネルは不可）POST /message/channels/:channelId/members */
+        /** 人を足す（Piazza の管理者だけ。公開は置き場の全員が参加していて、足すのは外した人を戻す操作。自分で参加する操作は無い。DM・事業所の全員のチャンネルは不可）POST /message/channels/:channelId/members */
         add: (channelId: string, userId?: string) =>
           tx.request<null>("POST", `/message/channels/${pathParam(channelId, "channelId")}/members`, userId ? { userId } : {}),
-        /** 退出 / 除外 DELETE /message/channels/:channelId/members/:userId */
+        /** 人を外す（Piazza の管理者だけ。自分で退出する操作は無い。DM・事業所の全員のチャンネル・全体連絡は不可。公開から外した人も、開けば読み書きできる）DELETE /message/channels/:channelId/members/:userId */
         remove: (channelId: string, userId: string) =>
           tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/members/${pathParam(userId, "userId")}`),
       },
@@ -108,19 +119,13 @@ export function createMessageNamespace(tx: SdkTransport) {
         /** チャンネルに参加しているシステムのメンバー（@ の候補・一覧の「システム」の段）GET /message/channels/:channelId/system-members */
         list: (channelId: string) =>
           tx.request<MessageChannelSystemMember[]>("GET", `/message/channels/${pathParam(channelId, "channelId")}/system-members`),
-        /** システムのメンバーを招待（既定のチャンネル・DM・事業所チャンネルは不可）POST /message/channels/:channelId/system-members */
+        /** システムのメンバーを招待（Piazza の管理者だけ。既定のチャンネル・DM・事業所チャンネルは不可）POST /message/channels/:channelId/system-members */
         add: (channelId: string, systemMemberId: string) =>
           tx.request<null>("POST", `/message/channels/${pathParam(channelId, "channelId")}/system-members`, { systemMemberId }),
-        /** システムのメンバーを外す DELETE /message/channels/:channelId/system-members/:systemMemberId */
+        /** システムのメンバーを外す（Piazza の管理者だけ）DELETE /message/channels/:channelId/system-members/:systemMemberId */
         remove: (channelId: string, systemMemberId: string) =>
           tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/system-members/${pathParam(systemMemberId, "systemMemberId")}`),
       },
-      /** お気に入り POST /message/channels/:id/favorite */
-      favorite: (id: string) =>
-        tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/favorite`, {}),
-      /** お気に入り解除 DELETE /message/channels/:id/favorite */
-      unfavorite: (id: string) =>
-        tx.request<null>("DELETE", `/message/channels/${pathParam(id, "id")}/favorite`),
       /** このチャンネルの自分の通知の段（all / direct / none）PUT /message/channels/:id/notify-level */
       setNotifyLevel: (id: string, input: SetMessageChannelNotifyLevelInput) =>
         tx.request<MessageChannelNotifyLevelResult>("PUT", `/message/channels/${pathParam(id, "id")}/notify-level`, input),
@@ -130,6 +135,11 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** グループ DM に自分だけの呼び名を付ける・外す（nickname: null）PUT /message/channels/:id/nickname */
       setNickname: (id: string, input: SetMessageChannelNicknameInput) =>
         tx.request<MessageChannelNicknameResult>("PUT", `/message/channels/${pathParam(id, "id")}/nickname`, input),
+    },
+    /** 事業所の列（自分の事業所の範囲の事業所） */
+    facilities: {
+      /** 事業所の列（自分の事業所の範囲の事業所と、その事業所のチャンネルの未読）GET /message/facilities */
+      list: () => tx.request<MessageFacility[]>("GET", "/message/facilities"),
     },
     systemMembers: {
       /** 招待できるシステムのメンバー GET /message/system-members */
@@ -201,8 +211,9 @@ export function createMessageNamespace(tx: SdkTransport) {
     },
     /** 職員ディレクトリ（招待・DM の宛先候補） */
     directory: {
-      /** 招待・DM の宛先候補（同じ組織の在籍中の職員）GET /message/directory */
-      list: () => tx.request<MessageDirectoryUser[]>("GET", "/message/directory"),
+      /** 招待・DM の宛先候補（同じ組織の在籍中の職員。facilityId を渡すと、その事業所の範囲の人だけ。channelId を渡すと、そのチャンネルで名指しのメンションになる人だけ）GET /message/directory */
+      list: (params?: MessageDirectoryQuery) =>
+        tx.request<MessageDirectoryUser[]>("GET", `/message/directory${buildQueryString(params)}`),
     },
     /** 同じ組織の人の顔写真（版の一覧と 1 枚の署名 URL） */
     people: {
@@ -252,14 +263,17 @@ export function createMessageNamespace(tx: SdkTransport) {
     /** アクティビティ（メンション・返信・リアクション・DM） */
     activity: {
       /** アクティビティ GET /message/activity */
-      list: () => tx.request<MessageNotification[]>("GET", "/message/activity"),
+      list: (params?: MessageFacilityFilterQuery) =>
+        tx.request<MessageNotification[]>("GET", `/message/activity${buildQueryString(params)}`),
       /** 既読 PATCH /message/activity/:id/read */
       markRead: (id: string) =>
         tx.request<null>("PATCH", `/message/activity/${pathParam(id, "id")}/read`, {}),
-      /** 全件既読 PATCH /message/activity/read-all */
-      markAllRead: () => tx.request<null>("PATCH", "/message/activity/read-all", {}),
+      /** 全件既読（facilityId を渡すと、その事業所 + 組織共通 + DM の通知だけ）PATCH /message/activity/read-all */
+      markAllRead: (params?: MessageFacilityFilterQuery) =>
+        tx.request<null>("PATCH", `/message/activity/read-all${buildQueryString(params)}`, {}),
       /** 未読のまとめ（未読のアクティビティ・未読のある DM とチャンネルの数）GET /message/unread-summary */
-      unreadSummary: () => tx.request<MessageUnreadSummary>("GET", "/message/unread-summary"),
+      unreadSummary: (params?: MessageFacilityFilterQuery) =>
+        tx.request<MessageUnreadSummary>("GET", `/message/unread-summary${buildQueryString(params)}`),
     },
     /** ピン留め */
     pins: {
@@ -275,8 +289,9 @@ export function createMessageNamespace(tx: SdkTransport) {
     },
     /** 予約送信 */
     scheduled: {
-      /** 自分の未送信予約 GET /message/scheduled */
-      list: () => tx.request<MessageScheduledMessage[]>("GET", "/message/scheduled"),
+      /** 自分の未送信予約（facilityId で選んだ事業所の面に絞る）GET /message/scheduled */
+      list: (params?: MessageFacilityFilterQuery) =>
+        tx.request<MessageScheduledMessage[]>("GET", `/message/scheduled${buildQueryString(params)}`),
       /** 予約送信 POST /message/channels/:channelId/scheduled */
       create: (channelId: string, input: CreateMessageScheduledInput) =>
         tx.request<MessageScheduledMessage>("POST", `/message/channels/${pathParam(channelId, "channelId")}/scheduled`, input),

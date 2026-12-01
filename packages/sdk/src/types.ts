@@ -10977,6 +10977,8 @@ export type Calendar = {
   isMine: boolean;
   /** 個人のカレンダーの持ち主 */
   ownerUserId: string | null;
+  /** 個人のカレンダーの持ち主の名前（見えるカレンダーの持ち主だけ。持ち主の行が無いとき・事業所のカレンダーは null） */
+  ownerName: string | null;
   name: string;
   color: string | null;
   /** IANA のタイムゾーン */
@@ -11357,6 +11359,11 @@ export type LibraryNames = import("@qaito/schemas/library").LibraryNames;
 export type LibraryNameEntry = import("@qaito/schemas/library").LibraryNameEntry;
 
 export type GetLibraryTreeQuery = import("@qaito/schemas/library").GetLibraryTreeInput;
+/** 置き場のトップページを読む・作る（置き場ごとに 1 枚） */
+export type GetLibraryAreaTopQuery = import("@qaito/schemas/library").LibraryAreaTopInput & { as?: import("@qaito/schemas/library").LibraryNodeReadAs };
+export type LibraryAreaTopInput = import("@qaito/schemas/library").LibraryAreaTopInput;
+export type LibraryAreaTop = import("@qaito/schemas/library").LibraryAreaTop;
+export type LibraryAreaTopEnsured = import("@qaito/schemas/library").LibraryAreaTopEnsured;
 /** `limit` は 1〜50（既定 20） */
 export type SearchLibraryNodesQuery = { q: string; area?: LibraryArea; facilityId?: string; limit?: number };
 /** フォルダの直下の一覧。`limit` は 1〜100（既定 50） */
@@ -12106,6 +12113,8 @@ export type FeedbackItem = {
   submittedByName: string | null;
   /** 送った画面の URL（障害報告のとき） */
   pageUrl: string | null;
+  /** 画面の画像が添えてあるか（見るのは `feedback.items.screenshot`） */
+  hasScreenshot: boolean;
   /** 状態 */
   status: FeedbackStatus;
   /** 返事 */
@@ -12160,6 +12169,16 @@ export type SubmitFeedbackInput = {
   anonymous?: boolean;
   /** 送った画面の URL（障害報告のとき・http / https のみ） */
   pageUrl?: string | null;
+  /** 画面の画像（staging の用途 `feedback_screenshot` の ID）。匿名では添えられない */
+  screenshotUploadId?: string | null;
+};
+
+/** 添えた画面の画像の短い署名つき GET（GET /feedback/items/:id/screenshot） */
+export type FeedbackScreenshotUrl = {
+  url: string;
+  contentType: string;
+  /** URL の期限（ISO 8601） */
+  expiresAt: string;
 };
 
 /** GET /feedback/items のクエリ */
@@ -13162,7 +13181,15 @@ export type MessageChannel = {
   kind: MessageChannelKind;
   /** 組織の既定のチャンネルの印（全体連絡 = announce・雑談 = chitchat）。古いサーバーは返さない */
   systemKey?: "announce" | "chitchat" | null;
+  /** 置き場の事業所（null = 組織共通・DM）。事業所の全員のチャンネルと、事業所に置いた普通のチャンネル */
   facilityId: string | null;
+  /** 置き場の事業所の名前（facilityId が無い・事業所が消えたときは null） */
+  facilityName: string | null;
+  /**
+   * 事業所の既定のチャンネルの種類。"contact" = 事業所連絡・"job_report" = マイジョブ報告。事業所の全員のチャンネル以外は null。
+   * name には種類の名前が入る。消す・アーカイブ・名前や公開範囲の変更・置き場の移動はできない。古いサーバーは返さない
+   */
+  facilityKey?: MessageFacilityChannelKey | null;
   dmKey: string | null;
   name: string | null;
   description: string | null;
@@ -13177,7 +13204,6 @@ export type MessageChannel = {
   updatedAt: string;
   /** 一覧（GET /message/channels）と 1 件（GET /message/channels/:id）に付く */
   isMember?: boolean;
-  isFavorite?: boolean;
   /** 本流の未読件数。MESSAGE_UNREAD_COUNT_CAP（100）で数え止める ── 100 は「99 件超え」（画面は 99+） */
   unreadCount?: number;
   /** チャンネル本流の最後の投稿の時刻（投稿が無ければ null） */
@@ -13216,7 +13242,8 @@ export type SetMessageChannelNicknameInput = { nickname: string | null };
 export type MessageChannelNicknameResult = { channelId: string; nickname: string | null };
 
 export type ListMessageChannelsQuery = {
-  favoriteOnly?: boolean;
+  /** 事業所で絞る（「組織共通 + その事業所 + DM」だけ。事業所の範囲の外の事業所は 403 NOT_IN_FACILITY） */
+  facilityId?: string;
   includeArchived?: boolean;
   limit?: number;
   offset?: number;
@@ -13229,9 +13256,36 @@ export type CreateMessageChannelInput = {
   topic?: string | null;
   isSecret?: boolean;
   broadcastRestricted?: boolean;
+  /** 置き場（省く・null = 組織共通・事業所の id = その事業所。作る人の事業所の範囲に入る事業所だけ） */
+  facilityId?: string | null;
 };
 
-export type CreateMessageDmInput = { userIds: string[] };
+/** 事業所で絞るクエリ（GET /message/activity・/message/unread-summary。省くと絞らない） */
+export type MessageFacilityFilterQuery = { facilityId?: string };
+/** GET /message/directory の絞り（`channelId` はそのチャンネルで名指しのメンションになる人だけ・外された人は出ない） */
+export type MessageDirectoryQuery = { facilityId?: string; channelId?: string };
+
+/** GET /message/facilities の 1 行（事業所の列。自分の事業所の範囲の事業所・未読はその事業所のチャンネルだけ） */
+export type MessageFacility = { id: string; name: string; unreadCount: number; hasUnread: boolean };
+
+/** PATCH /message/channels/:id/place の入力（null = 組織共通へ） */
+export type MoveMessageChannelPlaceInput = { facilityId: string | null };
+
+/** GET /message/channels/:id/place-preview の答え（移すとどうなるか・読むだけ） */
+export type MessageChannelPlacePreview = {
+  to: { facilityId: string | null; facilityName: string | null };
+  /** 移すと見えなくなる明示メンバーの数 */
+  hiddenMembers: number;
+  /** 移す先に同じ名前のチャンネルがある */
+  nameTaken: boolean;
+};
+
+/**
+ * POST /message/channels/dm（get-or-create）。facilityId でその事業所の DM（同じ顔ぶれでも事業所ごとに別の会話）。
+ * 省くと今ある組織共通の DM だけを返し、無ければ 403 FACILITY_REQUIRED（新しい組織共通の DM は作れない）。
+ * 本人が範囲の外は 403 NOT_IN_FACILITY・顔ぶれの誰かが範囲の外は 403 PARTICIPANT_NOT_IN_FACILITY
+ */
+export type CreateMessageDmInput = { userIds: string[]; facilityId?: string };
 
 export type UpdateMessageChannelInput = {
   name?: string;
@@ -13398,6 +13452,8 @@ export type SearchMessagesQuery = {
   from?: string;
   to?: string;
   hasAttachment?: boolean;
+  /** 事業所で絞る（「組織共通 + その事業所 + DM」だけ） */
+  facilityId?: string;
   limit?: number;
   offset?: number;
 };
@@ -13542,10 +13598,18 @@ export type MessagePermissionContext = {
   isAdmin: boolean;
   /** Piazza の役（管理者・モデレーター・メンバー）。画面は @qaito/modules/message/permissions の規則に渡す */
   role: MessageRole;
+  /** 本人が Piazza に書けるか（message:write を持つか）。出し分けの材料だけ（止めるのはサーバー）。古いサーバーは返さない */
+  canWrite?: boolean;
 };
 
-/** POST /message/channels/facility（施設チャンネルの get-or-create。console 柱アクセス限定） */
-export type CreateMessageFacilityChannelInput = { facilityId: string };
+/** 事業所の既定のチャンネルの種類。"contact" = 事業所連絡・"job_report" = マイジョブ報告 */
+export type MessageFacilityChannelKey = "contact" | "job_report";
+
+/**
+ * POST /message/channels/facility（事業所の既定のチャンネルの get-or-create・冪等）。key を省くと事業所連絡。
+ * 作れるのは、その事業所が自分の事業所の範囲に入る人（ルートは有効な事業所すべて・管理者も所属のある事業所だけ）。範囲の外は 403 NOT_IN_FACILITY
+ */
+export type CreateMessageFacilityChannelInput = { facilityId: string; key?: MessageFacilityChannelKey };
 
 export type MessageAttachmentKind = "all" | "image" | "other";
 
@@ -13556,6 +13620,8 @@ export type ListMessageAttachmentsQuery = {
   q?: string;
   limit?: number;
   offset?: number;
+  /** 選んだ事業所の面に絞る。channelId を渡したときは、そのチャンネルの中だけ（絞りは重ねない） */
+  facilityId?: string;
 };
 
 /** GET /message/attachments の 1 行（投稿と投稿者を JOIN 済み） */
@@ -13633,7 +13699,8 @@ export type MessageDirectoryUser = {
 };
 
 /** GET /message/threads のクエリ */
-export type ListMessageThreadsQuery = { limit?: number; offset?: number };
+/** facilityId を渡すと、選んだ事業所の面（組織共通 + その事業所 + DM）に絞る（範囲の外は 403 NOT_IN_FACILITY） */
+export type ListMessageThreadsQuery = { limit?: number; offset?: number; facilityId?: string };
 
 /** GET /message/threads の 1 行（親投稿 + 返信集計 + 自分の既読） */
 export type MessageThreadListItem = {
@@ -13655,7 +13722,8 @@ export type MessageThreadListItem = {
 };
 
 /** GET /message/reminders のクエリ（既定 open） */
-export type ListMessageRemindersQuery = { status?: "open" | "done" | "all" };
+/** facilityId を渡すと、選んだ事業所の面に絞る（投稿に紐づかないメモは常に出す） */
+export type ListMessageRemindersQuery = { status?: "open" | "done" | "all"; facilityId?: string };
 
 /**
  * 未読のまとめ（GET /message/unread-summary）。モバイルのバッジ・見出しの件数。

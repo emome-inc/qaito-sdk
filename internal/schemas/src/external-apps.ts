@@ -216,7 +216,7 @@ export const BUILTIN_EXTERNAL_APPS = {
       androidSha256CertFingerprints: [],
       appleTeamId: "Z4B4BL7D8C",
       iosAppStoreId: "6801179590",
-      minSupportedVersion: { android: "0.1.0", ios: "0.1.0" },
+      minSupportedVersion: { android: "1.1.0", ios: "1.1.0" },
     },
   },
   eecall: {

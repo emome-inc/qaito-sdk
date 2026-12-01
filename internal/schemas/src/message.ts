@@ -9,6 +9,23 @@ export const channelSystemKeyValues = ["announce", "chitchat"] as const;
 export type ChannelSystemKey = (typeof channelSystemKeyValues)[number];
 
 /**
+ * 事業所の既定のチャンネルの種類（`staff.message_channels.facility_key`）。どちらも事業所の全員のチャンネル（kind='facility'）で、
+ * 事業所 × 種類に 1 本。`contact` = 事業所連絡、`job_report` = マイジョブ報告。消す・アーカイブ・名前や公開範囲の変更・置き場の移動はできない
+ */
+export const facilityChannelKeyValues = ["contact", "job_report"] as const;
+export type FacilityChannelKey = (typeof facilityChannelKeyValues)[number];
+
+export const FACILITY_DEFAULT_CHANNEL_ROW = {
+  type: "private",
+  kind: "facility",
+  facilityBound: true,
+  facilityOpen: false,
+  name: null,
+  isSecret: false,
+  broadcastRestricted: false,
+} as const;
+
+/**
  * 組織を作るとき・さかのぼりで入れる既定のチャンネル（0635 の SQL と同じ値。名前を変えたら migration と揃える）。
  * `broadcastRestricted`: 全体連絡は @channel / @everyone を管理者・モデレーターだけにする（投稿は誰でもできる）。
  * さかのぼりで採用した既存の同名チャンネルの設定は変えない
@@ -211,6 +228,7 @@ export const createChannelSchema = z
     topic: pgText(z.string().max(CHANNEL_TOPIC_MAX_LENGTH)).nullable().optional(),
     isSecret: z.boolean().optional().default(false),
     broadcastRestricted: z.boolean().optional().default(false),
+    facilityId: uuidField.nullable().optional(),
   })
   .refine((v) => v.type === "private" || !v.isSecret, {
     message: "シークレットは非公開チャンネルのみ設定できます",
@@ -221,6 +239,7 @@ export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 /** POST /message/channels/dm（DM / グループ DM の get-or-create） */
 export const createDmSchema = z.object({
   userIds: z.array(uuidField).min(1).max(20),
+  facilityId: uuidField.optional(),
 });
 export type CreateDmInput = z.infer<typeof createDmSchema>;
 
@@ -274,9 +293,39 @@ export const updateChannelSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "変更する項目がありません" });
 export type UpdateChannelInput = z.infer<typeof updateChannelSchema>;
 
-/** POST /message/channels/facility（事業所チャンネルの明示プロビジョニング。console 柱アクセス限定） */
+/**
+ * PATCH /message/channels/:id/place（置き場を移す）。`facilityId: null` = 組織共通へ、事業所の id = その事業所へ。
+ * 普通のチャンネル（public / private）だけ。移す先の事業所が本人の事業所の範囲に入っていること（core）
+ */
+export const moveChannelPlaceSchema = z.object({
+  facilityId: uuidField.nullable(),
+});
+export type MoveChannelPlaceInput = z.infer<typeof moveChannelPlaceSchema>;
+
+/** GET /message/channels/:id/place-preview?to=org|{facilityId}（移すとどうなるか・読むだけ） */
+export const channelPlacePreviewQuerySchema = z.object({
+  to: z.union([z.literal("org"), uuidField]),
+});
+
+/**
+ * 一覧・未読のまとめ・アクティビティを事業所で絞る（Piazza の事業所の列）。指定すると「組織共通 + その事業所 + DM」だけ。
+ * 省くと絞らない（API・MCP・QaitoChat）。事業所の範囲の外の事業所は FORBIDDEN NOT_IN_FACILITY
+ */
+export const facilityFilterQuerySchema = z.object({
+  facilityId: uuidField.optional(),
+});
+
+export const directoryQuerySchema = facilityFilterQuerySchema.extend({
+  channelId: uuidField.optional(),
+});
+export type MessageDirectoryQuery = z.infer<typeof directoryQuerySchema>;
+
+/**
+ * POST /message/channels/facility（事業所の既定のチャンネルの get-or-create・冪等）。`key` を省くと事業所連絡（前の呼び方のまま動く）
+ */
 export const createFacilityChannelSchema = z.object({
   facilityId: uuidField,
+  key: z.enum(facilityChannelKeyValues).optional(),
 });
 export type CreateFacilityChannelInput = z.infer<typeof createFacilityChannelSchema>;
 
@@ -287,7 +336,8 @@ const queryBoolean = z
 
 /** GET /message/channels のクエリ */
 export const listChannelsQuerySchema = z.object({
-  favoriteOnly: queryBoolean,
+  /** 事業所で絞る（`facilityFilterQuerySchema` と同じ） */
+  facilityId: uuidField.optional(),
   includeArchived: queryBoolean,
   limit: z.coerce.number().int().positive().max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
@@ -353,6 +403,8 @@ export const searchQuerySchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   hasAttachment: queryBoolean,
+  /** 事業所で絞る（`facilityFilterQuerySchema` と同じ） */
+  facilityId: uuidField.optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });
@@ -429,6 +481,7 @@ export type ListStatus = (typeof listStatusValues)[number];
 
 export const listStatusQuerySchema = z.object({
   status: z.enum(listStatusValues).optional(),
+  facilityId: uuidField.optional(),
 });
 export type ListStatusQueryInput = z.infer<typeof listStatusQuerySchema>;
 
@@ -436,6 +489,7 @@ export type ListStatusQueryInput = z.infer<typeof listStatusQuerySchema>;
 export const threadsQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
+  facilityId: uuidField.optional(),
 });
 export type ThreadsQueryInput = z.infer<typeof threadsQuerySchema>;
 
@@ -449,6 +503,7 @@ export const attachmentsQuerySchema = z.object({
   q: pgText(z.string().max(200)).optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
+  facilityId: uuidField.optional(),
 });
 export type AttachmentsQueryInput = z.infer<typeof attachmentsQuerySchema>;
 
@@ -542,7 +597,15 @@ export type MessageChannelView = {
   organizationId: string;
   type: ChannelType;
   kind: ChannelKind;
+  /** 置き場の事業所（NULL = 組織共通・DM）。事業所の全員のチャンネルと、事業所に置いた普通のチャンネル */
   facilityId: string | null;
+  /** 置き場の事業所の名前（facilityId が無い・事業所が消えたときは null） */
+  facilityName: string | null;
+  /**
+   * 事業所の既定のチャンネルの種類。`contact` = 事業所連絡・`job_report` = マイジョブ報告。事業所の全員のチャンネル以外は null。
+   * 古いクライアントは知らないので省略可（無ければ普通のチャンネル。kind='facility' で無いときは事業所連絡）
+   */
+  facilityKey?: FacilityChannelKey | null;
   dmKey: string | null;
   name: string | null;
   description: string | null;
@@ -557,10 +620,9 @@ export type MessageChannelView = {
   updatedAt: string;
 };
 
-/** チャンネル一覧の 1 行（自分から見た参加・お気に入り・未読） */
+/** チャンネル一覧の 1 行（自分から見た参加・未読） */
 export type MessageChannelListItem = MessageChannelView & {
   isMember: boolean;
-  isFavorite: boolean;
   unreadCount: number;
   /** チャンネル本流の最後の投稿の時刻（投稿が無ければ null） */
   lastMessageAt: string | null;
@@ -909,6 +971,27 @@ export type MessageEmojiTicket = { emoji: MessageCustomEmojiView; upload_url: st
  * 未読のまとめ（GET /message/unread-summary）。モバイルのアプリのバッジと、Web の見出しの件数に使う。
  * どれも `MESSAGE_UNREAD_COUNT_CAP` で数え止める（その値は「99 件を超えている」の意味）。
  */
+/**
+ * GET /message/facilities の 1 行（Piazza の事業所の列）。自分の事業所の範囲の事業所（ルートは有効な事業所すべて・ほかは所属している有効な事業所。管理者も同じ）。
+ * 未読はその事業所に置いたチャンネルだけ（組織共通と DM は含めない）。数え方は一覧の未読と同じ（通知しないにしたチャンネルは数えない・
+ * `MESSAGE_UNREAD_COUNT_CAP` で止める）
+ */
+export type MessageFacility = {
+  id: string;
+  name: string;
+  unreadCount: number;
+  hasUnread: boolean;
+};
+
+/** GET /message/channels/:id/place-preview の答え（読むだけ） */
+export type MessageChannelPlacePreview = {
+  to: { facilityId: string | null; facilityName: string | null };
+  /** 移すと見えなくなる人の数（今の参加者〔0738 の導出を含む・外された人は除く〕のうち、移したあと見られない在籍者） */
+  hiddenMembers: number;
+  /** 移す先に同じ名前のチャンネルがある（このままでは移せない） */
+  nameTaken: boolean;
+};
+
 export type MessageUnreadSummary = {
   /** 未読のアクティビティ（自分あてのメンション・返信・リアクション・DM の通知）。バッジはこの数 */
   activity: number;
@@ -936,6 +1019,7 @@ export type MessagePermissionContext = {
   /** 組織の管理者（管理コンソールに入れる人）。常に Piazza の管理者（`role` は admin） */
   isAdmin: boolean;
   role: MessageRole;
+  canWrite: boolean;
 };
 
 /**

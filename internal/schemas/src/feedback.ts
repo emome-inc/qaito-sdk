@@ -29,6 +29,19 @@ export const FEEDBACK_RESPONSE_MAX = 5000;
 export const FEEDBACK_PAGE_URL_MAX = 2000;
 
 /**
+ * 送るときに添える画面の画像（ヘッダーのご意見箱で、ブラウザが今見えている範囲を描き直して撮る）。
+ * 利用者の名前や記録が写りうるので、要配慮の個人情報の画像として扱う（ログ・監査に中身もキーも出さない）。
+ * 置き場は staging の用途 `feedback_screenshot` → 送る口が 3 点（MIME・サイズ・マジックバイト）を確かめて恒久の置き場へ写す。
+ */
+export const FEEDBACK_SCREENSHOT_MIME: readonly string[] = ["image/webp", "image/jpeg"];
+/** 画面の画像の上限（bytes）。 */
+export const FEEDBACK_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+/** 撮った画像の長辺（px）。これより大きければ縮めてから送る。 */
+export const FEEDBACK_SCREENSHOT_MAX_EDGE = 1600;
+/** 撮った画像を WebP / JPEG にするときの画質（0〜1）。 */
+export const FEEDBACK_SCREENSHOT_QUALITY = 0.8;
+
+/**
  * 送った画面の URL として受けてよいか（`http:` / `https:` だけ）。
  *
  * `javascript:` / `data:` 等を受けると、受け取った側の画面でリンクにしたときに踏ませられる。
@@ -54,26 +67,35 @@ const nonBlank = (max: number, label: string) =>
  *
  * - `anonymous: true` なら送った人を**残さない**（core が `submitted_by` を null にする）
  * - `pageUrl` は障害報告のときだけ意味を持つ（ご意見で送られても core が捨てる）
+ * - `screenshotUploadId` は画面の画像（staging の用途 `feedback_screenshot` の ID）。匿名では添えられない
+ *   （画面に本人の名前が写る）。断るのはここ 1 か所（画面・REST・SDK で同じ判定）
  */
-export const submitFeedbackSchema = z.object({
-  kind: z.enum(FEEDBACK_KINDS),
-  title: z
-    .string()
-    .trim()
-    .min(1, "件名は必須です")
-    .max(FEEDBACK_TITLE_MAX, `件名は ${FEEDBACK_TITLE_MAX} 文字以内で入力してください`),
-  body: nonBlank(FEEDBACK_BODY_MAX, "本文"),
-  /** 匿名で送る（既定: 名前つき） */
-  anonymous: z.boolean().default(false),
-  /** 障害報告のとき、どの画面で起きたか（任意・http / https のみ） */
-  pageUrl: z
-    .string()
-    .trim()
-    .max(FEEDBACK_PAGE_URL_MAX, `URL は ${FEEDBACK_PAGE_URL_MAX} 文字以内で入力してください`)
-    .refine(isHttpUrl, "URL は http:// か https:// で始まるものを入力してください")
-    .nullable()
-    .optional(),
-});
+export const submitFeedbackSchema = z
+  .object({
+    kind: z.enum(FEEDBACK_KINDS),
+    title: z
+      .string()
+      .trim()
+      .min(1, "件名は必須です")
+      .max(FEEDBACK_TITLE_MAX, `件名は ${FEEDBACK_TITLE_MAX} 文字以内で入力してください`),
+    body: nonBlank(FEEDBACK_BODY_MAX, "本文"),
+    /** 匿名で送る（既定: 名前つき） */
+    anonymous: z.boolean().default(false),
+    /** 障害報告のとき、どの画面で起きたか（任意・http / https のみ） */
+    pageUrl: z
+      .string()
+      .trim()
+      .max(FEEDBACK_PAGE_URL_MAX, `URL は ${FEEDBACK_PAGE_URL_MAX} 文字以内で入力してください`)
+      .refine(isHttpUrl, "URL は http:// か https:// で始まるものを入力してください")
+      .nullable()
+      .optional(),
+    /** 画面の画像（staging の ID・任意） */
+    screenshotUploadId: z.string().uuid().nullable().optional(),
+  })
+  .refine((v) => !(v.anonymous && v.screenshotUploadId), {
+    message: "匿名で送るときは画面の画像を添えられません",
+    path: ["screenshotUploadId"],
+  });
 export type SubmitFeedbackInput = z.infer<typeof submitFeedbackSchema>;
 
 /** 受け取った側の一覧（種類・状態で絞る）。 */
@@ -123,6 +145,8 @@ export type FeedbackItem = {
   submittedBy: string | null;
   submittedByName: string | null;
   pageUrl: string | null;
+  /** 画面の画像が添えてあるか（見るのは `GET /feedback/items/:id/screenshot`。キーは返さない） */
+  hasScreenshot: boolean;
   status: FeedbackStatus;
   response: string | null;
   respondedBy: string | null;
@@ -130,6 +154,14 @@ export type FeedbackItem = {
   respondedAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** 添えた画面の画像の短い署名つき GET（`GET /feedback/items/:id/screenshot`）。 */
+export type FeedbackScreenshotUrl = {
+  url: string;
+  contentType: string;
+  /** URL の期限（ISO 8601） */
+  expiresAt: string;
 };
 
 /** 自分の分の 1 件（ポータル）。受け取った側の担当者の名前は出さない。 */

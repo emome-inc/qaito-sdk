@@ -487,6 +487,25 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.4 での変更
+
+**そのままでは動かなくなる呼び方があります**（一緒に出す `@qaito/barrier-free-ui` は 0.1.3 です）。
+
+- **チャンネルのお気に入りを無くしました**: `message.channels.favorite` / `unfavorite`、一覧の `favoriteOnly`、チャンネルの `isFavorite` がありません
+- **新しい DM には事業所が要ります**: `message.channels.createDm` に `facilityId` を渡します。省くと、今ある組織共通の DM が返り、無ければ 403 `FACILITY_REQUIRED` です
+- **メンバーの操作は Piazza の管理者だけです**: メンバーの一覧（DM の参加者を除く）・追加と削除・システムのメンバーの招待・非公開のチャンネルの作成と切り替えは、管理者でないと 403 `NOT_PIAZZA_ADMIN` です。自分で抜ける呼び方は 403 `SELF_LEAVE_REMOVED` です。公開チャンネルは置き場の全員が参加します
+- **Piazza の事業所の口と引数を足しました**: `message.facilities.list`・`message.channels.placePreview` / `place`。一覧・未読のまとめ・通知・全件既読・名簿・スレッド・送信予約・リマインダー・添付・検索に、省略できる `facilityId` を足しました。チャンネルの作成に `facilityId`、`message.channels.createFacility` に `key`（`contact` / `job_report`・省くと `contact`）を足しました
+- **名簿の口に `channelId` を足しました**: `message.directory.list` に `channelId` を渡すと、そのチャンネルで名指しのメンションになる人だけが返ります
+- 応答に欄が増えました: チャンネルの `facilityId` / `facilityName` / `facilityKey`、`message.permissions.context` の `canWrite`
+- **ライブラリの置き場のトップページの口を足しました**: `library.areaTop.get` / `ensure`
+- ライブラリのフォルダとページの削除は、`library:write` で呼べます
+- 型 `MessageFacility`・`MessageFacilityFilterQuery`・`MessageFacilityChannelKey`・`MessageChannelPlacePreview`・`MoveMessageChannelPlaceInput`・`MessageDirectoryQuery` を export しました
+- **ほかの人のマイジョブ報告を消す口を無くしました**: `jobReport.reports.delete` と、`jobReport.permissionContext` の応答の `canDelete` がありません。scope の `job-report:delete` もありません。自分の報告は `jobReport.me.deleteReport` で消せます
+- **報告 1 件の作業記録の口を足しました**: `jobReport.reports.activity(id)`（`job-report:read` を持つ人の名義で呼びます）
+- **ご意見の画面の画像**: `feedback.items.screenshot(id)` を足しました。`feedback.submissions.submit` に省略できる `screenshotUploadId`（匿名では添えられません）、ご意見の応答に `hasScreenshot` を足しました
+- **カレンダー**: 一覧の応答と型 `Calendar` に、持ち主の名前 `ownerName` を足しました
+- `@qaito/barrier-free-ui` 0.1.3: 掲示板のテーマ `bf-theme-bulletin` を無くしました。`ProgressRowList` / `ProgressRow` / `ProgressRowNotice`、テーマ `bf-theme-workflow` と `bf-theme-eecall`、アイコン `DoorOpen` と `Workflow` を足しました。アプリのマスの名前は空白で折り返し、サイドバーの畳むボタンはブランドが無くても終わりの側に並びます
+
 ## 0.3.3 での変更
 
 口と型を足しただけで、今の呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.2 のまま）。

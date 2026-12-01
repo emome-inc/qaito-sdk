@@ -50,6 +50,18 @@ export const LIBRARY_CALLOUT_TONES = ["note", "tip", "warning", "caution"] as co
 export type LibraryCalloutTone = (typeof LIBRARY_CALLOUT_TONES)[number];
 /** 折りたたみの要約の長さの上限（文字だけ・1 行） */
 export const LIBRARY_DETAILS_SUMMARY_MAX = 500;
+export const LIBRARY_BLOCKS_MAX_PAGE_LINKS = 100;
+export const LIBRARY_BLOCKS_MAX_CHILD_LISTS = 20;
+export const LIBRARY_CHILD_LIST_MAX_ITEMS = 100;
+/** 1 つの本文の段組（`columns`）の上限 */
+export const LIBRARY_BLOCKS_MAX_COLUMNS = 50;
+export const LIBRARY_COLUMNS_MIN = 2;
+export const LIBRARY_COLUMNS_MAX = 4;
+export const LIBRARY_PAGE_CARDS_MAX = 12;
+/** 描くときの列の数（data-cols）。保存の Zod で 2〜4 に絞ってあるが、描く側でも外の値を出さない（読む画面・外部共有で同じ） */
+export function libraryColumnCount(columns: number): number {
+  return Math.min(LIBRARY_COLUMNS_MAX, Math.max(LIBRARY_COLUMNS_MIN, columns));
+}
 
 /** 今の blocks の形の版。上げるときは `migrateBlocksDoc`（library/pure）に移行を足す */
 export const LIBRARY_BLOCKS_SCHEMA_VERSION = 1 as const;
@@ -124,7 +136,7 @@ const inlineContent = z.array(inlineSchema).optional();
 /** ブロックのノード（再帰の型は手で書く） */
 export type LibraryBlocksNode =
   | { type: "paragraph"; content?: LibraryBlocksInline[] }
-  | { type: "heading"; attrs: { level: 1 | 2 | 3 }; content?: LibraryBlocksInline[] }
+  | { type: "heading"; attrs: { level: 1 | 2 | 3; background?: LibraryCellBackground | null }; content?: LibraryBlocksInline[] }
   | { type: "blockquote"; content: LibraryBlocksNode[] }
   | { type: "codeBlock"; attrs?: { language?: string | null }; content?: { type: "text"; text: string }[] }
   | { type: "horizontalRule" }
@@ -132,7 +144,9 @@ export type LibraryBlocksNode =
   | { type: "orderedList"; attrs?: { start?: number; type?: string | null }; content: LibraryBlocksListItem[] }
   | { type: "taskList"; content: LibraryBlocksTaskItem[] }
   | { type: "image"; attrs: { assetId: string; alt: string } }
-  | { type: "fileAttachment"; attrs: { assetId: string; name: string } };
+  | { type: "fileAttachment"; attrs: { assetId: string; name: string } }
+  | { type: "pageLink"; attrs: { nodeId: string } }
+  | { type: "childList"; attrs: { folderId: string } };
 export type LibraryBlocksListItem = { type: "listItem"; content: LibraryBlocksNode[] };
 export type LibraryBlocksTaskItem = { type: "taskItem"; attrs: { checked: boolean }; content: LibraryBlocksNode[] };
 export type LibraryBlocksCellAttrs = { colspan?: 1; rowspan?: 1; colwidth?: null; background?: LibraryCellBackground | null };
@@ -149,8 +163,12 @@ export type LibraryBlocksDetailsSummary = { type: "detailsSummary"; content?: { 
 export type LibraryBlocksDetailsContent = { type: "detailsContent"; content: (LibraryBlocksNode | LibraryBlocksCallout)[] };
 /** 折りたたみ（Tiptap の @tiptap/extension-details の名前。要約 1 つと中 1 つ） */
 export type LibraryBlocksDetails = { type: "details"; content: [LibraryBlocksDetailsSummary, LibraryBlocksDetailsContent] };
-/** 本文の一番上の並びに置けるもの（ブロック + 表 + 強調の枠 + 折りたたみ） */
-export type LibraryBlocksTopNode = LibraryBlocksNode | LibraryBlocksTable | LibraryBlocksCallout | LibraryBlocksDetails;
+/** 段組の 1 列（内側の部品だけ。表・強調の枠・折りたたみ・段組は入れない） */
+export type LibraryBlocksColumn = { type: "column"; content: LibraryBlocksNode[] };
+export type LibraryBlocksColumns = { type: "columns"; content: LibraryBlocksColumn[] };
+/** 本文の一番上の並びに置けるもの（ブロック + 表 + 強調の枠 + 折りたたみ + 段組） */
+export type LibraryBlocksPageCards = { type: "pageCards"; content: { type: "pageLink"; attrs: { nodeId: string } }[] };
+export type LibraryBlocksTopNode = LibraryBlocksNode | LibraryBlocksTable | LibraryBlocksCallout | LibraryBlocksDetails | LibraryBlocksColumns | LibraryBlocksPageCards;
 export type LibraryBlocksDoc = { type: "doc"; content: LibraryBlocksTopNode[] };
 /** 本文（`body` の JSON） */
 export type LibraryBlocksBody = { schemaVersion: typeof LIBRARY_BLOCKS_SCHEMA_VERSION; doc: LibraryBlocksDoc };
@@ -171,7 +189,10 @@ const simpleBlockSchemas = {
   paragraph: z.strictObject({ type: z.literal("paragraph"), content: inlineContent }),
   heading: z.strictObject({
     type: z.literal("heading"),
-    attrs: z.strictObject({ level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }),
+    attrs: z.strictObject({
+      level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      background: z.enum(LIBRARY_CELL_BACKGROUNDS).nullable().optional(),
+    }),
     content: inlineContent,
   }),
   codeBlock: z.strictObject({
@@ -202,6 +223,14 @@ const simpleBlockSchemas = {
       name: z.string().trim().min(1).max(LIBRARY_ATTACHMENT_NAME_MAX),
     }),
   }),
+  pageLink: z.strictObject({
+    type: z.literal("pageLink"),
+    attrs: z.strictObject({ nodeId: z.string().uuid() }),
+  }),
+  childList: z.strictObject({
+    type: z.literal("childList"),
+    attrs: z.strictObject({ folderId: z.string().uuid() }),
+  }),
 };
 
 function containerSchemas(inner: () => z.ZodType<LibraryBlocksNode>) {
@@ -224,7 +253,7 @@ function containerSchemas(inner: () => z.ZodType<LibraryBlocksNode>) {
 
 function blockOptions(inner: () => z.ZodType<LibraryBlocksNode>) {
   const S = simpleBlockSchemas;
-  return [S.paragraph, S.heading, S.codeBlock, S.horizontalRule, S.image, S.fileAttachment, ...containerSchemas(inner)] as const;
+  return [S.paragraph, S.heading, S.codeBlock, S.horizontalRule, S.image, S.fileAttachment, S.pageLink, S.childList, ...containerSchemas(inner)] as const;
 }
 
 /** ブロック（doc・引用・リストの項目の中に置けるもの） */
@@ -284,12 +313,112 @@ const detailsSchema: z.ZodType<LibraryBlocksDetails> = z
     message: "折りたたみの要約が長すぎます",
   }) as z.ZodType<LibraryBlocksDetails>;
 
+const columnSchema = z.strictObject({ type: z.literal("column"), content: blockList(() => blockSchema) });
+const columnsSchema: z.ZodType<LibraryBlocksColumns> = z.strictObject({
+  type: z.literal("columns"),
+  content: z.array(columnSchema).min(LIBRARY_COLUMNS_MIN).max(LIBRARY_COLUMNS_MAX),
+}) as z.ZodType<LibraryBlocksColumns>;
+
+const pageCardsSchema: z.ZodType<LibraryBlocksPageCards> = z.strictObject({
+  type: z.literal("pageCards"),
+  content: z.array(simpleBlockSchemas.pageLink).min(1).max(LIBRARY_PAGE_CARDS_MAX),
+});
+
+/**
+ * ページへのリンクの行の行き先を、読む人から見て引いた形（描くときに core が 1 ページ 1 回のまとめ引きで作る・題名は保存しない）。
+ * - readable: 中を読める（題名・アイコン・種類を出し、/library/n/{id} へ飛ぶ）
+ * - locked: 名前だけ見える非公開の根（木と同じく題名と錠だけ・押せない）
+ * - missing: 消えた・見えない・別の組織（題名を出さない「見られないページ」）
+ */
+export type LibraryPageLinkTarget =
+  | { readonly state: "readable"; readonly title: string; readonly icon: string | null; readonly kind: LibraryNodeKind }
+  | { readonly state: "locked"; readonly title: string }
+  | { readonly state: "missing" };
+
+/** 本文の中のページへのリンクの行の行き先の ID（重なりなし・出てくる順） */
+export function blocksPageLinkIds(value: unknown): string[] {
+  const ids: string[] = [];
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v !== "object" || v === null) continue;
+    const node = v as { type?: unknown; attrs?: { nodeId?: unknown }; content?: unknown };
+    if (node.type === "pageLink" && typeof node.attrs?.nodeId === "string" && !ids.includes(node.attrs.nodeId)) ids.push(node.attrs.nodeId);
+    if (Array.isArray(node.content)) for (let i = node.content.length - 1; i >= 0; i--) stack.push(node.content[i]);
+  }
+  return ids;
+}
+
+/**
+ * 子ページの一覧のフォルダを、読む人から見て引いた形（描くときに core が 1 ページ 1 回のまとめ引きで作る・中の並びは保存しない）。
+ * - readable: フォルダの中を読める。`items` は直下の、名前だけ以上で見える行（木と同じ並び・置き場のトップは出ない）。`more` は上限を超えた数
+ * - locked: 名前だけ見える非公開のフォルダ（題名と錠だけ・中は出さない）
+ * - missing: 消えた・見えない・別の組織・フォルダでない（題名を出さない「見られないフォルダ」）
+ */
+export type LibraryChildListItem = {
+  readonly id: string;
+  readonly kind: LibraryNodeKind;
+  readonly title: string;
+  readonly icon: string | null;
+  /** 名前だけ見える非公開の根（題名と錠だけ・押せない） */
+  readonly locked: boolean;
+};
+export type LibraryChildListTarget =
+  | { readonly state: "readable"; readonly title: string; readonly icon: string | null; readonly items: readonly LibraryChildListItem[]; readonly more: number }
+  | { readonly state: "locked"; readonly title: string }
+  | { readonly state: "missing" };
+
+/** 本文の中の子ページの一覧のフォルダの ID（重なりなし・出てくる順） */
+export function blocksChildListIds(value: unknown): string[] {
+  const ids: string[] = [];
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v !== "object" || v === null) continue;
+    const node = v as { type?: unknown; attrs?: { folderId?: unknown }; content?: unknown };
+    if (node.type === "childList" && typeof node.attrs?.folderId === "string" && !ids.includes(node.attrs.folderId)) ids.push(node.attrs.folderId);
+    if (Array.isArray(node.content)) for (let i = node.content.length - 1; i >= 0; i--) stack.push(node.content[i]);
+  }
+  return ids;
+}
+
+/** 本文の中の子ページの一覧の数（どの深さでも数える） */
+export function countBlocksChildLists(value: unknown): number {
+  let n = 0;
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v !== "object" || v === null) continue;
+    const node = v as { type?: unknown; content?: unknown };
+    if (node.type === "childList") n += 1;
+    if (Array.isArray(node.content)) for (const c of node.content) stack.push(c);
+  }
+  return n;
+}
+
+/** 本文の中のページへのリンクの行の数（どの深さでも数える） */
+export function countBlocksPageLinks(value: unknown): number {
+  let n = 0;
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v !== "object" || v === null) continue;
+    const node = v as { type?: unknown; content?: unknown };
+    if (node.type === "pageLink") n += 1;
+    if (Array.isArray(node.content)) for (const c of node.content) stack.push(c);
+  }
+  return n;
+}
+
 const docSchema: z.ZodType<LibraryBlocksDoc> = z
   .strictObject({
     type: z.literal("doc"),
-    content: z.array(z.union([tableSchema, calloutSchema, detailsSchema, blockSchema])).min(1),
+    content: z.array(z.union([tableSchema, calloutSchema, detailsSchema, columnsSchema, pageCardsSchema, blockSchema])).min(1),
   })
-  .refine((d) => d.content.filter((n) => n.type === "table").length <= LIBRARY_BLOCKS_MAX_TABLES, { message: "表が多すぎます" });
+  .refine((d) => d.content.filter((n) => n.type === "table").length <= LIBRARY_BLOCKS_MAX_TABLES, { message: "表が多すぎます" })
+  .refine((d) => d.content.filter((n) => n.type === "columns").length <= LIBRARY_BLOCKS_MAX_COLUMNS, { message: "段組が多すぎます" })
+  .refine((d) => countBlocksPageLinks(d) <= LIBRARY_BLOCKS_MAX_PAGE_LINKS, { message: "ページへのリンクが多すぎます" })
+  .refine((d) => countBlocksChildLists(d) <= LIBRARY_BLOCKS_MAX_CHILD_LISTS, { message: "子ページの一覧が多すぎます" });
 
 /** 深さ・ノードの数・文字の合計を先に数える（再帰の Zod に深すぎる入れ子を渡さない） */
 export function measureBlocksTree(value: unknown): { depth: number; nodes: number; text: number } | null {
@@ -635,6 +764,14 @@ export const getLibraryTreeSchema = z
   .refine(placementFits, placementMessage);
 export type GetLibraryTreeInput = z.infer<typeof getLibraryTreeSchema>;
 
+export const libraryAreaTopSchema = z
+  .object({
+    area: z.enum(libraryAreaValues),
+    facilityId: uuid.nullable().optional(),
+  })
+  .refine(placementFits, placementMessage);
+export type LibraryAreaTopInput = z.infer<typeof libraryAreaTopSchema>;
+
 /**
  * 中に入れるノード（本文は含めない・`LibraryNodeWithBody`）。持ち主・作った人・更新した人の id は返さない
  * （持ち主の判定の結果は `levelOf` の段で返す）
@@ -694,7 +831,18 @@ export type LibraryNodeView = LibraryNodeWithBody & {
   canForward: boolean;
   organizationName: string | null;
   isTemplate: boolean;
+  /** 置き場のトップページか（置き場ごとに 1 枚・木には出ない・消す / 移す / 非公開にする / 複製の元にはできない） */
+  isHome: boolean;
 };
+
+/**
+ * 置き場のトップページ（`GET /library/areas/top`）。`node` はまだ書いていない置き場では null。
+ * `canEdit` は、行が無ければ作れるか、あれば本文を直せるか（組織はコンソールの柱を持つ人とルート・事業所は所属している人・個人は本人。
+ * どれも library:write が要る）
+ */
+export type LibraryAreaTop = { node: LibraryNodeView | null; canEdit: boolean };
+/** 置き場のトップページを作る（`POST /library/areas/top`）。もうあれば同じ id で `created: false` */
+export type LibraryAreaTopEnsured = { id: string; created: boolean };
 
 /**
  * 名前だけ見える非公開の根（中に入れない人に出す）。子の数・更新日・作成者・持ち主・名簿の人数・本文は返さない。
@@ -827,7 +975,13 @@ type LibrarySearchHitBase = {
  * 置き場の種類に "official" は足さない（area を見る所が 4 つ目を扱うことになる）
  */
 export type LibrarySearchHit =
-  | (LibrarySearchHitBase & { official: false; area: LibraryArea; facilityId: string | null })
+  | (LibrarySearchHitBase & {
+      official: false;
+      area: LibraryArea;
+      facilityId: string | null;
+      /** 置き場のトップページか（題名は固定の「トップページ」なので、画面は置き場の名前で出す） */
+      isHome: boolean;
+    })
   | (LibrarySearchHitBase & { official: true; area: null; facilityId: null });
 
 /** ライブラリの画像の MIME（SVG は入れない） */

@@ -95,7 +95,7 @@ export const MODULE_OPERATIONS: Readonly<Record<string, readonly ScopeOperation[
   analytics: ["read", "write"],
   "careplan-link": ["read", "write"],
   forms: ["read"],
-  "job-report": ["read", "delete"],
+  "job-report": ["read"],
   reference: ["read", "write"],
 };
 
