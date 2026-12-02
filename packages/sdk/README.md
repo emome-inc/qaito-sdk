@@ -487,6 +487,15 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.5 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.4 です）。
+
+- **連携アプリのホスティングの名前空間 `hosting` を足しました**（Qaito Developer の面。scope は `hosting:read` / `hosting:write` / `hosting:delete`）: `hosting.permissionContext`、`hosting.projects`（一覧・1 件・slug で引く・作る・直す・消す・差・アプリのログ・データベース）、`hosting.runs`（一覧・始める・1 件・段のログ）、`hosting.env`（一覧・入れる・消す）、`hosting.linkedApp.check`、`hosting.github`（設定・候補）
+- プロジェクトは、GitHub のリポジトリ 1 つと取るブランチ 1 つに結びます。リリースで出せるのは、取るブランチに入っている版です。戻せるのは、そのプロジェクトで前に出した版です
+- **利用票の見出しの更新に `prevTankiNyushoDays` を足しました**（前月までの短期入所利用日数・省略できます）
+- `@qaito/barrier-free-ui` 0.1.4: アイコン `SquareTerminal` を足しました
+
 ## 0.3.4 での変更
 
 **そのままでは動かなくなる呼び方があります**（一緒に出す `@qaito/barrier-free-ui` は 0.1.3 です）。

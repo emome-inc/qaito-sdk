@@ -7302,6 +7302,8 @@ export type UpdateRiyohyoMonthInput = {
   hihokenshaNo?: string | null;
   careLevelCode?: string | null;
   carePlanId?: string | null;
+  /** 前月までの短期入所利用日数（ケアマネの利用票の値）。null で消す（提供票は利用票の短期入所の行から数える） */
+  prevTankiNyushoDays?: number | null;
   certValidFrom?: string | null;
   certValidTo?: string | null;
   kubunShikyuLimitUnits?: number | null;
@@ -8437,10 +8439,15 @@ export type ClaimsProvisionSheet = {
     insurerName: string | null;
     insuredNumber: string | null;
     limitUnits: number | null;
-    /** 担当の居宅介護支援事業所と担当ケアマネ（care-office:read が無ければ null） */
-    careOffice: { officeName: string | null; officeNumber: string | null; careManagerName: string | null } | null;
+    /** 担当の居宅介護支援事業所と担当ケアマネ（care-office:read が無ければ null）。phone は担当ケアマネの電話（無ければ事業所の電話） */
+    careOffice: { officeName: string | null; officeNumber: string | null; careManagerName: string | null; phone: string | null } | null;
     careOfficeVisible: boolean;
   } | null;
+  /**
+   * 前月までの短期入所利用日数。entered = 当月の利用票の見出しに入れた値（ケアマネの利用票の値）。
+   * 入れていなければ利用票の短期入所の行から数える（数えられなければ days = null）。利用者を読めない人には null
+   */
+  prevShortStay: { days: number | null; entered: boolean } | null;
   summary: {
     plannedCount: number;
     attendedCount: number;
@@ -16473,3 +16480,119 @@ export type RevokePublicLinkResult = { started: boolean; link: PublicLink | null
 /** 作った結果（`url` = 外の人に渡す URL。この応答で 1 度だけ。`skippedImages` = 書き出せなかった画像の数） */
 export type LibraryShareCreated = { linkId: string; url: string; skippedImages: number };
 export type LibraryShareUpdated = { linkId: string; generation: number; skippedImages: number };
+
+/** プロジェクト（一覧と詳細で同じ形） */
+export type HostingProject = {
+  id: string;
+  slug: string;
+  name: string;
+  /** つないでいる連携アプリ（QaitoLink で組織が登録したもの） */
+  externalAppId: string | null;
+  /** つないでいる連携アプリの名前（見えない・消されたときは null） */
+  linkedAppName: string | null;
+  /** 連携アプリのログイン用の ID（アプリに `QAITO_CLIENT_ID` として渡す・公開してよい） */
+  oauthClientId: string | null;
+  /** 結んだリポジトリ（作るときに 1 回だけ結ぶ・変えない） */
+  githubRepoId: number;
+  githubRepoName: string | null;
+  /** 結んだ人の GitHub の名前 */
+  githubLinkedBy: string | null;
+  githubLinkedAt: string | null;
+  /** 取るブランチ（リリースはこのブランチの先頭を出す。組織の管理者が変えられる） */
+  branch: string;
+  size: import("@qaito/schemas/hosting").HostingSize;
+  status: import("@qaito/schemas/hosting").HostingProjectStatus;
+  host: string;
+  url: string;
+  currentCommitSha: string | null;
+  currentRunId: string | null;
+  lastDeploy: HostingRunSummary | null;
+  /** 本人がこのプロジェクトでできること（scope × permissions の規則。画面は規則を書き直さずこれを見る） */
+  can: import("@qaito/schemas/hosting").HostingProjectCan;
+  createdAt: string;
+  updatedAt: string;
+};
+/** 実行（一覧の 1 行） */
+export type HostingRunSummary = {
+  id: string;
+  projectId: string;
+  number: number;
+  kind: import("@qaito/schemas/hosting").HostingRunKind;
+  environment: import("@qaito/schemas/hosting").HostingEnvironment;
+  status: import("@qaito/schemas/hosting").HostingRunStatus;
+  commitSha: string | null;
+  commitTitle: string | null;
+  requestedBy: string | null;
+  requestedByName: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+};
+/** 実行 1 件（段まで） */
+export type HostingRun = {
+  id: string;
+  projectId: string;
+  number: number;
+  kind: import("@qaito/schemas/hosting").HostingRunKind;
+  environment: import("@qaito/schemas/hosting").HostingEnvironment;
+  status: import("@qaito/schemas/hosting").HostingRunStatus;
+  commitSha: string | null;
+  commitTitle: string | null;
+  requestedBy: string | null;
+  requestedByName: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  steps: readonly HostingStep[];
+  envNames: readonly string[];
+  failureStep: import("@qaito/schemas/hosting").HostingStepKey | null;
+  failureReason: string | null;
+  /** 入口に届かなかった（steps は最後に DB に書いた状態） */
+  entranceUnavailable: boolean;
+};
+export type HostingStep = import("@qaito/schemas/hosting").HostingStep;
+/** 設定（決まっている設定 + 足した設定。秘密の値は返さない） */
+export type HostingEnvList = {
+  fixed: readonly import("@qaito/schemas/hosting").HostingFixedEnvVar[];
+  vars: readonly HostingEnvVar[];
+  /** 最後のリリースのあとで設定を変えたか（「リリースすると反映されます」を出す） */
+  changedSinceLastRelease: boolean;
+};
+export type HostingEnvVar = import("@qaito/schemas/hosting").HostingEnvVar;
+export type HostingLogPage = import("@qaito/schemas/hosting").HostingLogPage;
+export type HostingDatabaseInfo = import("@qaito/schemas/hosting").HostingDatabaseInfo;
+export type HostingDiff = import("@qaito/schemas/hosting").HostingDiff;
+export type HostingRepository = import("@qaito/schemas/hosting").HostingRepository;
+export type HostingPermissionContext = import("@qaito/schemas/hosting").HostingPermissionContext;
+/** 作る前の確かめの結果（GET /hosting/linked-app/check） */
+export type HostingLinkedAppCheck = import("@qaito/schemas/hosting").HostingLinkedAppCheck;
+/** GitHub の入口（GET /hosting/github） */
+export type HostingGithub = import("@qaito/schemas/hosting").HostingGithub;
+/** その人のリポジトリの候補（GET / POST /hosting/github/candidates） */
+export type HostingGithubCandidates = import("@qaito/schemas/hosting").HostingGithubCandidates;
+/** POST /hosting/github/candidates の入力（GitHub が本人の認可のあと戻す code） */
+export type CreateHostingGithubCandidatesInput = import("@qaito/schemas/hosting").CreateHostingGithubCandidatesInput;
+/** GET /hosting/linked-app/check の入力（連携アプリのログイン用の ID と slug） */
+export type HostingLinkedAppCheckParams = { clientId: string; slug: string };
+/** POST /hosting/projects の応答（run は本番環境を作る実行 provision。始められなかったときだけ null） */
+export type CreateHostingProjectResult = { project: HostingProject; run: HostingRun | null };
+/** POST /hosting/projects（組織の管理者だけ） */
+export type CreateHostingProjectInput = import("@qaito/schemas/hosting").CreateHostingProjectRequest;
+/** PATCH /hosting/projects/:id（組織の管理者だけ） */
+export type UpdateHostingProjectInput = import("@qaito/schemas/hosting").UpdateHostingProjectInput;
+/** DELETE /hosting/projects/:id の本文（名前を打たせる） */
+export type DeleteHostingProjectInput = import("@qaito/schemas/hosting").DeleteHostingProjectInput;
+/** POST /hosting/projects/:id/runs（release / rollback / stop / resume / restore） */
+export type StartHostingRunInput = import("@qaito/schemas/hosting").StartHostingRunRequest;
+/** PUT /hosting/projects/:id/env（1 件を足す・変える。秘密は値を入れ直す） */
+export type PutHostingEnvVarInput = import("@qaito/schemas/hosting").PutHostingEnvVarRequest;
+/** GET /hosting/projects */
+export type ListHostingProjectsParams = { limit?: number; offset?: number };
+/** GET /hosting/projects/:id/runs（filter: "deploy" で release と rollback だけ） */
+export type ListHostingRunsParams = { filter?: "all" | "deploy"; environment?: "production" | "development"; limit?: number; beforeNumber?: number };
+/** GET /hosting/runs/:id/logs */
+export type HostingRunLogsParams = { step: import("@qaito/schemas/hosting").HostingStepKey; after?: string; limit?: number };
+/** GET /hosting/projects/:id/logs（from を省略すると 1 時間前から） */
+export type HostingAppLogsParams = { from?: string; to?: string; q?: string; after?: string; limit?: number };
+/** GET /hosting/projects/:id/env・DELETE /hosting/projects/:id/env/:name */
+export type HostingEnvParams = { environment?: "production" | "development" };

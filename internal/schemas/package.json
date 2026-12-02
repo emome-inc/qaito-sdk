@@ -47,6 +47,7 @@
     "./phone": "./src/phone.ts",
     "./notify-channel": "./src/notify-channel.ts",
     "./reception": "./src/reception.ts",
+    "./hosting": "./src/hosting.ts",
     "./recreation": "./src/recreation.ts",
     "./meeting": "./src/meeting.ts",
     "./daily-closing": "./src/daily-closing.ts",

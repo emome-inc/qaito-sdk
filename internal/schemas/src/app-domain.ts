@@ -35,3 +35,22 @@ export function portalCookieDomain(appDomain: string | null | undefined): string
   if (!appDomain || appDomain === "localhost") return undefined;
   return `.${appDomain}`;
 }
+
+/**
+ * ホスト名が `appDomain` そのものか、その下（サブドメイン）にあるか。
+ *
+ * ポータルのログインの cookie（`Domain=.{appDomain}`）をブラウザが受け付けるのは、このときだけ。
+ * 連携アプリの置き場（`{slug}.qaito.work`）のように外のドメインで動くアプリは、ポータルの cookie を消せない
+ * （`@qaito/sdk/app-auth` のサインアウトがこれで分ける）。
+ *
+ * **`.` 区切りで見る。** 末尾一致だけにすると `evilapp.qaito.ai` や `app.qaito.ai.example.com` を取り違える。
+ * 大文字・末尾の `.`・ポートは落としてから比べる。どちらかが空なら false。
+ */
+export function isHostWithinAppDomain(host: string | null | undefined, appDomain: string | null | undefined): boolean {
+  const norm = (v: string | null | undefined) =>
+    (v ?? "").trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  const h = norm(host);
+  const d = norm(appDomain);
+  if (!h || !d) return false;
+  return h === d || h.endsWith(`.${d}`);
+}

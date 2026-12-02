@@ -61,6 +61,7 @@ import { createOrganizationNamespace } from "./platform/organization.js";
 import { createMapNamespace } from "./platform/map.js";
 import { createUsageNamespace } from "./platform/usage-billing.js";
 import { createVoiceNamespace } from "./platform/voice.js";
+import { createHostingNamespace } from "./modules/hosting.js";
 import { createIntegrationNamespace } from "./platform/integration.js";
 
 export { QaitoError };
@@ -587,6 +588,8 @@ export class QaitoClient {
   map = createMapNamespace(this.tx);
 
   voice = createVoiceNamespace(this.tx);
+
+  hosting = createHostingNamespace(this.tx);
   usage = createUsageNamespace(this.tx);
 
   integration = createIntegrationNamespace(this.tx);

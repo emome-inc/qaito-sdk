@@ -288,6 +288,23 @@ export const BUILTIN_EXTERNAL_APPS = {
     },
     moduleUses: { recreation: ["read", "write"] },
   },
+  developer: {
+    name: "Qaito Developer",
+    description: "連携アプリを本番に出し、動かし、ログやデータベースを見ます。",
+    iconName: "SquareTerminal",
+    themeToken: "oklch(0.45 0.05 250)",
+    subdomain: "developer",
+    localOrigin: (appDomain) => `http://developer.${appDomain}:3008`,
+    callbackPaths: ["/api/auth/callback"],
+    keyPurpose: "developer_oauth",
+    memberAppSet: { name: "Qaito Developer", description: "Qaito Developer だけ" },
+    optIn: true,
+    activationScopes: {
+      admin: ["hosting:read", "hosting:write", "hosting:delete"],
+      member: [],
+    },
+    moduleUses: { hosting: ["read", "write"] },
+  },
 } as const satisfies Record<string, BuiltinExternalAppDef>;
 
 export type BuiltinExternalAppKey = keyof typeof BUILTIN_EXTERNAL_APPS;

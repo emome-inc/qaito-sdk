@@ -401,6 +401,11 @@ export const updateRiyohyoMonthHeaderSchema = z.object({
   hihokenshaNo: z.string().regex(/^[H0-9][0-9]{9}$/).nullish(),
   careLevelCode: z.string().max(2).nullish(),
   carePlanId: z.string().uuid().nullish(),
+  /**
+   * 前月までの短期入所利用日数（ケアマネの利用票に書かれた日数・様式第7表の見出し）。null で消すと、提供票は
+   * 認定の初月からの利用票の短期入所の行から数える（claims の `loadPrevShortStayDays`）。
+   */
+  prevTankiNyushoDays: z.number().int().min(0).max(366).nullish(),
   ...riyohyoMonthCertFields,
 });
 export type UpdateRiyohyoMonthHeaderBody = z.infer<typeof updateRiyohyoMonthHeaderSchema>;

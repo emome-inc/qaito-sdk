@@ -1,7 +1,7 @@
 import { isOrgSlug } from "@qaito/schemas/org-registration";
 import { isSafeNextPath } from "@qaito/schemas/return-to";
 import { PORTAL_CONTEXT_COOKIES, PORTAL_SESSION_COOKIES } from "@qaito/schemas/external-apps";
-import { portalCookieDomain, webHostOrigin } from "@qaito/schemas/app-domain";
+import { isHostWithinAppDomain, portalCookieDomain, webHostOrigin } from "@qaito/schemas/app-domain";
 import { isOpaqueUserToken } from "@qaito/schemas/user-token";
 import { ERROR_MESSAGES } from "@qaito/vocabulary/errors";
 import { QaitoOAuth, type OAuthTokens, type OAuthTokenStore } from "../auth.js";
@@ -67,6 +67,25 @@ export const APP_AUTH_ERRORS = {
 export const SESSION_EXPIRED_CODE = "session_expired";
 /** 延長・確かめの口に届かない（通信・5xx・429）。資格は捨てずに、画面が間を空けて試し直す */
 export const SESSION_CHECK_UNAVAILABLE_CODE = "SESSION_CHECK_UNAVAILABLE";
+
+/**
+ * このアプリが**ポータルのドメインの外**で動くか（`redirectUri` のホストが `appDomain` と同じでもその下でもない）。
+ *
+ * 外のアプリ（連携アプリの置き場 `{slug}.qaito.work` 等）からは、ポータルのログインの cookie
+ * （`Domain=.{appDomain}`）を消す Set-Cookie をブラウザが受け付けない。サインアウトはこれで分ける。
+ * `redirectUri` が URL として読めない・`appDomain` が空のときは false（中のアプリと同じ動きのまま）。
+ */
+export function isOutsidePortalDomain(redirectUri: string, appDomain: string): boolean {
+  if (!appDomain) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(redirectUri).hostname;
+  } catch {
+    return false;
+  }
+  if (!hostname) return false;
+  return !isHostWithinAppDomain(hostname, appDomain);
+}
 
 export function parseCookie(cookieHeader: string, name: string): string | undefined {
   const re = new RegExp(`(?:^|;\\s*)${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}=([^;]*)`);
@@ -338,6 +357,11 @@ export function createAppAuth(config: AppAuthConfig) {
    *    見つけ、同意画面も無い（自社アプリ）ので、ログイン画面を一度も出さずに前の人のまま入ってしまう。
    *    端末を共用する現場では、職員 B が職員 A のアカウントで入る事故になる
    * 4. 行き先は、覚えている組織のポータルのログイン画面（組織が分からなければアプリのログイン画面）
+   *
+   * **ポータルのドメインの外で動くアプリ**（`isOutsidePortalDomain`。連携アプリの置き場 `{slug}.qaito.work` 等）は
+   * 3 ができない（ブラウザが `Domain=.{appDomain}` の Set-Cookie を受け付けない）。効かない Set-Cookie は出さず、
+   * 行き先を組織のポータルの**サインアウトの確認ページ**（`/signout`）にする。ポータルのログインは、そこで本人が
+   * ボタンを押して終わらせる（GET では消さない。別サイトからの遷移で消せると CSRF になる）
    */
   async function logout(req: Request): Promise<Response> {
     const cookieHeader = req.headers.get("cookie") ?? "";
@@ -349,6 +373,10 @@ export function createAppAuth(config: AppAuthConfig) {
       out.push(clearCookie(name));
     }
     if (config.userCookieName) out.push(clearCookie(config.userCookieName));
+    if (isOutsidePortalDomain(config.redirectUri, config.appDomain)) {
+      const org = [parseCookie(cookieHeader, names.org), config.defaultOrg].find((v) => isOrgSlug(v));
+      return json({ success: true, signinUrl: org ? `${portalOrigin(org)}/signout` : home }, 200, out);
+    }
     const domain = portalCookieDomain(config.appDomain);
     for (const name of [...Object.values(PORTAL_SESSION_COOKIES), ...Object.values(PORTAL_CONTEXT_COOKIES)]) {
       out.push(clearCookie(name, domain));
