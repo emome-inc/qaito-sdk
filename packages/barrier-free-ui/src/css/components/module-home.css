@@ -4,12 +4,12 @@
   grid-template-columns: repeat(4, 1fr);
   gap: var(--bf-space-5);
 }
-@media (max-width: 56rem) {
+@media (max-width: 63.99rem) {
   .bf-home {
     grid-template-columns: repeat(2, 1fr);
   }
 }
-@media (max-width: 30rem) {
+@media (max-width: 39.99rem) {
   .bf-home {
     grid-template-columns: 1fr;
   }

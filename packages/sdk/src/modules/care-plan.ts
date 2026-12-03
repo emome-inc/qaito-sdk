@@ -584,8 +584,8 @@ export function createNursingPlanNamespace(tx: SdkTransport) {
         tx.request<NursingPlan>("PATCH", `/care-plan/nursing/plans/${pathParam(id, "id")}/status`, { status }),
       /** DELETE /care-plan/nursing/plans/:id */
       delete: (id: string) => tx.request<null>("DELETE", `/care-plan/nursing/plans/${pathParam(id, "id")}`),
-      /** GET /care-plan/nursing/plans/:id/forms/houmon_kango_keikakusho — 訪問看護計画書（別紙様式1）を原本の xlsx で出力（宛先は主治医あて・ケアマネあて） */
-      downloadForm: (id: string, query?: { to?: "doctor" | "care_manager" }): Promise<Blob> =>
+      /** GET /care-plan/nursing/plans/:id/forms/houmon_kango_keikakusho — 訪問看護計画書（別紙様式1）を原本の xlsx で出力（宛先は主治医あて・ケアマネあて・本人あて） */
+      downloadForm: (id: string, query?: { to?: "doctor" | "care_manager" | "client" }): Promise<Blob> =>
         tx.requestBlob("GET", `/care-plan/nursing/plans/${pathParam(id, "id")}/forms/houmon_kango_keikakusho${buildQueryString(query)}`),
     },
     visitStaffTypes: {

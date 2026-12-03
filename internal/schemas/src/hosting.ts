@@ -858,6 +858,11 @@ export type HostingPermissionContext = {
   readonly canCreateProject: boolean;
   readonly limits: HostingOrgLimits;
   readonly projectCount: number;
+  /**
+   * 箱のドメイン（本番 `qaito.work`・nonprod `nonprod.qaito.work`）。作る前の URL（`https://{slug}.{domain}`）と戻り先の案内に使う。
+   * 画面がビルドの値を持たず、api（照合と同じ値）から読む。決まっていなければ空文字
+   */
+  readonly domain: string;
 };
 
 export type CreateHostingProjectRequest = z.input<typeof createHostingProjectSchema>;

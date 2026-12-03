@@ -525,6 +525,7 @@ export type {
   HostingEnvParams,
   JobReport,
   JobReportMyToday,
+  JobReportPhotoTicket,
   JobReportTodayState,
   ReceptionLog,
   ReceptionLogKind,

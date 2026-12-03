@@ -48,7 +48,7 @@
   border-top: var(--bf-border-w-strong) solid var(--bf-primary);
   box-shadow: var(--bf-shadow-overlay);
 }
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-root .bf-launcher__panel { grid-template-columns: repeat(3, var(--launcher-cell)); }
 }
 .bf-root .bf-launcher__item.bf-app-tile {
@@ -92,7 +92,7 @@
   font-weight: var(--bf-weight-semibold);
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-topbar,
   .bf-appshell__topbar {
     position: relative;

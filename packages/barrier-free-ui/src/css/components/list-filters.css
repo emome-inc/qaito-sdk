@@ -151,12 +151,12 @@ button.bf-filter-chip__remove::after {
 .bf-date-range__day:disabled { color: var(--bf-muted-fg); opacity: 0.4; cursor: default; }
 .bf-date-range__preset:focus-visible, .bf-date-range__end:focus-visible, .bf-date-range__day:focus-visible { outline: 3px solid var(--bf-primary); outline-offset: -2px; }
 .bf-date-range__hint { margin: 0; font-size: var(--bf-font-xs); color: var(--bf-muted-fg); }
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-date-range__picker { grid-template-columns: minmax(0, 1fr); }
   .bf-date-range__presets { display: flex; overflow-x: auto; gap: var(--bf-space-1); padding-bottom: var(--bf-space-1); }
   .bf-date-range__preset { flex: none; white-space: nowrap; border: var(--bf-border-w) solid var(--bf-control-border); }
 }
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-list-toolbar[data-mobile-compact] { flex-wrap: nowrap; }
   .bf-list-toolbar[data-mobile-compact] .bf-list-toolbar__search { flex: 1; min-width: 0; }
   .bf-list-toolbar[data-mobile-compact] .bf-list-toolbar__tools,

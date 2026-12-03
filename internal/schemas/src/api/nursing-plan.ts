@@ -13,7 +13,7 @@ import {
   NURSING_REPORT_REHAB_TEXT_MAX,
 } from "../nursing-plan";
 import { bedriddenValues, dementiaValues } from "../clinical-record";
-import { nursingReportRecipients } from "../nursing-report-statuses";
+import { nursingPlanRecipients, nursingReportRecipients } from "../nursing-report-statuses";
 import {
   NURSING_INTAKE_LIMITS,
   NURSING_INTAKE_PRINT_LIMITS,
@@ -316,5 +316,7 @@ export const nursingReportPdfQueryApiSchema = z.object({
   to: z.enum(["doctor", "care_manager"]).default("doctor"),
 });
 
-/** GET /care-plan/nursing/plans/:id/forms/:formId の宛先（主治医あて・ケアマネあて）。報告書の PDF と同じ */
-export const nursingPlanFormQueryApiSchema = nursingReportPdfQueryApiSchema;
+/** GET /care-plan/nursing/plans/:id/forms/:formId の宛先（主治医あて・ケアマネあて・本人あて）。省略時は主治医 */
+export const nursingPlanFormQueryApiSchema = z.object({
+  to: z.enum(nursingPlanRecipients).default("doctor"),
+});

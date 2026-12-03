@@ -4,6 +4,7 @@ import {
   isValidElement,
   useRef,
   useState,
+  type CSSProperties,
   type HTMLAttributes,
   type KeyboardEvent,
   type MouseEvent,
@@ -39,6 +40,13 @@ export type Column<T> = {
   group?: string;
   /** Opt-in mobile list layout: name, supplementary information, right-hand status, or hidden. */
   mobile?: "primary" | "secondary" | "trailing" | "hidden";
+  tablet?: "hidden";
+  /**
+   * 列の最小の幅（CSS の長さ・rem）。札・日時・数・操作の列に `width`（%）と一緒に付けると、PC 未満（1024px 未満）では列の幅を
+   * この値にする（PC は `width` の比のまま）。主役の列（`width` なし）に付けると、列の幅にはせず表の最小の幅の合計にだけ入る。
+   * どれかの列に付けると、表の最小の幅を部品が列の合計で決める（PC は全部の列・タブレット以下は `tablet: "hidden"` を除いた列の合計）
+   */
+  minWidth?: string;
   render?: (row: T) => ReactNode;
 };
 
@@ -56,6 +64,23 @@ const MIN_COL_W = 48;
 const KEY_STEP = 16;
 /** 行選択チェックボックス列の key（予約） */
 const SELECT_COL_KEY = "__bf_select__";
+
+/** 行の操作の列（タブレットでも隠さない） */
+function isActionColumn<T>(c: Column<T>): boolean {
+  return c.key === "actions" || headerText(c.header) === "操作";
+}
+
+function colStyle<T>(c: Column<T>): CSSProperties | undefined {
+  if (c.width && c.minWidth) return { "--bf-col-pc": c.width, "--bf-col-tab": c.minWidth } as CSSProperties;
+  return c.width ? { width: c.width } : undefined;
+}
+
+/** 列の最小の幅の合計（calc の中身）。どの列にも minWidth が無ければ null */
+function sumMinWidth<T>(cols: readonly Column<T>[], selectWidth: string | null): string | null {
+  const parts = cols.flatMap((c) => (c.minWidth ? [c.minWidth] : []));
+  if (parts.length === 0) return null;
+  return [...(selectWidth ? [selectWidth] : []), ...parts].join(" + ");
+}
 
 export function DataTable<T>({
   columns,
@@ -79,8 +104,7 @@ export function DataTable<T>({
   minWidth,
   mobile = false,
 }: {
-  /** Narrow screens rearrange cells into compact rows. Disabled for selectable tables. */
-  mobile?: boolean;
+  mobile?: boolean | "scroll";
   columns: Column<T>[];
   rows: T[];
   getRowKey: (row: T, index: number) => string;
@@ -115,7 +139,8 @@ export function DataTable<T>({
    */
   isRowActive?: (row: T) => boolean;
   /**
-   * 表の最小の幅（CSS の長さ。例 `"40rem"`）。枠がこれより狭いときは縮めずに横スクロールにする。
+   * 表の最小の幅（CSS の長さ。例 `"40rem"`）。枠がこれより狭いときは縮めずに横スクロールにする。列に `minWidth` がある表では、
+   * これは PC の段（1024px〜）だけの最小の幅で、PC 未満は列の `minWidth` の合計が最小の幅になる。
    * 列が多い表を狭い枠（右パネル・小窓）に出すとき、見出しが切れないように使う。未指定は従来どおり枠の幅に収める。
    */
   minWidth?: string;
@@ -272,11 +297,17 @@ export function DataTable<T>({
 
   const hasGroups = cols.some((c) => c.group);
   const canResize = resizable && !hasGroups;
+  const tabletHidden = (c: Column<T>) => !hasGroups && c.tablet === "hidden" && !isActionColumn(c);
+  const dataCols = cols.filter((c) => c.key !== SELECT_COL_KEY);
+  const selectWidth = cols.length !== dataCols.length ? "var(--bf-tap-min)" : null;
+  const minAll = sumMinWidth(dataCols, selectWidth);
+  const minTablet = sumMinWidth(dataCols.filter((c) => !tabletHidden(c)), selectWidth);
   const headerCell = (c: Column<T>, i: number, rowSpan?: number) => (
     <th
       key={c.key}
       scope="col"
       rowSpan={rowSpan}
+      data-tablet={tabletHidden(c) ? "hidden" : undefined}
       data-sticky={c.sticky || undefined}
       data-select={c.key === SELECT_COL_KEY || undefined}
     >
@@ -300,13 +331,20 @@ export function DataTable<T>({
   );
 
   return (
-    <div className="bf-table-wrap" data-mobile={mobile && !selectable ? "list" : undefined}>
+    <div className="bf-table-wrap" data-mobile={mobile === "scroll" ? "scroll" : mobile && !selectable ? "list" : undefined}>
       <table
         ref={tableRef}
         className={density === "compact" ? "bf-table bf-table--compact" : "bf-table"}
+        data-col-min={minAll ? true : undefined}
         style={
-          totalWidth || minWidth
-            ? { ...(totalWidth ? { width: `${totalWidth}px` } : {}), ...(minWidth ? { minWidth } : {}) }
+          totalWidth || minWidth || minAll
+            ? ({
+                ...(totalWidth ? { width: `${totalWidth}px` } : {}),
+                ...(minWidth && !minAll ? { minWidth } : {}),
+                ...(minAll
+                  ? { ...(minWidth ? { "--bf-table-min-pc": minWidth } : {}), "--bf-table-min-tablet": `calc(${minTablet ?? minAll})` }
+                  : {}),
+              } as CSSProperties)
             : undefined
         }
       >
@@ -315,13 +353,9 @@ export function DataTable<T>({
           {cols.map((c, i) => (
             <col
               key={c.key}
-              style={
-                userWidths
-                  ? { width: `${userWidths[i]}px` }
-                  : c.width
-                    ? { width: c.width }
-                    : undefined
-              }
+              data-tablet={tabletHidden(c) ? "hidden" : undefined}
+              data-col-tier={!userWidths && c.width && c.minWidth ? true : undefined}
+              style={userWidths ? { width: `${userWidths[i]}px` } : colStyle(c)}
             />
           ))}
         </colgroup>
@@ -364,6 +398,7 @@ export function DataTable<T>({
                 <td
                   key={c.key}
                   data-mobile={c.mobile ?? "secondary"}
+                  data-tablet={tabletHidden(c) ? "hidden" : undefined}
                   data-align={c.align ?? "start"}
                   data-nowrap={c.nowrap || undefined}
                   data-sticky={c.sticky || undefined}

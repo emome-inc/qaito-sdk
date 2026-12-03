@@ -62,14 +62,6 @@ const nonBlank = (max: number, label: string) =>
     .max(max, `${label}は ${max} 文字以内で入力してください`)
     .refine((s) => s.trim().length > 0, `${label}は必須です`);
 
-/**
- * ご意見・障害報告を送る。
- *
- * - `anonymous: true` なら送った人を**残さない**（core が `submitted_by` を null にする）
- * - `pageUrl` は障害報告のときだけ意味を持つ（ご意見で送られても core が捨てる）
- * - `screenshotUploadId` は画面の画像（staging の用途 `feedback_screenshot` の ID）。匿名では添えられない
- *   （画面に本人の名前が写る）。断るのはここ 1 か所（画面・REST・SDK で同じ判定）
- */
 export const submitFeedbackSchema = z
   .object({
     kind: z.enum(FEEDBACK_KINDS),
@@ -91,10 +83,6 @@ export const submitFeedbackSchema = z
       .optional(),
     /** 画面の画像（staging の ID・任意） */
     screenshotUploadId: z.string().uuid().nullable().optional(),
-  })
-  .refine((v) => !(v.anonymous && v.screenshotUploadId), {
-    message: "匿名で送るときは画面の画像を添えられません",
-    path: ["screenshotUploadId"],
   });
 export type SubmitFeedbackInput = z.infer<typeof submitFeedbackSchema>;
 

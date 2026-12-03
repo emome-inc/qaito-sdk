@@ -73,7 +73,7 @@
 .bf-mediagrid[data-stack="always"] {
   grid-template-columns: 1fr;
 }
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-mediagrid[data-stack="narrow"] {
     grid-template-columns: 1fr;
   }

@@ -1,8 +1,10 @@
 
-export function CharCount({ id, count, max, label }: {
+export function CharCount({ id, count, max, label, unit = "字" }: {
   id?: string;
   count: number;
   max: number;
+  /** 数の単位（既定「字」。行で数える欄は「行」） */
+  unit?: string;
   /** 何の字数か（複数の欄の合計のとき。例: 「6 欄の合計」） */
   label?: string;
 }) {
@@ -10,9 +12,9 @@ export function CharCount({ id, count, max, label }: {
   return (
     <p id={id} className="bf-char-count" data-over={over || undefined}>
       {label ? `${label} ` : ""}
-      {count} / {max}字
+      {count} / {max}{unit}
       {}
-      <span role="status">{over ? `（${count - max}字多い）` : ""}</span>
+      <span role="status">{over ? `（${count - max}${unit}多い）` : ""}</span>
     </p>
   );
 }

@@ -61,6 +61,7 @@ import type {
   SearchMessagesQuery,
   SetMessageChannelNicknameInput,
   SetMessageChannelNotifyLevelInput,
+  SetMessageFacilityOrderInput,
   UpdateMessageChannelInput,
   UpdateMessageInput,
   UpdateMessageUserPrefsInput,
@@ -138,8 +139,11 @@ export function createMessageNamespace(tx: SdkTransport) {
     },
     /** 事業所の列（自分の事業所の範囲の事業所） */
     facilities: {
-      /** 事業所の列（自分の事業所の範囲の事業所と、その事業所のチャンネルの未読）GET /message/facilities */
+      /** 事業所の列（自分の事業所の範囲の事業所と、その事業所のチャンネルの未読。本人の並び → 名前順）GET /message/facilities */
       list: () => tx.request<MessageFacility[]>("GET", "/message/facilities"),
+      /** 事業所の列の本人の並びを保存する（範囲外・重複は捨てる・空は名前順に戻す）PUT /message/facilities/order */
+      setOrder: (input: SetMessageFacilityOrderInput) =>
+        tx.request<MessageFacility[]>("PUT", "/message/facilities/order", input),
     },
     systemMembers: {
       /** 招待できるシステムのメンバー GET /message/system-members */

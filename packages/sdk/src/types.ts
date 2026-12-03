@@ -12481,6 +12481,10 @@ export type GenerateContactSheetNoteInput = {
 export type GeneratedContactSheetNote = {
   clientId: string;
   text: string;
+  /** 紙の上限（見積もり 7 行）に入れるため、作り直した・後ろの文を落とした（文の途中では切らない） */
+  shortened: boolean;
+  /** 家族に伝えたいこと・体調の変化を落とさずに残すと上限を超える（何も切らずに返している・画面で「欄に入りません」） */
+  over: boolean;
 };
 
 /** POST /dayservice/contact-sheets/generate-all のボディ（未入力の人の分を AI で作る） */
@@ -12556,6 +12560,8 @@ export type ProofreadContactSheetNoteInput = {
 export type ProofreadContactSheetNoteResult = {
   /** 校正した文章（保存はしていない） */
   text: string;
+  /** 紙の上限（見積もり 7 行）に入れるため、最後の「。」で切った */
+  shortened: boolean;
 };
 
 /** 一括登録の結果（人数） */
@@ -12566,6 +12572,8 @@ export type SetAllContactSheetNotesSummary = {
   kept: number;
   /** 保存に失敗した人数 */
   failed: number;
+  /** 入れると紙の上限（連絡事項は見積もり 7 行）を超えるので入れなかった人の利用者ID */
+  notFitClientIds: string[];
 };
 
 export type DayserviceStatusRecord = {
@@ -12928,6 +12936,8 @@ export type DayserviceContactSheetVitalMeasurement = {
   bpSystolic: number | null;
   bpDiastolic: number | null;
   pulse: number | null;
+  /** SpO2（%）。測っていない回は null */
+  spo2: number | null;
 };
 
 /** 今日の連絡票 1 行 */
@@ -12941,7 +12951,14 @@ export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   vitalRechecked: boolean;
   /** その日の測定を測った順に（体重だけの行は数えない）。上の体温・血圧・脈拍は最後の要素と同じ値 */
   vitalMeasurements: DayserviceContactSheetVitalMeasurement[];
+  /** SpO2（%）。その日の SpO2 が入った最後の測定 */
+  spo2: number | null;
   weightKg: string | null;
+  /** 前回の利用日の体重と日付（前回比に使う） */
+  weightPrevKg: string | null;
+  weightPrevDate: string | null;
+  /** 水分量（ml・介護記録の water_intake_ml） */
+  waterIntakeMl: number | null;
   mealStaplePct: number | null;
   mealSidePct: number | null;
   bathType: string | null;
@@ -12951,12 +12968,14 @@ export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   /** 口腔ケアを済にした（その日の介護記録 record_type='oral' の行がある）。介護記録を読めなければ false */
   oralDone: boolean;
   rehabPrograms: string[];
+  /** 機能訓練の状態: done = 実施した / stopped = 全部中止 / null = 記録なし */
+  trainingStatus: "done" | "stopped" | null;
   /** 保存済みの「デイサービスからの連絡事項」（空文字なら未入力） */
   comment: string;
   /** 職員の記入欄（家族に伝えたいこと・空文字なら未入力）。連絡事項の AI 生成が最優先で使う。紙には出さない */
   staffMemo: string;
   /** 連絡事項を作る素材（紙には出さない） */
-  material: { rehab: string[]; recreation: string[]; snacks: string[]; treatments: string[]; cases: string[]; rechecks: string[]; familyHandovers: string[]; drinks?: string[]; bento?: boolean };
+  material: { rehab: string[]; recreation: string[]; recreationMorning?: string[]; recreationAfternoon?: string[]; events?: string[]; nursingProgress?: string[]; snacks: string[]; treatments: string[]; cases: string[]; rechecks: string[]; familyHandovers: string[]; drinks?: string[]; bento?: boolean };
   /** 連絡票に載せている写真（保存済みの選択 + 自動で入ったその日の 1 枚） */
   photos: DayserviceContactSheetPhoto[];
   /** 手で選んで保存した写真（contact_notes.media_log_ids） */
@@ -12981,10 +13000,37 @@ export type DayserviceContactSheetScope = {
   mediaLog: boolean;
 };
 
-/** GET /dayservice/contact-sheet のレスポンス */
+/** 連絡帳出力の事業所の設定（GET /dayservice/contact-sheet/settings・行が無い事業所は既定値） */
+export type DayserviceContactSheetSettings = {
+  /** 用紙: A4 横に縦の A5 を 2 面 / A5 縦 / B5 縦 */
+  paper: "a4_2up" | "a5" | "b5";
+  /** 左のパンチ穴の余白（mm・10〜40） */
+  punchMarginMm: number;
+  design: "stylish" | "cute";
+  /** 写真を載せる */
+  photo: boolean;
+  /** 血圧の出し方（再検した日）: 時刻つき全件 / 回数つき全件 / 最終値だけ */
+  bpMode: "time_all" | "count_all" | "last_only";
+  /** 再検の無い日の 1 件の出し方 */
+  bpSingleMode: "time" | "count";
+  showWeight: boolean;
+  showSpo2: boolean;
+  showWater: boolean;
+  showSnack: boolean;
+  /** 機能訓練: メニュー名を並べる / 実施済み・中止 */
+  trainingMode: "menu_names" | "done_only";
+  /** 印刷の並び: 一覧の順 / 五十音 / 送迎便 */
+  printOrder: "list" | "kana" | "transport";
+};
+
+/** PUT /dayservice/contact-sheet/settings の入力（丸ごと保存） */
+export type SaveDayserviceContactSheetSettingsInput = DayserviceContactSheetSettings & { facilityId: string };
+
+/** GET /dayservice/contact-sheet のレスポンス（rows はその日の出席の人・欠席は除く） */
 export type DayserviceContactSheet = {
   rows: DayserviceContactSheetRow[];
   scope: DayserviceContactSheetScope;
+  settings: DayserviceContactSheetSettings;
 };
 
 /** GET /dayservice/board-version のレスポンス（中身の分からない版の文字列） */
@@ -13186,14 +13232,14 @@ export type MessageChannel = {
   organizationId: string;
   type: MessageChannelType;
   kind: MessageChannelKind;
-  /** 組織の既定のチャンネルの印（全体連絡 = announce・雑談 = chitchat）。古いサーバーは返さない */
-  systemKey?: "announce" | "chitchat" | null;
+  /** 組織の既定のチャンネルの印（6 本。全体連絡 = announce だけが外せない）。古いサーバーは返さない。知らない値は既定のチャンネルとして扱う */
+  systemKey?: "announce" | "question" | "chitchat" | "liaison" | "sharing" | "qaito_updates" | null;
   /** 置き場の事業所（null = 組織共通・DM）。事業所の全員のチャンネルと、事業所に置いた普通のチャンネル */
   facilityId: string | null;
   /** 置き場の事業所の名前（facilityId が無い・事業所が消えたときは null） */
   facilityName: string | null;
   /**
-   * 事業所の既定のチャンネルの種類。"contact" = 事業所連絡・"job_report" = マイジョブ報告。事業所の全員のチャンネル以外は null。
+   * 事業所の既定のチャンネルの種類。"contact" = 001_事業所連絡・"question" = 002_質問・相談・"chitchat" = 003_雑談・"job_report" = 004_マイジョブ報告。事業所の全員のチャンネル以外は null。
    * name には種類の名前が入る。消す・アーカイブ・名前や公開範囲の変更・置き場の移動はできない。古いサーバーは返さない
    */
   facilityKey?: MessageFacilityChannelKey | null;
@@ -13273,7 +13319,10 @@ export type MessageFacilityFilterQuery = { facilityId?: string };
 export type MessageDirectoryQuery = { facilityId?: string; channelId?: string };
 
 /** GET /message/facilities の 1 行（事業所の列。自分の事業所の範囲の事業所・未読はその事業所のチャンネルだけ） */
-export type MessageFacility = { id: string; name: string; unreadCount: number; hasUnread: boolean };
+/** colorIndex は事業所の色の番号（0〜7・組織の事業所を作った順の順位の余り。値は `@qaito/modules/facility/pure` の FACILITY_COLORS の位置）。画面は facilityColorSlot で読む（前の版のサーバーが返さないときは id の控え）。serviceTypeCode は事業所のサービス種別コード（未分類は null。アイコンの区分は facilityServiceKind） */
+export type MessageFacility = { id: string; name: string; unreadCount: number; hasUnread: boolean; colorIndex: number; serviceTypeCode: string | null };
+/** PUT /message/facilities/order の body（事業所の id を並べたい順に・200 件まで。範囲外・重複は捨てる・空は名前順に戻す） */
+export type SetMessageFacilityOrderInput = { facilityIds: string[] };
 
 /** PATCH /message/channels/:id/place の入力（null = 組織共通へ） */
 export type MoveMessageChannelPlaceInput = { facilityId: string | null };
@@ -13609,8 +13658,8 @@ export type MessagePermissionContext = {
   canWrite?: boolean;
 };
 
-/** 事業所の既定のチャンネルの種類。"contact" = 事業所連絡・"job_report" = マイジョブ報告 */
-export type MessageFacilityChannelKey = "contact" | "job_report";
+/** 事業所の既定のチャンネルの種類（並びは 001〜004）。"contact" = 事業所連絡・"question" = 質問・相談・"chitchat" = 雑談・"job_report" = マイジョブ報告 */
+export type MessageFacilityChannelKey = "contact" | "question" | "chitchat" | "job_report";
 
 /**
  * POST /message/channels/facility（事業所の既定のチャンネルの get-or-create・冪等）。key を省くと事業所連絡。
@@ -13694,6 +13743,8 @@ export type MessageActiveDays = { month: string; days: string[] };
 export type MessagePersonPhoto = { userId: string; version: string };
 /** GET /message/people/:userId/photo（短い期限の署名 URL） */
 export type MessagePhotoTicket = { url: string };
+/** GET /job-report/people/:userId/photo（報告した人の顔写真の短い期限の署名 URL） */
+export type JobReportPhotoTicket = { url: string };
 
 export type MessageDirectoryUser = {
   userId: string;
@@ -16093,6 +16144,8 @@ export type JobReport = {
   userId: string;
   /** 報告した人の氏名 */
   userName: string;
+  /** 報告した人の顔写真の版（画像の `?v=`）。写真が無い・アーカイブ済み・ルートアカウントの人は null */
+  userPhotoVersion: string | null;
   workDate: string;
   /** 報告の事業所（必須） */
   facilityId: string;

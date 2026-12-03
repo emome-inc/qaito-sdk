@@ -9,4 +9,4 @@
 .bf-responsive-calendar__date:hover{background:var(--bf-surface-2)}
 .bf-responsive-calendar__date[data-selected="true"]{background:var(--bf-primary);color:var(--bf-primary-fg);font-weight:700}
 .bf-responsive-calendar__date:focus-visible{outline:2px solid var(--bf-primary);outline-offset:2px}
-@media(max-width:40rem){.bf-responsive-calendar[data-expanded="false"] .bf-responsive-calendar__cell:not(.bf-responsive-calendar__cell--week){display:none}}
+@media (max-width: 39.99rem){.bf-responsive-calendar[data-expanded="false"] .bf-responsive-calendar__cell:not(.bf-responsive-calendar__cell--week){display:none}}

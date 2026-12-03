@@ -4,15 +4,10 @@ import { z } from "zod";
 export const channelTypeValues = ["public", "private", "dm", "group_dm"] as const;
 export type ChannelType = (typeof channelTypeValues)[number];
 
-/** 組織の既定のチャンネルの印（`staff.message_channels.system_key`・0635） */
-export const channelSystemKeyValues = ["announce", "chitchat"] as const;
+export const channelSystemKeyValues = ["announce", "question", "chitchat", "liaison", "sharing", "qaito_updates"] as const;
 export type ChannelSystemKey = (typeof channelSystemKeyValues)[number];
 
-/**
- * 事業所の既定のチャンネルの種類（`staff.message_channels.facility_key`）。どちらも事業所の全員のチャンネル（kind='facility'）で、
- * 事業所 × 種類に 1 本。`contact` = 事業所連絡、`job_report` = マイジョブ報告。消す・アーカイブ・名前や公開範囲の変更・置き場の移動はできない
- */
-export const facilityChannelKeyValues = ["contact", "job_report"] as const;
+export const facilityChannelKeyValues = ["contact", "question", "chitchat", "job_report"] as const;
 export type FacilityChannelKey = (typeof facilityChannelKeyValues)[number];
 
 export const FACILITY_DEFAULT_CHANNEL_ROW = {
@@ -25,14 +20,13 @@ export const FACILITY_DEFAULT_CHANNEL_ROW = {
   broadcastRestricted: false,
 } as const;
 
-/**
- * 組織を作るとき・さかのぼりで入れる既定のチャンネル（0635 の SQL と同じ値。名前を変えたら migration と揃える）。
- * `broadcastRestricted`: 全体連絡は @channel / @everyone を管理者・モデレーターだけにする（投稿は誰でもできる）。
- * さかのぼりで採用した既存の同名チャンネルの設定は変えない
- */
 export const DEFAULT_CHANNELS: readonly { readonly systemKey: ChannelSystemKey; readonly name: string; readonly topic: string; readonly description: string; readonly broadcastRestricted: boolean }[] = [
-  { systemKey: "announce", name: "全体連絡", topic: "全員への連絡・お知らせ", description: "事業所全体に関わる連絡の場所です。アカウントのある全員が参加しています。", broadcastRestricted: true },
-  { systemKey: "chitchat", name: "雑談", topic: "仕事以外の話題もどうぞ", description: "気軽に話す場所です。参加したくない人は抜けられます。", broadcastRestricted: false },
+  { systemKey: "announce", name: "001_全体連絡", topic: "全員への連絡・お知らせ", description: "全員に関わる連絡の場所です。アカウントのある全員が参加しています。", broadcastRestricted: true },
+  { systemKey: "question", name: "002_質問・相談", topic: "困ったとき、分からないときに", description: "困ったとき、分からないときに聞く場所です。", broadcastRestricted: false },
+  { systemKey: "chitchat", name: "003_雑談", topic: "仕事以外の話題もどうぞ", description: "気軽に話す場所です。", broadcastRestricted: false },
+  { systemKey: "liaison", name: "004_事業所間連携", topic: "ほかの事業所への連絡・相談・応援のお願い", description: "事業所をまたいだ連絡・相談・応援のお願いの場所です。", broadcastRestricted: false },
+  { systemKey: "sharing", name: "005_情報共有", topic: "事例・気づき・参考になる情報", description: "事例・気づき・参考になる情報を共有する場所です。", broadcastRestricted: false },
+  { systemKey: "qaito_updates", name: "006_Qaito更新情報", topic: "新しい機能・メンテナンスのお知らせ", description: "Qaito の新しい機能・メンテナンスのお知らせが届く場所です。", broadcastRestricted: false },
 ];
 
 export const channelKindValues = ["general", "facility"] as const;
@@ -301,6 +295,14 @@ export const moveChannelPlaceSchema = z.object({
   facilityId: uuidField.nullable(),
 });
 export type MoveChannelPlaceInput = z.infer<typeof moveChannelPlaceSchema>;
+
+/** 事業所の列の本人の並びに保存できる事業所の数の上限 */
+export const MESSAGE_FACILITY_ORDER_MAX = 200;
+
+export const setMessageFacilityOrderSchema = z.object({
+  facilityIds: z.array(uuidField).max(MESSAGE_FACILITY_ORDER_MAX),
+});
+export type SetMessageFacilityOrderInput = z.infer<typeof setMessageFacilityOrderSchema>;
 
 /** GET /message/channels/:id/place-preview?to=org|{facilityId}（移すとどうなるか・読むだけ） */
 export const channelPlacePreviewQuerySchema = z.object({
@@ -588,11 +590,6 @@ export type MessageBulkChannelResultView = { done: string[]; skipped: { channelI
 /** チャンネル。事業所チャンネルの `name` は事業所名（表示時に引く。コピーしない） */
 export type MessageChannelView = {
   id: string;
-  /**
-   * 組織の既定のチャンネルの印（0635）。`announce` = 全体連絡（全員参加・抜けられない・アーカイブも削除もできない）、
-   * `chitchat` = 雑談（全員参加・抜けられる）。印のあるチャンネルの参加者は行を持たず、在籍中のアカウント全員から導く。
-   * 古いクライアントは知らないので省略可（無ければ普通のチャンネル）
-   */
   systemKey?: ChannelSystemKey | null;
   organizationId: string;
   type: ChannelType;
@@ -972,7 +969,7 @@ export type MessageEmojiTicket = { emoji: MessageCustomEmojiView; upload_url: st
  * どれも `MESSAGE_UNREAD_COUNT_CAP` で数え止める（その値は「99 件を超えている」の意味）。
  */
 /**
- * GET /message/facilities の 1 行（Piazza の事業所の列）。自分の事業所の範囲の事業所（ルートは有効な事業所すべて・ほかは所属している有効な事業所。管理者も同じ）。
+ * GET /message/facilities の 1 行（Piazza の事業所の列）。並びは本人が保存した並び（PUT /message/facilities/order）が先で、残りは名前順。自分の事業所の範囲の事業所（ルートは有効な事業所すべて・ほかは所属している有効な事業所。管理者も同じ）。
  * 未読はその事業所に置いたチャンネルだけ（組織共通と DM は含めない）。数え方は一覧の未読と同じ（通知しないにしたチャンネルは数えない・
  * `MESSAGE_UNREAD_COUNT_CAP` で止める）
  */
@@ -981,6 +978,8 @@ export type MessageFacility = {
   name: string;
   unreadCount: number;
   hasUnread: boolean;
+  colorIndex: number;
+  serviceTypeCode: string | null;
 };
 
 /** GET /message/channels/:id/place-preview の答え（読むだけ） */

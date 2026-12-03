@@ -393,6 +393,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** GET /claims/provision/clients/:clientId/forms/teikyouhyou_7 — サービス提供票（様式第7表）の Excel。提供票の画面の予定・実績から作る */
       formXlsx: (clientId: string, yearMonth: string, facilityId?: string): Promise<Blob> =>
         tx.requestBlob("GET", `/claims/provision/clients/${pathParam(clientId, "clientId")}/forms/teikyouhyou_7?yearMonth=${encodeURIComponent(yearMonth)}${facilityId ? `&facilityId=${encodeURIComponent(facilityId)}` : ""}`),
+      /** GET /claims/provision/clients/:clientId/forms/teikyouhyou_7/pdf — サービス提供票（様式第7表）の PDF の短期ダウンロード URL。Excel と同じ予定・実績から作る（明細書が無い月でも出せる） */
+      formPdf: (clientId: string, yearMonth: string, facilityId?: string) =>
+        tx.request<{ downloadUrl: string }>("GET", `/claims/provision/clients/${pathParam(clientId, "clientId")}/forms/teikyouhyou_7/pdf?yearMonth=${encodeURIComponent(yearMonth)}${facilityId ? `&facilityId=${encodeURIComponent(facilityId)}` : ""}`),
       /** GET /claims/provision/clients — サービス提供票の一覧（利用者 × 月・予定と実績の日・回・単位と手続きの段） */
       list: (params?: ClaimsProvisionQuery) =>
         tx.request<ClaimsProvisionListRow[]>("GET", `/claims/provision/clients${buildQueryString(params)}`),

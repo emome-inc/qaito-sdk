@@ -1,11 +1,13 @@
 
+export const NURSING_PLAN_MAX_PAGES = 2;
+
 /** 計画書の本文（`nursing-plan-layout.json`）。問題点・解決策と評価は全行を 1 つの欄にまとめるので合計で見る */
 export const NURSING_PLAN_LIMITS = {
   nursingGoal: 160,
-  /** 問題点 + 解決策の全行の合計（行の番号と行の間の空行のぶんを引いてある） */
-  problemSolutionTotal: 548,
-  /** 評価の全行の合計 */
-  evaluationTotal: 191,
+  /** 問題点 + 解決策の全行の合計（1 枚 548 字 × 枚数。行の番号と行の間の空行のぶんを引いてある） */
+  problemSolutionTotal: 548 * NURSING_PLAN_MAX_PAGES,
+  /** 評価の全行の合計（1 枚 191 字 × 枚数） */
+  evaluationTotal: 191 * NURSING_PLAN_MAX_PAGES,
   hygieneMaterials: 80,
   memo: 90,
 } as const;

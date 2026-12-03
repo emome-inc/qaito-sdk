@@ -13,7 +13,7 @@
   border-bottom: var(--bf-border-w) solid var(--bf-border);
 }
 
-@media (max-width: 28rem) {
+@media (max-width: 39.99rem) {
   .bf-infoitem {
     grid-template-columns: 1fr;
     gap: var(--bf-space-1);

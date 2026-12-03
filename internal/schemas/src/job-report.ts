@@ -84,6 +84,11 @@ export interface JobReport {
   userId: string;
   /** 報告した人の氏名。 */
   userName: string;
+  /**
+   * 報告した人の顔写真の版（写真の鍵の最後の部分・画像の `?v=` に使う）。写真が無い・アーカイブ済み・ルートアカウントの人は null。
+   * 画像は `GET /job-report/people/:userId/photo`（job-report:read）。本人の分はポータルの `/api/me/photo?v=` と同じ値。
+   */
+  userPhotoVersion: string | null;
   workDate: string;
   /** 報告の事業所（必須）。 */
   facilityId: string;
@@ -106,6 +111,11 @@ export interface JobReport {
   mine: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 1 人の顔写真の短い期限の署名 URL（`GET /job-report/people/:userId/photo`）。 */
+export interface JobReportPhotoTicket {
+  url: string;
 }
 
 /** 自分の今日の状態。 */

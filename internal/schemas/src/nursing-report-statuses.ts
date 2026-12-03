@@ -73,3 +73,11 @@ export type NursingReportRevision = {
 /** `POST .../reports/:id/sent` の宛先。 */
 export const nursingReportRecipients = ["doctor", "care_manager"] as const;
 export type NursingReportRecipient = (typeof nursingReportRecipients)[number];
+
+/**
+ * 訪問看護計画書の帳票の宛先（様式の左下 2 行）。主治医あて = 医療機関名・主治医、
+ * ケアマネあて = 居宅介護支援事業所名・ケアマネ、本人あて = 利用者の氏名だけ（上の行は空）。
+ * 報告書は本人に送らないので `nursingReportRecipients` と分ける。
+ */
+export const nursingPlanRecipients = ["doctor", "care_manager", "client"] as const;
+export type NursingPlanRecipient = (typeof nursingPlanRecipients)[number];

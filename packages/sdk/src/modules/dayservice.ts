@@ -14,6 +14,7 @@ import type {
   DayserviceBoardSetting,
   DayserviceBoardVersion,
   DayserviceContactSheet,
+  DayserviceContactSheetSettings,
   DayserviceDailyChecks,
   DayserviceDailyConfirmation,
   DayserviceDailyConfirmationQuery,
@@ -65,6 +66,7 @@ import type {
   RecordMedicationInput,
   ReflectNursingToContactSheetInput,
   ReflectNursingToContactSheetResult,
+  SaveDayserviceContactSheetSettingsInput,
   SaveDayserviceDrinkMenuInput,
   SaveDayserviceExerciseMenuInput,
   SaveDayserviceSeatingDesksInput,
@@ -209,6 +211,14 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
       /** POST /dayservice/contact-sheets/proofread — 連絡事項の文を AI で校正して返す（保存しない） */
       proofread: (input: ProofreadContactSheetNoteInput) =>
         tx.request<ProofreadContactSheetNoteResult>("POST", "/dayservice/contact-sheets/proofread", input),
+      /** GET /dayservice/contact-sheet/settings — 連絡帳出力の事業所の設定（行が無い事業所は既定値） */
+      getSettings: (params: DayserviceFacilityQuery) => {
+        const qs = new URLSearchParams({ facility_id: params.facility_id }).toString();
+        return tx.request<DayserviceContactSheetSettings>("GET", `/dayservice/contact-sheet/settings?${qs}`);
+      },
+      /** PUT /dayservice/contact-sheet/settings — 連絡帳出力の事業所の設定を丸ごと保存する（無ければ作る） */
+      saveSettings: (input: SaveDayserviceContactSheetSettingsInput) =>
+        tx.request<DayserviceContactSheetSettings>("PUT", "/dayservice/contact-sheet/settings", input),
     },
     dailyRecords: {
       /**

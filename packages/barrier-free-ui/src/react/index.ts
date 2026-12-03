@@ -1,4 +1,5 @@
 
+export { BF_BREAKPOINTS, BF_TIER_QUERY, BF_COARSE_POINTER_QUERY, bfTier, useBfTier, type BfTier } from "./breakpoints";
 export { SizeProvider, SizeCookieProvider, useBfSize, type BfSize } from "./SizeProvider";
 export { BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize } from "./size-cookie";
 export { KanaRowFilter } from "./KanaRowFilter";
@@ -14,6 +15,7 @@ export { Button, IconButton, buttonLinkProps, type ButtonVariant, type ButtonSiz
 export { Field, type FieldRenderProps } from "./Field";
 export { Input, Textarea, SearchInput } from "./Input";
 export { TextareaAutosize, type TextareaAutosizeProps } from "./TextareaAutosize";
+export { clipToFit, clipToTextLimit, countTextLength, useTextLimit, type TextLimitMode } from "./use-text-limit";
 export { CharCount } from "./CharCount";
 export { Composer, type ComposerProps, type ComposerToolsPlacement } from "./Composer";
 export { MarkdownEditor } from "./MarkdownEditor";

@@ -487,6 +487,16 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.6 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.4 のままです）。
+
+- **連絡帳出力の事業所の設定の口を足しました**: `dayservice.contactSheets.getSettings`（行が無い事業所は既定値）・`dayservice.contactSheets.saveSettings`（丸ごと保存）。連絡帳の応答に `settings` が付き、行は出席の人だけになりました
+- **サービス提供票の PDF の口を足しました**: `claims.provision.formPdf`（明細書が無い月でも出せます）
+- **マイジョブ報告の顔写真の口を足しました**: `jobReport.people.photoUrl`（60 秒の署名 URL）
+- **Piazza の事業所の列の並びを保存する口を足しました**: `message.facilities.setOrder`。事業所の列（`MessageFacility`）に `colorIndex` と `serviceTypeCode` が付きました。チャンネルの `systemKey` に、組織の既定の 6 本の値が増えました
+- 訪問看護計画書の Excel（`nursingPlan.plans.downloadForm`）の宛先に `client`（本人あて）を足しました
+
 ## 0.3.5 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.4 です）。

@@ -181,7 +181,22 @@ a.bf-breadcrumb__item:hover {
   color: var(--bf-muted-fg);
 }
 
-@media (max-width: 40rem) {
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .bf-breadcrumb__crumb:nth-last-child(n + 3) {
+    display: none;
+  }
+  .bf-breadcrumb__crumb:nth-last-child(2):not(:first-child)::before {
+    content: "… ›";
+    flex-shrink: 0;
+    color: var(--bf-muted-fg);
+  }
+  .bf-breadcrumb__crumb--current {
+    flex-shrink: 0;
+    max-width: 70%;
+  }
+}
+
+@media (max-width: 39.99rem) {
   .bf-topbar {
     gap: var(--bf-space-2);
     padding-inline: var(--bf-space-3);

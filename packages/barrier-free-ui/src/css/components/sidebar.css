@@ -500,3 +500,13 @@ a.bf-sidebar__section-label:focus-visible {
   font-size: var(--bf-font-sm);
   color: var(--bf-fg);
 }
+
+@media (hover: none) {
+  .bf-sidebar__item:not(.bf-sidebar__item--active):hover,
+  .bf-sidebar--drive .bf-sidebar__row:not(.bf-sidebar__row--active):hover,
+  .bf-sidebar__expander:hover,
+  .bf-sidebar--drive .bf-sidebar__expander:hover,
+  a.bf-sidebar__section-label:hover {
+    background: transparent;
+  }
+}

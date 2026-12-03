@@ -49,7 +49,7 @@
 }
 .bf-appshell__aside[hidden] { display: none; }
 
-@media (max-width: 64rem) {
+@media (max-width: 63.99rem) {
   .bf-appshell__aside {
     --bf-aside-h: 50vh;
     inset-inline: 0;
@@ -86,7 +86,7 @@
 
 .bf-appshell__scrim { display: none; }
 
-@media (max-width: 64rem) {
+@media (max-width: 63.99rem) {
   .bf-appshell--sidebar .bf-sidebar { width: var(--bf-sidebar-w-collapsed); }
   .bf-appshell--sidebar .bf-sidebar__nav { padding-inline: var(--bf-space-1); }
   .bf-appshell--sidebar .bf-sidebar__section-label,
@@ -96,8 +96,12 @@
   .bf-appshell--sidebar .bf-sidebar__children,
   .bf-appshell--sidebar .bf-brand__app,
   .bf-appshell--sidebar .bf-sidebar-user__text,
-  .bf-appshell--sidebar .bf-sidebar-user__chevron { display: none; }
+  .bf-appshell--sidebar .bf-sidebar-user__chevron,
+  .bf-appshell--sidebar .bf-sidebar__expander { display: none; }
   .bf-appshell--sidebar .bf-sidebar__item { justify-content: center; padding: 0; gap: 0; }
+  .bf-appshell--sidebar .bf-sidebar__nav { overflow-x: hidden; }
+  .bf-appshell--sidebar .bf-sidebar .bf-brand { min-width: 0; max-width: 100%; overflow: hidden; }
+  .bf-appshell--sidebar .bf-sidebar .bf-brand__logo :is(img, svg) { max-width: 100%; object-fit: contain; object-position: left center; }
   .bf-appshell--sidebar .bf-sidebar__icon {
     display: inline-flex;
     align-items: center;
@@ -112,7 +116,7 @@
   .bf-appshell__content { --bf-content-pad: var(--bf-space-4); }
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 39.99rem) {
   .bf-appshell--sidebar .bf-sidebar {
     position: fixed;
     inset-block: 0;
@@ -129,7 +133,8 @@
   .bf-appshell--drawer-open .bf-sidebar__badge,
   .bf-appshell--drawer-open .bf-brand__app,
   .bf-appshell--drawer-open .bf-sidebar-user__text,
-  .bf-appshell--drawer-open .bf-sidebar-user__chevron { display: revert; }
+  .bf-appshell--drawer-open .bf-sidebar-user__chevron,
+  .bf-appshell--drawer-open .bf-sidebar__expander { display: revert; }
   .bf-appshell--drawer-open .bf-sidebar__item { justify-content: flex-start; }
   .bf-appshell--drawer-open .bf-sidebar__icon { display: none; }
   .bf-appshell--drawer-open .bf-sidebar__section--unlabeled .bf-sidebar__icon { display: inline-flex; }

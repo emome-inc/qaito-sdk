@@ -2,6 +2,7 @@
 import type {
   JobReport,
   JobReportMyToday,
+  JobReportPhotoTicket,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -55,6 +56,12 @@ export function createJobReportNamespace(tx: SdkTransport) {
       /** 報告 1 つの作業記録（その報告の人の、その日の件数・job-report:read）GET /job-report/reports/:id/activity */
       activity: (id: string) =>
         tx.request<import("@qaito/schemas/job-report").JobReportMyActivity>("GET", `/job-report/reports/${pathParam(id, "id")}/activity`),
+    },
+    /** 報告した人の顔写真（1 枚の署名 URL・job-report:read） */
+    people: {
+      /** 報告した人の顔写真の署名 URL（60 秒・報告のある人だけ・job-report:read）GET /job-report/people/:userId/photo */
+      photoUrl: (userId: string) =>
+        tx.request<JobReportPhotoTicket>("GET", `/job-report/people/${pathParam(userId, "userId")}/photo`),
     },
   };
 }
