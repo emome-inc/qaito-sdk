@@ -3,6 +3,16 @@ export { BF_BREAKPOINTS, BF_TIER_QUERY, BF_COARSE_POINTER_QUERY, bfTier, useBfTi
 export { SizeProvider, SizeCookieProvider, useBfSize, type BfSize } from "./SizeProvider";
 export { BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize } from "./size-cookie";
 export { KanaRowFilter } from "./KanaRowFilter";
+export { ToggleChips, type ToggleChipOption } from "./ToggleChips";
+export { CalendarHostProvider, type CalendarLinkProps } from "./calendar/CalendarHost";
+export { CalendarLayout } from "./calendar/CalendarLayout";
+export { CalendarToolbar } from "./calendar/CalendarToolbar";
+export { CalendarMiniMonth } from "./calendar/CalendarMiniMonth";
+export { CalendarDayHeader } from "./calendar/CalendarDayHeader";
+export { CalendarTimeFrame, HOUR_HEIGHT, type CalendarTimeColumn } from "./calendar/CalendarTimeFrame";
+export { CalendarMonthFrame, MONTH_CELL_LIMIT } from "./calendar/CalendarMonthFrame";
+export { useSlotSelect, CalendarRangeBox, type SlotSelection, type SlotAnchor } from "./calendar/useSlotSelect";
+export { CALENDAR_VIEW_LABEL, type CalendarViewMode } from "./calendar/calendar-view-mode";
 export { KanaInitialMarker } from "./KanaInitialMarker";
 export { KANA_ROWS, kanaRowBreaks, kanaRowOf, matchesKanaRow, toHiragana, type KanaRow } from "./kana";
 export { SizeToggle } from "./SizeToggle";
@@ -21,6 +31,7 @@ export { Composer, type ComposerProps, type ComposerToolsPlacement } from "./Com
 export { MarkdownEditor } from "./MarkdownEditor";
 export { Badge, type BadgeTone, type BadgeSize } from "./Badge";
 export { Feedback, FeedbackIcon, type FeedbackTone } from "./Feedback";
+export { NoticeProvider, useNotify, type NotifyInput, type NotifyTone } from "./Notices";
 export { NoticeBar, type NoticeItem, type NoticeTone } from "./NoticeBar";
 
 export { ChoiceButtons, type ChoiceOption } from "./ChoiceButtons";
@@ -33,8 +44,22 @@ export { DateField, dateFieldLabel } from "./DateField";
 export { TimeField, timeFieldLabel, parseTimeInput } from "./TimeField";
 export { YearMonthSelect, YearMonthNav, shiftYearMonth, yearMonthLabel } from "./YearMonthSelect";
 export { PhotoCapture, type PhotoCaptureResult } from "./PhotoCapture";
+export {
+  HEIC_FILE_ACCEPT,
+  IMAGE_FILE_ACCEPT,
+  HEIC_CONVERSION_MESSAGE,
+  HeicConversionError,
+  isHeicFile,
+  decodeImageFile,
+  drawJpeg,
+  imageAsJpegFile,
+  prepareImageFile,
+  prepareImageFiles,
+  type DecodedImage,
+} from "./image-file";
 export { VideoCapture } from "./VideoCapture";
-export { AudioCapture, getAudioCaptureSeconds } from "./AudioCapture";
+export { AudioCapture, getAudioCaptureSeconds, type AudioCaptureSink } from "./AudioCapture";
+export { MediaDevicesUnavailableError, canRetryMediaDevices, describeMediaDeviceError, openMediaDevices, type MediaDeviceKind } from "./media-devices";
 export { PhotoGrid, type PhotoGridItem, type PhotoGridRatio, type PhotoGridSize } from "./PhotoGrid";
 export {
   MediaThumb,
@@ -50,7 +75,7 @@ export {
 export { MediaCard, MediaGrid, type MediaLinkRender } from "./MediaCard";
 export { MenuButton, type MenuButtonItem } from "./MenuButton";
 
-export { Avatar, RecordCard, RecordList } from "./RecordCard";
+export { Avatar, RecordCard, RecordGroup, RecordList } from "./RecordCard";
 export { DataTable, type Column } from "./DataTable";
 export { RowAction, RowActions, type RowActionKind } from "./RowAction";
 export { StickyActionBar } from "./StickyActionBar";

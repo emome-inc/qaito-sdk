@@ -6,25 +6,9 @@ import { Dialog } from "./Dialog";
 import { Feedback } from "./Feedback";
 import { FileUpload } from "./FileUpload";
 import type { PhotoCaptureResult } from "./PhotoCapture";
+import { canRetryMediaDevices, describeMediaDeviceError, openMediaDevices } from "./media-devices";
 
 type Phase = "starting" | "idle" | "live" | "recording" | "captured" | "saving";
-
-function describeDeviceError(err: unknown): string {
-  const error = err as DOMException;
-  if (error?.name === "NotAllowedError") {
-    return "カメラ・マイクへのアクセスが拒否されました。ブラウザの設定を確認してください。";
-  }
-  if (error?.name === "NotFoundError") {
-    return "カメラかマイクが見つかりません。接続されているか確認してください。";
-  }
-  if (error?.name === "NotReadableError" || error?.name === "AbortError") {
-    return "カメラかマイクが他のアプリで使用中です。他のアプリを閉じてから再試行してください。";
-  }
-  if (typeof window !== "undefined" && !window.isSecureContext) {
-    return "セキュアな接続（HTTPS または localhost）が必要です。現在の接続では録画できません。";
-  }
-  return `カメラの起動に失敗しました: ${error?.message || "不明なエラー"}`;
-}
 
 /** 端末が録れる動画の MIME（無ければ空 = ブラウザに任せる） */
 function videoMimeType(): string {
@@ -62,6 +46,7 @@ export function VideoCapture({
 }) {
   const [phase, setPhase] = useState<Phase>("starting");
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(true);
   const [justSaved, setJustSaved] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [clip, setClip] = useState<{ file: File; url: string } | null>(null);
@@ -72,7 +57,11 @@ export function VideoCapture({
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  /** 起動の回数。起動の途中で閉じたとき、遅れて届いたストリームをその場で止める（カメラの灯が点きっぱなしにならないように） */
+  const startGenRef = useRef(0);
+
   const stopStream = useCallback(() => {
+    startGenRef.current += 1;
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
@@ -82,10 +71,15 @@ export function VideoCapture({
   }, []);
 
   const startCamera = useCallback(async () => {
+    const gen = ++startGenRef.current;
     setError(null);
     setPhase("starting");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true });
+      const stream = await openMediaDevices({ video: { facingMode: "environment" }, audio: true });
+      if (gen !== startGenRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -93,7 +87,8 @@ export function VideoCapture({
       }
       setPhase("live");
     } catch (err) {
-      setError(describeDeviceError(err));
+      setError(describeMediaDeviceError(err, "cameraMic", "録画"));
+      setCanRetry(canRetryMediaDevices(err));
       setPhase("idle");
     }
   }, []);
@@ -149,7 +144,7 @@ export function VideoCapture({
         if (next >= maxSeconds) stopRecording();
       }, 1000);
     } catch (err) {
-      setError(describeDeviceError(err));
+      setError(describeMediaDeviceError(err, "cameraMic", "録画"));
       setPhase("idle");
     }
   }
@@ -277,9 +272,11 @@ export function VideoCapture({
           </Button>
         </>
       ) : phase === "idle" ? (
-        <Button variant="secondary" onClick={() => void startCamera()}>
-          カメラを再試行
-        </Button>
+        canRetry && (
+          <Button variant="secondary" onClick={() => void startCamera()}>
+            カメラを再試行
+          </Button>
+        )
       ) : phase === "recording" ? (
         <Button onClick={stopRecording}>止める</Button>
       ) : (

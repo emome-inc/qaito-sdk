@@ -159,7 +159,7 @@
 .bf-table tbody td a:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)) {
   position: relative;
 }
-.bf-table tbody td a:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button))::after {
+.bf-table tbody td a:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)):not([data-bf-hit-area="self"])::after {
   content: "";
   position: absolute;
   inset-block: min(0px, calc((1lh - var(--bf-table-row-h)) / 2));
@@ -169,7 +169,7 @@
   clip-path: inset(0);
   overflow: clip;
 }
-.bf-table tbody td:has(a:not(.bf-button):not(.bf-rowaction)):not(:has(button, input, select, textarea, .bf-button, .bf-rowaction, .bf-hoverhint, .bf-tooltip, .bf-info-hint, .bf-flow-hint, .bf-actionmenu, [popover])) a:not(:has(.bf-button))::after {
+.bf-table tbody td:has(a:not(.bf-button):not(.bf-rowaction)):not(:has(button, input, select, textarea, .bf-button, .bf-rowaction, .bf-hoverhint, .bf-tooltip, .bf-info-hint, .bf-flow-hint, .bf-actionmenu, [popover])) a:not(:has(.bf-button)):not([data-bf-hit-area="self"])::after {
   inset-block: calc(-1 * var(--bf-tap-min));
 }
 .bf-table tbody td a:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)):hover {
@@ -219,6 +219,10 @@
 .bf-table tbody tr[data-muted] > td a {
   color: inherit;
 }
+
+.bf-table-wrap[data-head="hidden"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td { background: transparent; }
+.bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td[data-sticky] { background: var(--bf-bg); }
 
 @media (max-width: 39.99rem) {
   .bf-table-wrap[data-mobile="list"] .bf-table { display: block; width: 100% !important; min-width: 0 !important; }

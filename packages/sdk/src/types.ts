@@ -70,8 +70,12 @@ export type Client = {
   remote_area_resident: boolean;
   /** 死亡日（YYYY-MM-DD） */
   deceased_at: string | null;
+  /** 死亡時刻（HH:MM:SS） */
+  deceased_time: string | null;
   /** 死亡場所 */
-  deceased_place: "home" | "hospital" | "facility" | "other" | null;
+  deceased_place: "home" | "hospital" | "facility" | "clinic" | "other" | null;
+  /** 死亡場所が施設のときの施設の種類 */
+  deceased_facility_kind: string | null;
   insurer_number: string | null;
   insurer_name: string | null;
   postal_code: string | null;
@@ -345,7 +349,14 @@ export type UpsertClientDietaryInput = {
   notes?: string | null;
 };
 
+export type ClientServicePlanIryoCondition = {
+  kind: CreateIryoClientConditionInput["kind"];
+  consent_on?: string | null; document_given_on?: string | null; other_station_checked_on?: string | null;
+  confirmed_on?: string | null; one_way_minutes?: number | null; note?: string | null;
+};
 export type ClientServicePlan = {
+  /** 詳細GETだけ。事業所13/63の契約由来の医療条件（算定する行だけ）。 */
+  iryo_conditions?: ClientServicePlanIryoCondition[];
   id: string;
   organization_id: string;
   client_id: string;
@@ -382,6 +393,9 @@ export type ClientServicePlan = {
 };
 
 export type CreateClientServicePlanInput = {
+  facility_id: string;
+  /** 省略は維持、[]は解除。期間は契約と同じ。重複時は IRYO_CONDITION_OVERLAP と kind。 */
+  iryo_conditions?: ClientServicePlanIryoCondition[];
   contract_date?: string;
   valid_from: string;
   valid_until?: string | null;
@@ -3576,7 +3590,7 @@ export type GenerateMonthlyScheduleResult = {
   skipped_count: number;
 };
 
-export type ClientOcrDocumentType = "insurance_card" | "certification" | "face_sheet" | "medication_notebook";
+export type ClientOcrDocumentType = "iryo_insurance_card" | "insurance_card" | "certification" | "face_sheet" | "medication_notebook";
 
 export type ClientOcrMimeType =
   | "image/jpeg"
@@ -7180,6 +7194,29 @@ export type StorageUploadUrlResult = {
   upload_url: string;
 };
 
+/** `storage.uploads.issueStaged` の入力（`POST /storage/uploads/staged`）。検証は api の `uploadIssueRequestSchema` */
+export type StorageStagedUploadInput = {
+  /** 用途（例: `feedback_screenshot`）。知らない用途は api が 400・権限の無い用途は 403 */
+  purpose: string;
+  /** 宣言の MIME。署名に入るので、PUT の Content-Type と一致させる */
+  content_type: string;
+  /** 宣言のサイズ（バイト）。実際の大きさは各モジュールが受け取るときに確かめる */
+  size_bytes: number;
+  /** 表示・監査用のファイル名（置き場のキーには使わない） */
+  file_name?: string;
+};
+
+export type StorageStagedUploadResult = {
+  /** 置き場の ID。以降はこれだけを各モジュールの口へ渡す */
+  staged_id: string;
+  /** ブラウザが PUT する先 */
+  upload_url: string;
+  /** PUT に付ける Content-Type（署名に入っている） */
+  content_type: string;
+  /** upload_url の期限（ISO 8601） */
+  expires_at: string;
+};
+
 export type StorageDownloadUrlResult = {
   download_url: string;
   /** 署名 URL の失効時刻（ISO 8601） */
@@ -8846,6 +8883,8 @@ export type ClaimsTransmissionOverview = {
   facilityName: string;
   prefecture: string | null;
   /** 請求先の国保連の電話・ページ（事業所の請求の設定に手で入れたもの。未設定は null） */
+  iryoStationCode?: string | null;
+  iryoPrefectureCode?: string | null;
   kokuhorenPhone: string | null;
   kokuhorenUrl: string | null;
   kyufuAuthor: boolean;
@@ -9487,6 +9526,8 @@ export type ClaimsFacilityBillingContext = {
     designation_kind: string;
     designation_valid_until: string | null;
     /** 請求先の国保連の電話・ページ（職員が手で入れる。伝送管理に出す） */
+  iryo_station_code?: string | null;
+  iryo_prefecture_code?: string | null;
     kokuhoren_phone: string | null;
     kokuhoren_url: string | null;
     active: boolean;
@@ -9511,6 +9552,8 @@ export type SaveClaimsBillingProfileInput = {
   designationKind?: "honai" | "minashi";
   designationValidUntil?: string | null;
   /** 請求先の国保連の電話番号（数字とハイフン） */
+  iryoStationCode?: string | null;
+  iryoPrefectureCode?: string | null;
   kokuhorenPhone?: string | null;
   /** 請求先の国保連のページの URL（http(s)） */
   kokuhorenUrl?: string | null;
@@ -9530,6 +9573,7 @@ export type ClaimsAdditionFiling = {
 
 /** POST /claims/billing-settings/facilities/:facilityId/addition-filings（算定開始月はサーバが導出） */
 export type SaveClaimsAdditionFilingInput = {
+  acceptanceNumber?: string | null;
   additionGroup: string;
   filedAt?: string | null;
   acceptedAt: string;
@@ -9540,6 +9584,7 @@ export type SaveClaimsAdditionFilingInput = {
  * 加算グループは変えない。受理日を変えると算定開始月をサーバが作り直す。受理日は届出日より前にできない。
  */
 export type UpdateClaimsAdditionFilingInput = {
+  acceptanceNumber?: string | null;
   filedAt?: string | null;
   acceptedAt?: string;
   notes?: string | null;
@@ -10069,9 +10114,11 @@ export type CreateNursingPlanInput = {
   hygieneMaterials?: string;
   ptJointType?: string;
   authorNurseId?: string;
-  clientConsentAt?: string;
+  /** 本人の同意日 = 署名をもらった日（YYYY-MM-DD・null で取り消す） */
+  clientConsentAt?: string | null;
   familyConsentAt?: string;
-  deliveredAt?: string;
+  /** 交付日 = 送付した日（YYYY-MM-DD・null で取り消す） */
+  deliveredAt?: string | null;
   submittedToDoctorAt?: string;
   memo?: string;
 };
@@ -11406,6 +11453,10 @@ export type LibraryAssetUploadUrl = import("@qaito/schemas/library").LibraryAsse
 /** 公式のノード（組織を持たない・版は無い） */
 export type LibraryOfficialNode = import("@qaito/schemas/library").LibraryOfficialNode;
 export type LibraryOfficialNodeWithBody = import("@qaito/schemas/library").LibraryOfficialNodeWithBody;
+export type LibraryOfficialHome = import("@qaito/schemas/library").LibraryOfficialHome;
+export type CreateLibraryOfficialNodeInput = import("@qaito/schemas/library").CreateLibraryOfficialNodeInput;
+export type UpdateLibraryOfficialNodeApiInput = import("@qaito/schemas/library").UpdateLibraryOfficialNodeApiInput;
+export type MoveLibraryOfficialNodeInput = import("@qaito/schemas/library").MoveLibraryOfficialNodeInput;
 export type LibraryOfficialTree = import("@qaito/schemas/library").LibraryOfficialTree;
 /** 「この画面の使い方」（公式の help_key で引く）。`url` は web の読む画面 */
 export type LibraryHelpTarget = import("@qaito/schemas/library").LibraryHelpTarget;
@@ -11635,7 +11686,7 @@ export type SavedFilter = {
   id: string;
   surface: SavedFilterSurface;
   name: string;
-  /** 訪問カレンダー: 表示する職員の ID（担当未定は "unassigned"） */
+  /** 訪問予定: 表示する職員の ID（担当未定は "unassigned"） */
   payload: { staffIds: string[] };
   sortOrder: number;
   createdAt: string;
@@ -11727,6 +11778,9 @@ export type ScheduleVisit = {
   substitutedForVisitId: string | null;
   emergency: boolean;
   emergencyRequestedAt: string | null;
+  clientRequested: boolean | null;
+  emergencyDoctorInstructed: boolean | null;
+  emergencyReason?: string | null;
   emergencyRequestNote: string | null;
   twoPersonBilling: boolean;
   sasekiDoko: boolean;
@@ -11774,6 +11828,9 @@ export type CreateScheduleVisitInput = {
   acknowledgeNearby?: boolean;
 };
 export type UpdateScheduleVisitInput = Partial<Omit<CreateScheduleVisitInput, "scheduleId" | "clientId" | "facilityId" | "serviceDate">> & {
+  clientRequested?: boolean | null;
+  emergencyDoctorInstructed?: boolean | null;
+  emergencyReason?: string | null;
   acknowledgeShift?: boolean;
   planConfirmed?: boolean;
   acknowledgeConfirmed?: boolean;
@@ -11783,6 +11840,7 @@ export type MoveScheduleVisitInput = import("@qaito/schemas/schedule-visits").Mo
 export type ProvideScheduleVisitInput = { actualStartTime: string; actualEndTime?: string | null; actualEndsNextDay?: boolean; actualTimeReason?: string | null };
 export type CancelScheduleVisitInput = { cancelReason?: string | null };
 export type ScheduleVisitProvider = {
+  simultaneous: boolean | null;
   id: string;
   organizationId: string;
   visitId: string;
@@ -11812,7 +11870,7 @@ export type CreateVisitProviderInput = {
   /** 訪問看護の勤務警告を利用者が確認した場合のみ true。 */
   acknowledgeShift?: boolean;
 };
-export type UpdateVisitProviderInput = Partial<CreateVisitProviderInput>;
+export type UpdateVisitProviderInput = Partial<CreateVisitProviderInput> & { simultaneous?: boolean | null };
 export type ScheduleVisitPattern = {
   id: string;
   organizationId: string;
@@ -13148,6 +13206,7 @@ export type UpdateBurdenLimitCertificateInput = Partial<CreateBurdenLimitCertifi
 
 /** 公費受給者証（0〜3 件/人） — client.kohi_certificates */
 export type KohiCertificate = {
+  appliesTo: "kaigo" | "iryo" | "both";
   id: string;
   organizationId: string;
   clientId: string;
@@ -13157,7 +13216,7 @@ export type KohiCertificate = {
   recipientNumber: string;
   benefitRate: number | null;
   copayAmount: number | null;
-  priority: 1 | 2 | 3;
+  priority: 1 | 2 | 3 | 4;
   validFrom: string;
   validUntil: string | null;
   memo: string | null;
@@ -13166,13 +13225,14 @@ export type KohiCertificate = {
 };
 
 export type CreateKohiCertificateInput = {
+  appliesTo?: "kaigo" | "iryo" | "both";
   legalCategory: string;
   payerNumber: string;
   recipientNumber: string;
   benefitRate?: number | null;
   copayAmount?: number | null;
   /** 既定 1。生活保護（'12'）は按分順序をエンジンが強制するため入力値に依らない */
-  priority?: 1 | 2 | 3;
+  priority?: 1 | 2 | 3 | 4;
   /** YYYY-MM-DD */
   validFrom: string;
   validUntil?: string | null;
@@ -13239,7 +13299,7 @@ export type MessageChannel = {
   /** 置き場の事業所の名前（facilityId が無い・事業所が消えたときは null） */
   facilityName: string | null;
   /**
-   * 事業所の既定のチャンネルの種類。"contact" = 001_事業所連絡・"question" = 002_質問・相談・"chitchat" = 003_雑談・"job_report" = 004_マイジョブ報告。事業所の全員のチャンネル以外は null。
+   * 事業所の既定のチャンネルの種類。"contact" = 001_事業所連絡・"question" = 002_質問・相談・"chitchat" = 003_雑談・"job_report" = 004_マイジョブ報告・"reception" = 005_来客通知。事業所の全員のチャンネル以外は null。
    * name には種類の名前が入る。消す・アーカイブ・名前や公開範囲の変更・置き場の移動はできない。古いサーバーは返さない
    */
   facilityKey?: MessageFacilityChannelKey | null;
@@ -13658,8 +13718,8 @@ export type MessagePermissionContext = {
   canWrite?: boolean;
 };
 
-/** 事業所の既定のチャンネルの種類（並びは 001〜004）。"contact" = 事業所連絡・"question" = 質問・相談・"chitchat" = 雑談・"job_report" = マイジョブ報告 */
-export type MessageFacilityChannelKey = "contact" | "question" | "chitchat" | "job_report";
+/** 事業所の既定のチャンネルの種類（並びは 001〜005）。"contact" = 事業所連絡・"question" = 質問・相談・"chitchat" = 雑談・"job_report" = マイジョブ報告・"reception" = 来客通知 */
+export type MessageFacilityChannelKey = "contact" | "question" | "chitchat" | "job_report" | "reception";
 
 /**
  * POST /message/channels/facility（事業所の既定のチャンネルの get-or-create・冪等）。key を省くと事業所連絡。
@@ -13749,6 +13809,10 @@ export type JobReportPhotoTicket = { url: string };
 export type MessageDirectoryUser = {
   userId: string;
   name: string;
+  /** 名前の読み（職員台帳の姓カナ・名カナ。人を選ぶ画面のあかさたなと読みの絞り込み）。台帳にいない人・見えない人は null */
+  nameKana: string | null;
+  /** 役職（職員台帳の今の発令の役職。例: 介護員・管理者）。人を選ぶ画面で名前の横に出す。台帳にいない人・見えない人・未設定は null */
+  position: string | null;
   /** ステータス（本人が設定した今の状況）。未設定は null */
   statusEmoji: string | null;
   statusText: string | null;
@@ -13961,6 +14025,8 @@ export type ClientCertificateListQuery = {
 
 /** GET /client/certificates の 1 行（利用者 × 証 4 種の要約）。 */
 export type ClientCertificateSummary = {
+  iryo_insurer_number: string | null;
+  iryo_limit_count: number;
   id: string;
   name: string;
   current_care_level: string | null;
@@ -15857,6 +15923,7 @@ export type IryoVisitConfirmation = {
 };
 
 export type NursingVisitRecording = {
+ sequence:number;draftStale:boolean;totalDurationSec:number;remainingDurationSec:number;
  id:string;visitId:string;clientId:string;
  clientName:string|null;
  /** 訪問日（YYYY-MM-DD）。職員が schedule:read を持つときだけ埋まる */
@@ -16228,6 +16295,17 @@ export type CreateReceptionLogInput = import("@qaito/schemas/reception").CreateR
 export type ListReceptionLogsParams = { facilityId?: string; limit?: number; offset?: number };
 /** GET /reception/notifications（失敗の確認は status: "failed"） */
 export type ListReceptionNotificationsParams = { facilityId?: string; logId?: string; status?: ReceptionNotificationStatus; limit?: number; offset?: number };
+/** GET /reception/staff の 1 行（受付で出す担当者・氏名とふりがなだけ） */
+export type ReceptionStaffMember = {
+  id: string;
+  familyName: string;
+  givenName: string;
+  familyNameKana: string | null;
+  givenNameKana: string | null;
+  status: "active" | "inactive" | "retired";
+};
+/** GET /reception/staff（facilityId: その事業所に発令されている人・status: 在籍の状態） */
+export type ListReceptionStaffParams = { facilityId?: string; status?: "active" | "inactive" | "retired" };
 /** POST /reception/facilities/:facilityId/notify-targets（channel ごとに宛先が排他。slack は webhookUrl を平文で渡す） */
 export type CreateReceptionNotifyTargetInput = import("@qaito/schemas/reception").CreateReceptionNotifyTargetInput;
 /** PATCH /reception/notify-targets/:id（宛先の種類は変えない。slack は webhookUrl で鍵を入れ替えられる） */
@@ -16534,6 +16612,162 @@ export type RevokePublicLinkResult = { started: boolean; link: PublicLink | null
 export type LibraryShareCreated = { linkId: string; url: string; skippedImages: number };
 export type LibraryShareUpdated = { linkId: string; generation: number; skippedImages: number };
 
+export type CreateIryoHokenRegistrationInput = { insurerNumber: string; cardSymbol?: string | null; cardNumber?: string | null; edaban?: string | null; insuredRelation: "self" | "family"; benefitRatio: 70 | 80 | 90 | 100; elderlyCopayRatio?: 10 | 20 | 30 | null; source?: "manual" | "ocr" | "onshi"; verifiedOn?: string | null; validFrom: string; validUntil?: string | null; };
+export type UpdateIryoHokenRegistrationInput = Partial<CreateIryoHokenRegistrationInput>;
+/** 応答の行。作るときに省ける列も、応答には必ずある（値が無ければ null）。 */
+export type IryoHokenRegistration = CreateIryoHokenRegistrationInput & {
+  id: string; organizationId: string; clientId: string; createdAt: string; updatedAt: string;
+  cardSymbol: string | null; cardNumber: string | null; edaban: string | null; elderlyCopayRatio: 10 | 20 | 30 | null;
+  source: "manual" | "ocr" | "onshi"; verifiedOn: string | null; validUntil: string | null;
+};
+export type CreateIryoLimitCertificateInput = { kind: "gendogaku" | "gendogaku_genmen" | "tokutei_shippei"; incomeClass?: string | null; monthlyCapYen?: 10000 | 20000 | null; validFrom: string; validUntil?: string | null; };
+export type UpdateIryoLimitCertificateInput = Partial<CreateIryoLimitCertificateInput>;
+/** 応答の行。作るときに省ける列も、応答には必ずある（値が無ければ null）。 */
+export type IryoLimitCertificate = CreateIryoLimitCertificateInput & {
+  id: string; organizationId: string; clientId: string; createdAt: string; updatedAt: string;
+  incomeClass: string | null; monthlyCapYen: 10000 | 20000 | null; validUntil: string | null;
+};
+export type CreateIryoClientConditionInput = {
+  facilityId: string; kind: "24h_taisei" | "multi_staff_visit" | "renkei_shido" | "iryo_joho_renkei" | "tokubetsu_chiiki_home" | "multi_staff_physical" | "multi_staff_violence" | "psychiatric_multi_visit";
+  oneWayMinutes?: number | null;
+  consentOn?: string | null; validFrom: string; validUntil?: string | null;
+  documentGivenOn?: string | null; otherStationCheckedOn?: string | null; confirmedOn?: string | null; note?: string | null;
+};
+export type UpdateIryoClientConditionInput = Partial<Omit<CreateIryoClientConditionInput, "facilityId" | "kind">>;
+/** 応答の行。作るときに省ける列も、応答には必ずある（値が無ければ null）。 */
+export type IryoClientCondition = CreateIryoClientConditionInput & {
+  /** NULL = 算定する。一覧は算定する行だけ返す。 */
+  disabledAt: string | null;
+  servicePlanId: string | null;
+  id: string; organizationId: string; clientId: string; createdAt: string; updatedAt: string;
+  oneWayMinutes: number | null; consentOn: string | null; validUntil: string | null; documentGivenOn: string | null;
+  otherStationCheckedOn: string | null; confirmedOn: string | null; note: string | null;
+};
+export type RecordClientDeathInput = { deceasedAt: string; deceasedTime?: string | null; deceasedPlace: "home"|"facility"|"hospital"|"clinic"|"other"; deceasedFacilityKind?: string | null };
+
+export type CreateOtherStationUsageInput = {
+  facilityId: string; iryoStationCode?: string | null; iryoPrefectureCode?: string | null; stationAddress?: string | null; stationName: string; stationOfficeNumber?: string | null; insurance: "kaigo" | "iryo" | "both";
+  ptWeekdays?: Record<string, number>; claimedAdditions?: ("emergency" | "special_management" | "terminal" | "kaigo_renkei" | "discharge_guidance" | "24h_taisei" | "discharge_support" | "information_provision" | "care_staff_coordination")[];
+  validFrom: string; validUntil?: string | null; note?: string | null;
+};
+export type UpdateOtherStationUsageInput = Partial<Omit<CreateOtherStationUsageInput, "facilityId">>;
+/** 応答の行。作るときに省ける列も、応答には必ずある（値が無ければ null）。 */
+export type OtherStationUsage = CreateOtherStationUsageInput & {
+  id: string; clientId: string; organizationId: string; createdAt: string; updatedAt: string;
+  iryoStationCode: string | null; iryoPrefectureCode: string | null; stationAddress: string | null; stationOfficeNumber: string | null;
+  ptWeekdays: Record<string, number>; claimedAdditions: NonNullable<CreateOtherStationUsageInput["claimedAdditions"]>;
+  validUntil: string | null; note: string | null;
+};
+
+export interface IryoReceiptDetail {
+  claimKind: string;
+  clientName: string | null; insurerNumber: string | null; insuranceCategory: "shaho" | "kokuho" | "kouki" | "kohi";
+  benefitRatio: number | null; kohiCategories: string[]; insurerYen: number | null;
+  diagnoses: {code:string|null;name:string;primary:boolean}[];
+  instructions: {kind:string;from:string;until:string}[];
+  id:string; facilityId:string; clientId:string; month:string; destination:string; batchId:string|null; status:string; totalYen:number|null; copayYen:number|null;
+  findings:string[]; lines:{date:string;code:string;name:string;quantity:number;yen:number}[];
+  /** 公費・負担金の内訳（計算していない・公費も上限も無いときは null） */
+  kohiDetail: IryoReceiptKohiDetail | null;
+}
+/** 公費 1 枚の負担の内訳 */
+export interface IryoKohiAmount {
+  legalCategory: string; payerNumber: string; recipientNumber: string; priority: number;
+  certificateId: string | null; days: number;
+  /** 公費が負担する額（円） */
+  kohiYen: number;
+  /** この公費のあとに残った本人負担（レセの公費の負担金額） */
+  patientRecordYen: number;
+  /** 管理票に書く額（10 円未満四捨五入） */
+  patientSheetYen: number;
+  ruleKind: "ratio_cap" | "per_day_cap" | "none" | "fixed";
+  capYen: number | null; otherProviderCumulativeYen: number;
+}
+export interface IryoReceiptKohiDetail {
+  kohiOnly: boolean; copaySubjectYen: number; insuranceChargeYen: number; highCost: boolean;
+  items: IryoKohiAmount[];
+}
+/** 医療の月の設定（自己負担上限額管理票）の取得クエリ */
+export type IryoMonthlySettingsQuery = {facilityId:string;clientId:string;month:string};
+/** 上限を他機関と合算する公費 1 枚と、その月の管理票の記入 */
+export interface IryoMonthlyKohiSetting {
+  kohiCertificateId: string; legalCategory: string; appliesTo: "kaigo" | "iryo" | "both"; priority: number;
+  validFrom: string; validUntil: string | null;
+  ruleKind: "ratio_cap" | "per_day_cap" | "none" | "fixed";
+  capYen: number | null;
+  sheet: {sheetPresented:boolean;otherProviderCumulativeYen:number|null;asOfDate:string|null;capReachedBefore:boolean;note:string|null} | null;
+}
+export type SaveIryoMonthlySettingInput = import("@qaito/schemas/claims").SaveIryoMonthlySettingInput;
+export interface IryoBatchSummary {receipts:{id:string;clientName:string;month:string;totalYen:number|null}[];id:string;destination:string;batchKind:string;status:string;totalYen:number}
+export interface IryoEntityId {id:string}
+/**
+ * 自己負担上限額管理票の保存の結果。保存のあとに、その月の介護の明細書（作成中）と医療の明細（計算済み）を計算し直す。
+ * その月の医療の明細・介護の明細書が確定していれば 409（先に確定を取り消す）。
+ */
+export interface IryoKohiCapSheetSaveResult {
+  id: string;
+  /** 医療の明細を計算し直したか。null = 計算済みの医療の明細が無い */
+  iryoRecalculated: boolean | null;
+  careStatementsRecalculated: number;
+  /** 計算し直せなかった介護の明細書の数（記入は保存済み） */
+  careStatementsFailed: number;
+}
+export interface IryoAssignedCount {count:number}
+export interface CreateIryoBatchInput extends ClaimsNursingBillingQuery {destination:"shiharai_kikin"|"kokuhoren"; batchKind?:"primary"|"resubmit";receiptIds?:string[]}
+export interface AssignIryoReceiptsInput {receiptIds:string[]}
+export interface ManualIryoReturnInput {returnedOn:string;searchNumber:string;returnKind:"administrative"|"review";reasonCode?:string|null}
+export type ListIryoReceiptsQuery = import("@qaito/schemas/claims").ListMedicalReceiptsQuery;
+/** まとめて確定で確定しなかった明細 1 件と理由のコード（E-IRYO-* / W-IRYO-CONFIRM-*） */
+export interface IryoSkippedReceipt { receiptId: string; clientName: string | null; codes: string[] }
+export interface IryoBulkConfirmationResult {
+  confirmed: number;
+  skipped: number;
+  skippedReceipts: IryoSkippedReceipt[];
+}
+export interface IryoReceiptSummary {
+  cardSymbol: string | null;
+  cardNumber: string | null;
+  kohiRecipientNumber: string | null;
+  claimTarget: "target" | "excluded" | null;
+  exportedAt: string | null;
+  month: string; batchId: string | null; claimKind: string; clientKana: string | null;
+  insurerNumber: string | null; insuranceCategory: "shaho" | "kokuho" | "kouki" | "kohi";
+  benefitRatio: number | null; kohiCategories: string[];
+  id: string; clientId: string; clientName: string | null; status: string; destination: string;
+  totalYen: number | null; insurerYen: number | null; copayYen: number | null; findingCodes: string[];
+}
+export interface IryoCalculationResult {
+  updated: number;
+  findings: {ruleId: string; severity: "error" | "warning"; clientId: string | null; message: string}[];
+}
+
+export type IryoFacilityQuery = { facilityId: string; month?: string; includeMatched?: boolean };
+export interface UnmatchedIryoReturn {
+  reasons: { code:string; text?:string }[] | null;
+  receiptId: string | null; clientName: string | null; billingMonth: string | null; batchKind: string | null;
+  insurerNumber: string | null; insuranceCategory: "shaho" | "kokuho" | "kouki" | "kohi" | null;
+  importedAt: string; resubmitted: boolean;
+id:string;returnedOn:string;month:string;destination:string;returnKind:string;reasonCode:string|null}
+export interface IryoReturnImportResult {matched:number;unmatched:number}
+export interface IryoReturnImportInput {facilityId:string;stagedId:string;returnedOn:string}
+export interface IryoReturnMatchInput {facilityId:string;receiptId:string}
+
+export interface IryoConfirmationResult {
+  id: string;
+  problems: string[];
+  changed: boolean;
+}
+
+/** 医療請求UKEの出力補足（保存する原本に含める。通常の応答・監査には含めない）。 */
+export type IryoExportInput = import("@qaito/schemas/claims").ExportMedicalBatchInput;
+export interface IryoExportFile {
+  id: string;
+  url: string;
+  fileName: "RECEIPTH.UKE";
+  expiresIn: 300;
+  exportSequence: number;
+}
+
 /** プロジェクト（一覧と詳細で同じ形） */
 export type HostingProject = {
   id: string;
@@ -16649,3 +16883,11 @@ export type HostingRunLogsParams = { step: import("@qaito/schemas/hosting").Host
 export type HostingAppLogsParams = { from?: string; to?: string; q?: string; after?: string; limit?: number };
 /** GET /hosting/projects/:id/env・DELETE /hosting/projects/:id/env/:name */
 export type HostingEnvParams = { environment?: "production" | "development" };
+
+export type IryoStatementView = import("@qaito/schemas/claims").IryoStatementView;
+export type IryoUkeDefaults = import("@qaito/schemas/claims").IryoUkeDefaults;
+export type IryoVisitPlaceHistory = import("@qaito/schemas/claims").IryoVisitPlaceHistory;
+export type IryoVisitPlacesQuery = import("@qaito/schemas/claims").IryoVisitPlacesQuery;
+export type SaveIryoVisitPlaceInput = import("@qaito/schemas/claims").SaveIryoVisitPlaceInput;
+
+export type SaveIryoStatementInput = import("@qaito/schemas/claims").SaveIryoStatementInput;

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { iryoFeeCodeRowSchema } from "./iryo-fee-code";
+export { iryoFeeCodeRowSchema } from "./iryo-fee-code";
 import { nationalMedicationRowSchema } from "./medications";
 import { nationalDiseaseModifierRowSchema, nationalDiseaseRowSchema } from "./national-diseases";
 
@@ -15,6 +17,7 @@ export const masterKinds = [
   "type_limit",
   "medication",
   "disease",
+  "iryo_visit_fee",
   "disease_modifier",
 ] as const;
 export type MasterKind = (typeof masterKinds)[number];
@@ -216,5 +219,6 @@ export const masterRowSchemaByKind = {
   type_limit: typeLimitCsvRowSchema,
   medication: nationalMedicationRowSchema,
   disease: nationalDiseaseRowSchema,
+  iryo_visit_fee: iryoFeeCodeRowSchema,
   disease_modifier: nationalDiseaseModifierRowSchema,
 } as const satisfies Record<MasterKind, z.ZodType>;

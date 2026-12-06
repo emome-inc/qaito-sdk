@@ -1,0 +1,82 @@
+
+.bf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-1);
+}
+.bf-chips__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--bf-tap-min);
+  min-height: var(--bf-tap-min);
+  padding: 0;
+  font: inherit;
+  color: var(--bf-fg);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.bf-chips__btn:focus-visible {
+  outline: var(--bf-focus-ring-w, 3px) solid var(--bf-focus-ring, var(--bf-primary));
+  outline-offset: 2px;
+}
+.bf-chips__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bf-space-1);
+  line-height: 1;
+  transition: background-color var(--bf-duration-fast) var(--bf-ease-standard),
+    border-color var(--bf-duration-fast) var(--bf-ease-standard),
+    box-shadow var(--bf-duration-fast) var(--bf-ease-standard);
+}
+.bf-chips__count {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--bf-weight-normal);
+}
+
+.bf-chips[data-size="md"] .bf-chips__face {
+  align-self: stretch;
+  min-width: var(--bf-tap-min);
+  padding: 0 var(--bf-space-2);
+  font-size: var(--bf-font-base);
+  font-weight: var(--bf-weight-bold);
+  background: var(--bf-bg);
+  border: var(--bf-border-w) solid var(--bf-control-border, var(--bf-border));
+  border-radius: var(--bf-radius-sm);
+}
+.bf-chips[data-size="md"] .bf-chips__btn:hover .bf-chips__face {
+  background: var(--bf-hover-bg);
+}
+.bf-chips[data-size="md"] .bf-chips__btn[aria-pressed="true"] .bf-chips__face {
+  color: var(--bf-primary-fg);
+  background: var(--bf-primary);
+  border-color: var(--bf-primary);
+}
+.bf-chips[data-size="md"] .bf-chips__btn:disabled {
+  cursor: not-allowed;
+}
+.bf-chips[data-size="md"] .bf-chips__btn:disabled .bf-chips__face,
+.bf-chips[data-size="md"] .bf-chips__btn:disabled:hover .bf-chips__face {
+  color: var(--bf-muted-fg);
+  background: var(--bf-surface-2);
+}
+
+.bf-chips[data-size="sm"] .bf-chips__face {
+  min-width: calc(2rem * var(--bf-scale, 1));
+  min-height: calc(2rem * var(--bf-scale, 1));
+  padding: 0 calc(var(--bf-space-2) + 2px);
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-medium);
+  background: var(--bf-surface);
+  border-radius: var(--bf-radius-pill);
+}
+.bf-chips[data-size="sm"] .bf-chips__btn:hover .bf-chips__face {
+  box-shadow: inset 0 0 0 1px var(--bf-primary);
+}
+.bf-chips[data-size="sm"] .bf-chips__btn[aria-pressed="true"] .bf-chips__face {
+  color: var(--bf-primary-fg);
+  background: var(--bf-primary);
+}

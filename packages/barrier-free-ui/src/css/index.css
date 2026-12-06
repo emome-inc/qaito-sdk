@@ -23,6 +23,7 @@
 @import "./components/markdown-editor.css";
 @import "./components/badge.css";
 @import "./components/feedback.css";
+@import "./components/notices.css";
 @import "./components/notice-bar.css";
 @import "./components/choice-buttons.css";
 @import "./components/toggle-switch.css";
@@ -59,7 +60,7 @@
 @import "./components/user-photo.css";
 @import "./components/app-shell.css";
 @import "./components/sticky-action-bar.css";
-@import "./components/kana-row-filter.css";
+@import "./components/toggle-chips.css";
 @import "./components/kana-initial-marker.css";
 @import "./components/accordion.css";
 @import "./components/steps.css";
@@ -85,3 +86,4 @@
 @import "./components/motion.css";
 
 @import "./responsive-calendar.css";
+@import "./components/calendar.css";

@@ -39,7 +39,7 @@ export const upsertVitalRecheckThresholdsSchema = z
   })
   .refine(
     (v) => v.bpSystolicHigh == null || v.bpSystolicLow == null || v.bpSystolicLow < v.bpSystolicHigh,
-    { message: "血圧（上）の下限は上限より小さくしてください", path: ["bpSystolicLow"] },
+    { message: "収縮期血圧の下限は上限より小さくしてください", path: ["bpSystolicLow"] },
   )
   .refine((v) => v.pulseHigh == null || v.pulseLow == null || v.pulseLow < v.pulseHigh, {
     message: "脈拍の下限は上限より小さくしてください",

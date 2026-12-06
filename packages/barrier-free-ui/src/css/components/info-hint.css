@@ -3,8 +3,11 @@ button.bf-info-hint {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--bf-control-h-sm);
-  height: var(--bf-control-h-sm);
+  width: var(--bf-tap-min);
+  min-width: var(--bf-tap-min);
+  flex-shrink: 0;
+  height: var(--bf-tap-min);
+  min-height: var(--bf-tap-min);
   padding: 0;
   border: 0;
   background: transparent;

@@ -21,11 +21,44 @@ export const nursingPlanStatuses = ["draft", "active"] as const;
 export type NursingPlanStatus = (typeof nursingPlanStatuses)[number];
 export const nursingPlanStatusLabels: Record<NursingPlanStatus, string> = {
   draft: "下書き",
-  active: "提出済み",
+  active: "確定済み",
 };
-/** 旧データの確認中は下書き、承認済み・期限切れ・改定済みは提出済みとして扱う。 */
+/** 旧データの確認中は下書き、承認済み・期限切れ・改定済みは確定済みとして扱う。 */
 export function normalizeNursingPlanStatus(status: string): NursingPlanStatus {
   return ["approved", "active", "expired", "revised"].includes(status) ? "active" : "draft";
+}
+
+/**
+ * 計画書の段階。下書き → 確定済み（確定した）→ 送付済み → 署名済み（本人の署名・同意をもらった）。
+ * 送付は `nursing_plan_details.delivered_at`（交付日）、署名は `client_consent_at`（本人の同意日）に記録する
+ * （どちらも日付。計画書の更新の口 `PATCH /care-plan/nursing/plans/:id` で入れる・null で取り消す）。
+ */
+export const nursingPlanStages = ["draft", "created", "sent", "signed"] as const;
+export type NursingPlanStage = (typeof nursingPlanStages)[number];
+export const nursingPlanStageLabels: Record<NursingPlanStage, string> = {
+  draft: "下書き",
+  created: "確定済み",
+  sent: "送付済み",
+  signed: "署名済み",
+};
+/** 段階の並び（`Steps` に並べる）。 */
+export const NURSING_PLAN_STEP_LABELS = ["確定", "送付", "署名"] as const;
+/** 終わった段階の数（`Steps` の current。署名済みは 3 = すべて済み）。 */
+export const NURSING_PLAN_STAGE_DONE: Record<NursingPlanStage, number> = { draft: 0, created: 1, sent: 2, signed: 3 };
+
+/**
+ * 計画書の段階を決める。下書きはいつも下書き（送付・署名の日が残っていても）。
+ * 確定済みで、署名の日があれば署名済み・送付の日があれば送付済み・どちらも無ければ確定済み。
+ */
+export function nursingPlanStage(plan: {
+  status: string;
+  delivered_at?: string | null;
+  client_consent_at?: string | null;
+}): NursingPlanStage {
+  if (normalizeNursingPlanStatus(plan.status) === "draft") return "draft";
+  if (plan.client_consent_at) return "signed";
+  if (plan.delivered_at) return "sent";
+  return "created";
 }
 
 export const nursingReportStatuses = ["draft", "issued"] as const;
@@ -33,7 +66,7 @@ export type NursingReportStatus = (typeof nursingReportStatuses)[number];
 
 export const nursingReportStatusLabels: Record<NursingReportStatus, string> = {
   draft: "下書き",
-  issued: "発行済（凍結）",
+  issued: "発行済み",
 };
 
 /**

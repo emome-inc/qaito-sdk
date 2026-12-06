@@ -104,6 +104,8 @@ export const nursingVisitRecordingDraftSchema = z
         },
       )
       .strict(),
+    recordingIds: z.array(z.string().uuid()).optional(),
+    generatedAt: z.string().datetime().optional(),
     evidenceEntries: z
       .array(
         z.object({
@@ -138,6 +140,10 @@ export type NursingVisitRecordingSource = {
   fileId: string | null;
 };
 export type NursingVisitRecording = {
+  sequence?: number;
+  draftStale?: boolean;
+  totalDurationSec?: number;
+  remainingDurationSec?: number;
   uploaderName?: string | null;
   uploadedByMe?: boolean;
   deletion?: { allowed: true } | { allowed: false; reason: "record_already_submitted" | "recording_not_owner" | "permission" };
@@ -172,6 +178,11 @@ export type NursingVisitRecordingRegistration = {
   created: boolean;
 };
 export type NursingVisitRecordings = {
+  /** visitId で絞った場合の訪問単位の下書き。録音削除後も保持する。 */
+  visitDraft?: { recordingId: string; key: string; draft: NursingVisitRecordingDraft } | null;
+  draftStale?: boolean;
+  totalDurationSec?: number;
+  remainingDurationSec?: number;
   recordings: NursingVisitRecording[];
   total: number;
 };

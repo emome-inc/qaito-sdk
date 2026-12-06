@@ -135,6 +135,7 @@ a.bf-sidebar__section-label:focus-visible {
   flex-shrink: 0;
   width: calc(1.5rem * var(--bf-scale, 1));
 }
+.bf-sidebar__icon svg { width: calc(1.125rem * var(--bf-scale, 1)); height: calc(1.125rem * var(--bf-scale, 1)); }
 .bf-sidebar__label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bf-sidebar--collapsed .bf-sidebar__label,
 .bf-sidebar--collapsed .bf-sidebar__chevron,

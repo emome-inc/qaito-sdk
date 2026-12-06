@@ -487,6 +487,17 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.7 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.5 です）。
+
+- **公式ライブラリを書く口を足しました**: `library.official.create`・`update`・`move`・`delete` と、トップページの `library.official.home.get`・`home.ensure`（書けるのは運営の組織の管理者だけ）
+- **一時の置き場へ上げる URL を発行する口を足しました**: `storage.uploads.issueStaged`（上げたあとは `staged_id` を各モジュールの口へ渡します）
+- **受付で出す担当者の口を足しました**: `reception.staff.list`（受付の権限だけで引けます・氏名とふりがなだけ）
+- **訪問看護の医療保険の請求の口を足しました**: `claims.iryo`（明細の一覧・計算・確定・提出データの出力ほか）と、利用者向けの明細書 `claims.invoices.medicalStatementPdf`
+- **医療保険の資格・限度額適用認定証・利用者の条件・ほかの事業所の利用状況の口を足しました**（利用者台帳）
+- `@qaito/barrier-free-ui` 0.1.5: 右上の通知（`NoticeProvider`・`useNotify`）・カレンダーの骨組み（`CalendarLayout` ほか）・`ToggleChips`・`RecordGroup` を足しました
+
 ## 0.3.6 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.4 のままです）。
@@ -595,7 +606,7 @@ export const GET = qaitoAppManifest({
   - 公開 / 非公開は `library.nodes.visibility.*`、非公開の見せる人は `library.nodes.names.*` です
   - 本文の保存は `library.nodes.saveBody`（保存したらすぐ反映。`baseVersionNo` が必須）です
   - 画像はページごとに `library.nodes.assets.*`、公式は `library.official.tree` / `library.official.get` です
-  - 組織の置き場は、今は読むだけです（書き込みの口はエラーを返します）
+  - 組織の置き場に書けるのは、管理者だけです（ほかの人には、書き込みの口がエラーを返します）
 - **メンバーの事業所の所属が必須になりました。** `accessControl.members.list` の各メンバーに、所属の事業所が無いか（`facility_missing`）と候補の事業所（`facility_candidate`）が付きます。`{ without_facility: true }` を渡すと、所属の無い人だけを返します（足しただけで、今の呼び方はそのまま動きます）。
 
 ## ライセンス

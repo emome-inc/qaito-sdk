@@ -2,6 +2,7 @@
 import type {
   CopyLibraryNodeInput,
   CreateLibraryNodeInput,
+  CreateLibraryOfficialNodeInput,
   EditLibraryDesignInput,
   GetLibraryAreaTopQuery,
   GetLibraryNodeQuery,
@@ -22,6 +23,8 @@ import type {
   LibraryNode,
   LibraryNodeSaved,
   LibraryNodeView,
+  LibraryOfficialHome,
+  LibraryOfficialNode,
   LibraryOfficialNodeWithBody,
   LibraryOfficialTree,
   LibrarySearchHit,
@@ -31,6 +34,7 @@ import type {
   LibraryVisibilityPreview,
   ListLibraryChildrenQuery,
   MoveLibraryNodeInput,
+  MoveLibraryOfficialNodeInput,
   PreviewLibraryDesignInput,
   PublicLink,
   SaveLibraryBodyInput,
@@ -39,6 +43,7 @@ import type {
   SetLibraryVisibilityInput,
   StepLibraryVersionInput,
   UpdateLibraryNodeInput,
+  UpdateLibraryOfficialNodeApiInput,
   UploadLibraryAssetInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
@@ -162,13 +167,31 @@ export function createLibraryNamespace(tx: SdkTransport) {
     },
     /** 複製（元はノードか公式・先は書ける置き場。画像も写す）POST /library/copy */
     copy: (input: CopyLibraryNodeInput) => tx.request<LibraryNode>("POST", "/library/copy", input),
-    /** 公式ライブラリ（読むだけ。持ってくるのは copy） */
+    /** 公式ライブラリ（読むのは全員。書くのは運営の組織の管理者だけ。持ってくるのは copy） */
     official: {
       /** 公式の木 GET /library/official/tree */
       tree: () => tx.request<LibraryOfficialTree>("GET", "/library/official/tree"),
       /** 公式のノード 1 つ（本文つき）GET /library/official/nodes/:id */
       get: (id: string) =>
         tx.request<LibraryOfficialNodeWithBody>("GET", `/library/official/nodes/${pathParam(id, "id")}`),
+      home: {
+        /** 公式のトップページ（無ければ node は null）GET /library/official/home */
+        get: () => tx.request<LibraryOfficialHome>("GET", "/library/official/home"),
+        /** 公式のトップページを作る（あれば同じ id。運営の組織の管理者だけ）POST /library/official/home */
+        ensure: () => tx.request<LibraryAreaTopEnsured>("POST", "/library/official/home"),
+      },
+      /** 公式のフォルダ・ページを作る（運営の組織の管理者だけ・すぐ全組織に出る）POST /library/official/nodes */
+      create: (input: CreateLibraryOfficialNodeInput) =>
+        tx.request<LibraryOfficialNodeWithBody>("POST", "/library/official/nodes", input),
+      /** 公式を直す（expectedUpdatedAt 必須）PATCH /library/official/nodes/:id */
+      update: (id: string, input: UpdateLibraryOfficialNodeApiInput) =>
+        tx.request<LibraryOfficialNodeWithBody>("PATCH", `/library/official/nodes/${pathParam(id, "id")}`, input),
+      /** 公式の中で移す PATCH /library/official/nodes/:id/move */
+      move: (id: string, input: MoveLibraryOfficialNodeInput) =>
+        tx.request<LibraryOfficialNode>("PATCH", `/library/official/nodes/${pathParam(id, "id")}/move`, input),
+      /** 公式を消す（部分木ごと）PATCH /library/official/nodes/:id/delete */
+      delete: (id: string) =>
+        tx.request<{ id: string; count: number }>("PATCH", `/library/official/nodes/${pathParam(id, "id")}/delete`),
     },
     /** 「この画面の使い方」 */
     help: {

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "./Button";
+import { Button, buttonLinkProps } from "./Button";
 import { Dialog } from "./Dialog";
 import { Feedback } from "./Feedback";
 import type { PhotoCaptureResult } from "./PhotoCapture";
+import { canRetryMediaDevices, describeMediaDeviceError, openMediaDevices } from "./media-devices";
 
 type Phase = "starting" | "idle" | "ready" | "recording" | "captured" | "saving";
 
@@ -21,25 +22,10 @@ function audioMimeType(): string {
   return "";
 }
 
-function describeMicError(err: unknown): string {
-  const error = err as DOMException;
-  if (error?.name === "NotAllowedError") {
-    return "マイクへのアクセスが拒否されました。ブラウザの設定を確認してください。";
-  }
-  if (error?.name === "NotFoundError") {
-    return "マイクが見つかりません。接続されているか確認してください。";
-  }
-  if (error?.name === "NotReadableError" || error?.name === "AbortError") {
-    return "マイクが他のアプリで使用中です。他のアプリを閉じてから再試行してください。";
-  }
-  if (typeof window !== "undefined" && !window.isSecureContext) {
-    return "セキュアな接続（HTTPS または localhost）が必要です。現在の接続では録音できません。";
-  }
-  return `マイクの起動に失敗しました: ${error?.message || "不明なエラー"}`;
-}
-
 /** `audio/webm;codecs=opus` → `audio/webm`（保存先の許可リストは codecs を持たない） */
 const baseType = (mime: string) => mime.split(";")[0]!.trim();
+/** 録音中に積む履歴の印（history.state のキー） */
+const HISTORY_GUARD = "__bfAudioCaptureGuard";
 
 /** 1 時間を超えうるときは h:mm:ss、そうでなければ m:ss */
 function formatSeconds(total: number, withHours: boolean): string {
@@ -58,6 +44,17 @@ export function getAudioCaptureSeconds(file: File): number | undefined {
   return recordedSeconds.get(file);
 }
 
+export type AudioCaptureSink = {
+  start(mimeType: string): Promise<void>;
+  write(blob: Blob): void;
+  /**
+   * 録り終えた。`whole` は手元にある録音全体（送信先が途中で確定されていたとき、呼ぶ側が全体を送り直して置き換えるのに使う）。
+   * 録音中に閉じて止めたときなど、全体が無ければ渡さない
+   */
+  finish(seconds: number, whole?: File): Promise<void>;
+  discard(): Promise<void>;
+};
+
 export function AudioCapture({
   open,
   onClose,
@@ -66,7 +63,14 @@ export function AudioCapture({
   title = "録音する",
   description,
   fileNamePrefix = "audio",
+  sink,
+  savingNotice,
+  savingNoticeTone = "info",
 }: {
+  sink?: AudioCaptureSink;
+  savingNotice?: string;
+  /** 送信の知らせの色。ふだんの進み具合は info、利用者の対応や注意が要るとき（通信の遅れ・ログイン切れ・途中で保存）は warning */
+  savingNoticeTone?: "info" | "warning";
   open: boolean;
   onClose: () => void;
   /** 録れた音声を受け取って保存する。`{ ok: false, error }` を返すと画面に出す */
@@ -81,6 +85,7 @@ export function AudioCapture({
 }) {
   const [phase, setPhase] = useState<Phase>("starting");
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(true);
   const [justSaved, setJustSaved] = useState(false);
   const [hitLimit, setHitLimit] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -91,6 +96,83 @@ export function AudioCapture({
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const openRef = useRef(open);
+  const sinkRef = useRef(sink);
+  sinkRef.current = sink;
+  const sessionSinkRef = useRef<AudioCaptureSink | null>(null);
+  const preserveOnStop = useRef(false);
+  const elapsedRef = useRef(1);
+  const wholeRef = useRef<File | null>(null);
+  const wakeRef = useRef<WakeLockSentinel | null>(null);
+  const [ask, setAsk] = useState<"back" | "close" | null>(null);
+  const leavingRef = useRef(false);
+  const ownPopUntilRef = useRef(0);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
+    let active = true;
+    const acquire = async () => {
+      if (document.visibilityState !== "visible" || !navigator.wakeLock) return;
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        if (!active) { await lock.release(); return; }
+        if (wakeRef.current && !wakeRef.current.released) await wakeRef.current.release();
+        wakeRef.current = lock;
+      } catch { }
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", acquire);
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", acquire);
+      window.removeEventListener("beforeunload", warn);
+      void wakeRef.current?.release(); wakeRef.current = null;
+    };
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
+    leavingRef.current = false;
+    const marked = () => Boolean((window.history.state as Record<string, unknown> | null)?.[HISTORY_GUARD]);
+    if (!marked()) window.history.pushState({ ...((window.history.state as object | null) ?? {}), [HISTORY_GUARD]: true }, "");
+    const onPop = () => {
+      if (Date.now() < ownPopUntilRef.current) return;
+      if (leavingRef.current || marked()) return;
+      setAsk("back");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      setAsk(null);
+      if (!leavingRef.current && marked()) { ownPopUntilRef.current = Date.now() + 1000; window.history.back(); }
+    };
+  }, [phase]);
+
+  function stayRecording() {
+    setAsk(null);
+    window.history.pushState({ ...((window.history.state as object | null) ?? {}), [HISTORY_GUARD]: true }, "");
+  }
+
+  function leavePage() {
+    leavingRef.current = true;
+    setAsk(null);
+    window.history.back();
+  }
+
+  /** 確認で「録音を続ける」（「戻る」の確認なら、外れた履歴の印を積み直す） */
+  function keepRecording() {
+    if (ask === "back") stayRecording();
+    else setAsk(null);
+  }
+
+  /** 確認で「止めて閉じる」。ここまでの録音は sink が確定する */
+  function stopAndClose() {
+    setAsk(null);
+    preserveOnStop.current = true;
+    setPhase("saving");
+    stopRecording();
+  }
 
   const withHours = maxSeconds >= 3600;
 
@@ -98,12 +180,21 @@ export function AudioCapture({
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") {
-      recorder.onstop = null;
-      recorder.stop();
+    const wasRecording = recorder && recorder.state !== "inactive";
+    if (wasRecording) {
+      if (sessionSinkRef.current) {
+        preserveOnStop.current = true;
+        recorder.stop();
+      } else {
+        recorder.onstop = null;
+        recorder.stop();
+      }
     }
     recorderRef.current = null;
-    chunksRef.current = [];
+    if (!sessionSinkRef.current) chunksRef.current = [];
+    else if (!wasRecording) {
+      void sessionSinkRef.current.finish(elapsedRef.current, wholeRef.current ?? undefined).catch(() => {});
+    }
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }, []);
@@ -114,8 +205,10 @@ export function AudioCapture({
     if (!opts?.keepNotice) setJustSaved(false);
     setElapsed(0);
     setPhase("starting");
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await openMediaDevices({ audio: true });
       if (!openRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -123,7 +216,8 @@ export function AudioCapture({
       streamRef.current = stream;
       setPhase("ready");
     } catch (err) {
-      setError(describeMicError(err));
+      setError(describeMediaDeviceError(err, "mic", "録音"));
+      setCanRetry(canRetryMediaDevices(err));
       setPhase("idle");
     }
   }, []);
@@ -133,6 +227,7 @@ export function AudioCapture({
     if (!open) return;
     void startMic();
     return () => {
+      openRef.current = false;
       stopMic();
     };
   }, [open, startMic, stopMic]);
@@ -151,33 +246,60 @@ export function AudioCapture({
     return `${fileNamePrefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
   }
 
-  function startRecording() {
+  async function startRecording() {
     const stream = streamRef.current;
     if (!stream) return;
     try {
       const mimeType = audioMimeType();
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 128000 });
+      setPhase("starting");
+      const session = sinkRef.current;
+      if (session) {
+        await session.start(recorder.mimeType || mimeType || "audio/webm");
+        if (!openRef.current) { await session.finish(1); return; }
+        sessionSinkRef.current = session;
+      }
+      preserveOnStop.current = false;
+      wholeRef.current = null;
       recorderRef.current = recorder;
-      chunksRef.current = [];
+      const chunks: BlobPart[] = [];
+      chunksRef.current = chunks;
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+        if (e.data.size > 0) {
+          chunks.push(e.data);
+          try { session?.write(e.data); }
+          catch (err) { setError(err instanceof Error ? err.message : "送信に失敗しました"); stopRecording(); }
+        }
       };
       const startedAt = Date.now();
       recorder.onstop = () => {
-        const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        const seconds = Math.min(maxSeconds, Math.max(1, Math.round((Date.now() - startedAt) / 1000)));
+        elapsedRef.current = seconds;
+        if (timerRef.current) clearInterval(timerRef.current);
+        timerRef.current = null;
         const type = baseType(recorder.mimeType || mimeType || "audio/webm");
-        const file = new File([new Blob(chunksRef.current, { type })], fileNameNow(type === "audio/mp4" ? "m4a" : "webm"), {
+        const file = new File([new Blob(chunks, { type })], fileNameNow(type === "audio/mp4" ? "m4a" : "webm"), {
           type,
         });
         recordedSeconds.set(file, seconds);
+        wholeRef.current = file;
         chunksRef.current = [];
         recorderRef.current = null;
         streamRef.current?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
+        if (session && (preserveOnStop.current || !openRef.current)) {
+          void session.finish(seconds, file).then(() => { if (openRef.current) onClose(); }).catch(() => {
+            if (openRef.current) { setError("保存できませんでした。通信を確認してもう一度保存してください。"); setClip({ file, url: URL.createObjectURL(file) }); setPhase("captured"); }
+          });
+          return;
+        }
+        if (!openRef.current) return;
         setElapsed(seconds);
         setClip({ file, url: URL.createObjectURL(file) });
         setPhase("captured");
       };
+      recorder.onerror = () => { setError("録音が中断されました。保存した音声を確認してください。"); stopRecording(); };
+      for (const track of stream.getAudioTracks()) track.onended = () => { setError("マイクが停止しました。保存した音声を確認してください。"); stopRecording(); };
       recorder.start(1000);
       setElapsed(0);
       setJustSaved(false);
@@ -192,7 +314,9 @@ export function AudioCapture({
         }
       }, 1000);
     } catch (err) {
-      setError(describeMicError(err));
+      setError(err instanceof Error && err.name === "Error" ? err.message : describeMediaDeviceError(err, "mic", "録音"));
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
       setPhase("idle");
     }
   }
@@ -208,7 +332,11 @@ export function AudioCapture({
     if (!clip) return;
     setError(null);
     setPhase("saving");
-    const res = await onCapture(clip.file);
+    let res: PhotoCaptureResult;
+    try {
+      if (sessionSinkRef.current) { await sessionSinkRef.current.finish(elapsedRef.current, clip.file); res = { ok: true }; }
+      else res = await onCapture(clip.file);
+    } catch (err) { res = { ok: false, error: err instanceof Error ? err.message : "保存に失敗しました" }; }
     if (!res.ok) {
       setError(res.error ?? "保存に失敗しました");
       setPhase("captured");
@@ -217,17 +345,32 @@ export function AudioCapture({
     URL.revokeObjectURL(clip.url);
     setClip(null);
     setJustSaved(true);
+    if (sessionSinkRef.current) { sessionSinkRef.current = null; onClose(); return; }
     if (openRef.current) void startMic({ keepNotice: true });
   }
 
-  function retake() {
+  async function retake() {
+    if (sessionSinkRef.current) {
+      setPhase("saving");
+      try { await sessionSinkRef.current.discard(); sessionSinkRef.current = null; onClose(); }
+      catch { setError("録音を破棄できませんでした。もう一度お試しください。"); setPhase("captured"); }
+      return;
+    }
     if (clip) URL.revokeObjectURL(clip.url);
     setClip(null);
     void startMic();
   }
 
   function close() {
-    if (phase === "saving" || phase === "recording") return;
+    if (ask) { keepRecording(); return; }
+    if (phase === "saving") return;
+    if (sessionSinkRef.current) {
+      if (phase === "recording") {
+        setAsk("close"); return;
+      }
+      if (clip) { void save(); return; }
+    }
+    if (phase === "recording") return;
     stopMic();
     if (clip) URL.revokeObjectURL(clip.url);
     setClip(null);
@@ -261,6 +404,16 @@ export function AudioCapture({
       body={
         <div style={{ display: "grid", gap: "var(--bf-space-3)" }}>
           {error && <Feedback tone="error">{error}</Feedback>}
+          {ask && (
+            <Feedback tone="warning">
+              {ask === "close"
+                ? "録音を止めて閉じます。ここまでの録音は保存します。"
+                : sink
+                  ? "このページを離れると録音を止めます。ここまでの録音は保存します。"
+                  : "このページを離れると録音を止めます。録った音声は保存されません。"}
+            </Feedback>
+          )}
+          {sink && savingNotice && <Feedback tone={savingNoticeTone}>{savingNotice}</Feedback>}
           {}
           {status && <Feedback tone={phase === "ready" && justSaved ? "success" : "info"}>{status}</Feedback>}
 
@@ -288,6 +441,11 @@ export function AudioCapture({
           {clip && (
             <div style={{ display: "grid", gap: "var(--bf-space-2)" }}>
               <audio src={clip.url} controls preload="metadata" aria-label="録った音声" style={{ width: "100%" }} />
+              {sink && error && (
+                <a href={clip.url} download={clip.file.name} {...buttonLinkProps("secondary")} style={{ justifySelf: "start" }}>
+                  音声を端末に保存する
+                </a>
+              )}
               <span style={{ color: "var(--bf-muted-fg)", fontSize: "var(--bf-font-sm)" }}>
                 長さ {formatSeconds(elapsed, withHours)}
               </span>
@@ -296,22 +454,33 @@ export function AudioCapture({
         </div>
       }
     >
-      <Button variant="ghost" onClick={close} disabled={phase === "saving" || phase === "recording"}>
+      {ask ? (
+        <>
+          <Button variant="secondary" onClick={ask === "back" ? leavePage : stopAndClose}>
+            {ask === "back" ? "止めて離れる" : "止めて閉じる"}
+          </Button>
+          <Button onClick={keepRecording}>録音を続ける</Button>
+        </>
+      ) : (
+      <>
+      <Button variant="ghost" onClick={close} disabled={phase === "saving" || (phase === "recording" && !sink)}>
         閉じる
       </Button>
       {clip ? (
         <>
           <Button variant="secondary" onClick={retake} disabled={phase === "saving"}>
-            録り直す
+            {sink ? "捨てる" : "録り直す"}
           </Button>
           <Button onClick={() => void save()} disabled={phase === "saving"}>
             {phase === "saving" ? "保存しています…" : "使う"}
           </Button>
         </>
       ) : phase === "idle" ? (
-        <Button variant="secondary" onClick={() => void startMic()}>
-          マイクを再試行
-        </Button>
+        canRetry && (
+          <Button variant="secondary" onClick={() => void startMic()}>
+            マイクを再試行
+          </Button>
+        )
       ) : phase === "recording" ? (
         <Button variant="danger" onClick={stopRecording}>
           止める
@@ -320,6 +489,8 @@ export function AudioCapture({
         <Button onClick={startRecording} disabled={phase !== "ready"}>
           {phase === "starting" ? "マイクを起動しています…" : "録音を始める"}
         </Button>
+      )}
+      </>
       )}
     </Dialog>
   );

@@ -7,7 +7,7 @@ export type ChannelType = (typeof channelTypeValues)[number];
 export const channelSystemKeyValues = ["announce", "question", "chitchat", "liaison", "sharing", "qaito_updates"] as const;
 export type ChannelSystemKey = (typeof channelSystemKeyValues)[number];
 
-export const facilityChannelKeyValues = ["contact", "question", "chitchat", "job_report"] as const;
+export const facilityChannelKeyValues = ["contact", "question", "chitchat", "job_report", "reception"] as const;
 export type FacilityChannelKey = (typeof facilityChannelKeyValues)[number];
 
 export const FACILITY_DEFAULT_CHANNEL_ROW = {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
-import { serviceCategoryValues } from "./shared-options";
+import { visitServiceCategoryValues } from "./schedule-visits";
 
 export const VITAL_INPUT_RANGES = {
   tempCelsius: { min: 34, max: 42 },
@@ -44,7 +44,7 @@ export const createVitalSchema = z.object({
   serviceDate: z.string().date("serviceDate は YYYY-MM-DD 形式です"),
   recordedAt: z.string().datetime({ offset: true }).optional(),
 
-  serviceCategory: z.enum(serviceCategoryValues).default("kaigo_hoken"),
+  serviceCategory: z.enum(visitServiceCategoryValues).default("kaigo_hoken"),
   serviceTypeCode: z.string().max(2, "serviceTypeCode は 2 文字以内です").default("15"),
 
   bpSystolic: z.number().int().min(R.bpSystolic.min).max(R.bpSystolic.max).optional().nullable(),

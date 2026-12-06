@@ -10,6 +10,8 @@ import type {
   StorageRestoreFileResult,
   StorageRestoreFolderResult,
   StorageSaveFileInput,
+  StorageStagedUploadInput,
+  StorageStagedUploadResult,
   StorageTrash,
   StorageUpdateFileInput,
   StorageUpdateFolderInput,
@@ -86,5 +88,9 @@ export function createStorageNamespace(tx: SdkTransport) {
       empty: () => tx.request<StorageEmptyTrashResult>("POST", "/storage/trash/empty"),
     },
     quota: () => tx.request<StorageQuota>("GET", "/storage/quota"),
+    uploads: {
+      issueStaged: (input: StorageStagedUploadInput) =>
+        tx.request<StorageStagedUploadResult>("POST", "/storage/uploads/staged", input),
+    },
   };
 }

@@ -103,7 +103,14 @@ export function DataTable<T>({
   rowProps,
   minWidth,
   mobile = false,
+  hideHeader = false,
 }: {
+  /**
+   * 列名の行を見せない（読み上げには残す）。列が何かを中身で言える表（名前・進み具合・状態の札が並ぶ一覧など）に使う。
+   * 見せないので列幅のドラッグ調整は出さない。
+   * 行に乗ったときの色は、押せる行（`onRowClick` / `rowHref`）だけに付ける（押せない行は `InfoList` と同じく変えない）。
+   */
+  hideHeader?: boolean;
   mobile?: boolean | "scroll";
   columns: Column<T>[];
   rows: T[];
@@ -296,7 +303,7 @@ export function DataTable<T>({
   const totalWidth = userWidths ? userWidths.reduce((a, b) => a + b, 0) : null;
 
   const hasGroups = cols.some((c) => c.group);
-  const canResize = resizable && !hasGroups;
+  const canResize = resizable && !hasGroups && !hideHeader;
   const tabletHidden = (c: Column<T>) => !hasGroups && c.tablet === "hidden" && !isActionColumn(c);
   const dataCols = cols.filter((c) => c.key !== SELECT_COL_KEY);
   const selectWidth = cols.length !== dataCols.length ? "var(--bf-tap-min)" : null;
@@ -331,7 +338,7 @@ export function DataTable<T>({
   );
 
   return (
-    <div className="bf-table-wrap" data-mobile={mobile === "scroll" ? "scroll" : mobile && !selectable ? "list" : undefined}>
+    <div className="bf-table-wrap" data-mobile={mobile === "scroll" ? "scroll" : mobile && !selectable ? "list" : undefined} data-head={hideHeader ? "hidden" : undefined}>
       <table
         ref={tableRef}
         className={density === "compact" ? "bf-table bf-table--compact" : "bf-table"}

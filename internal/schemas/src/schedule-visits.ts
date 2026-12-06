@@ -199,6 +199,9 @@ export const updateScheduleVisitSchema = partialForUpdate(
     planDetailId: uuidString.nullable(),
     source: z.enum(visitSourceValues),
     substitutedForVisitId: uuidString.nullable(),
+    clientRequested: z.boolean().nullable(),
+    emergencyDoctorInstructed: z.boolean().nullable(),
+    emergencyReason: z.string().trim().min(1).max(1000).nullable(),
     emergency: z.boolean(),
     emergencyBillable: z.boolean().nullable(),
     emergencyRequestedAt: z.string().datetime({ offset: true }).nullable(),
@@ -285,6 +288,7 @@ export const updateVisitProviderSchema = z
   .object({
     staffId: uuidString.nullable(),
     staffName: z.string().max(200).nullable(),
+    simultaneous: z.boolean().nullable(),
     role: z.enum(visitProviderRoleValues),
     qualification: z.enum(visitProviderQualificationValues),
     startTime: timeString.nullable(),
@@ -462,7 +466,7 @@ export type StaffingVisit = { /** 中止の理由（未入力は null）。 */ c
 /** `qualifications` は職員台帳の資格から読み替えた訪問看護の職種（`@qaito/modules/schedule/pure` の `visitQualificationsFromLicenses`）。空 = 未登録 */
 export type StaffingStaff = { id: string; name: string; qualifications: ("nurse" | "associate_nurse" | "pt" | "ot" | "st")[]; visitCount: number; minutes: number; days: { date: string; state: StaffingShiftState; startTime: string | null; endTime: string | null; freeIntervals: StaffingInterval[] }[] };
 /** clientsは指定事業所への台帳所属で選び、予定0件も含む。visitsはその利用者の看護予定。staffVisitsは閲覧権限内の空き判定用予定で、他利用者も含む。 */
-export type VisitStaffingData = { staffVisits?: StaffingVisit[]; visits: StaffingVisit[]; staff: StaffingStaff[]; clients: { id: string; name: string; total: number; unassigned: number; off: number; hospitalized?: boolean }[] };
+export type VisitStaffingData = { staffVisits?: StaffingVisit[]; visits: StaffingVisit[]; staff: StaffingStaff[]; clients: { id: string; name: string; total: number; unassigned: number; off: number; hospitalized?: boolean; nursingServiceEndedMonth?: string | null }[] };
 export type AssignVisitStaffResult = { updatedProviders: Record<string,StaffingProvider[]>; assigned: string[]; skipped: { visitId: string; reason: string }[] };
 export type VisitGenerationResult = { generated: number; skipped: number; skippedHospitalized?: number; /** skipped のうち、そのパターンのその日の予定がもう作ってあるもの */ skippedExisting?: number; assigned: number; unassigned: { clientId: string; serviceDate: string; plannedStartTime: string; reason: string }[] };
 

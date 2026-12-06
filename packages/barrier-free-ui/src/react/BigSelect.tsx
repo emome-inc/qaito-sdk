@@ -11,6 +11,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { clipBounds } from "./clip-bounds";
 
 /** disabled: 出したまま選べなくする（使えない理由は呼ぶ側が欄の外に書く） */
 export type SelectOption = {
@@ -24,23 +25,6 @@ export type SelectOption = {
   /** 2 行目に小さく出す補足（前後の訪問・勤務時間など） */
   note?: string;
 };
-
-/** 一覧を切る祖先（はみ出しを隠す・スクロールする箱）と画面の、上下左右の端。 */
-function clipBounds(el: HTMLElement): { top: number; bottom: number; left: number; right: number } {
-  let top = 0;
-  let bottom = window.innerHeight;
-  let left = 0;
-  let right = window.innerWidth;
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    if (getComputedStyle(p).overflowY === "visible") continue;
-    const r = p.getBoundingClientRect();
-    top = Math.max(top, r.top);
-    bottom = Math.min(bottom, r.bottom);
-    left = Math.max(left, r.left);
-    right = Math.min(right, r.right);
-  }
-  return { top, bottom, left, right };
-}
 
 /** 開いた一覧の置き方。up = 上に開く / end = 欄の右端に揃える / maxHeight = 余白に収めた高さ（px） */
 type PanelLayout = { up: boolean; end: boolean; maxHeight: number | null };

@@ -5,29 +5,13 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Feedback } from "./Feedback";
 import { FileUpload } from "./FileUpload";
+import { canRetryMediaDevices, describeMediaDeviceError, openMediaDevices } from "./media-devices";
+import { IMAGE_FILE_ACCEPT, isHeicFile, prepareImageFile } from "./image-file";
 
 /** 保存の結果。失敗の言い方は呼ぶ側が持つ（面ごとに違うため）。 */
 export type PhotoCaptureResult = { ok: boolean; error?: string };
 
 type Phase = "starting" | "idle" | "live" | "captured" | "saving";
-
-/** getUserMedia の失敗を日本語に落とす。 */
-function describeCameraError(err: unknown): string {
-  const error = err as DOMException;
-  if (error?.name === "NotAllowedError") {
-    return "カメラへのアクセスが拒否されました。ブラウザの設定を確認してください。";
-  }
-  if (error?.name === "NotFoundError") {
-    return "カメラが見つかりません。接続されているか確認してください。";
-  }
-  if (error?.name === "NotReadableError" || error?.name === "AbortError") {
-    return "カメラが他のアプリで使用中です。他のアプリを閉じてから再試行してください。";
-  }
-  if (typeof window !== "undefined" && !window.isSecureContext) {
-    return "セキュアな接続（HTTPS または localhost）が必要です。現在の接続では撮影できません。";
-  }
-  return `カメラの起動に失敗しました: ${error?.message || "不明なエラー"}`;
-}
 
 export function PhotoCapture({
   open,
@@ -36,6 +20,7 @@ export function PhotoCapture({
   title = "写真を撮る",
   description,
   fileNamePrefix = "photo",
+  confirmLabel = "保存する",
 }: {
   open: boolean;
   onClose: () => void;
@@ -46,39 +31,81 @@ export function PhotoCapture({
   description?: string;
   /** 付ける名前の頭（`{prefix}-20260914-123000.jpg`）。 */
   fileNamePrefix?: string;
+  /** 撮影後の主操作。保存以外（書類の読み取り等）に使う場合に指定する。 */
+  confirmLabel?: string;
 }) {
   const [phase, setPhase] = useState<Phase>("starting");
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(true);
   const [justSaved, setJustSaved] = useState(false);
   const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  /** 起動の回数。起動の途中で閉じたとき、遅れて届いたストリームをその場で止める（止め忘れるとカメラの灯が点きっぱなしになる） */
+  const startGenRef = useRef(0);
 
   const stopStream = useCallback(() => {
+    startGenRef.current += 1;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    setStream(null);
   }, []);
 
   const startCamera = useCallback(async () => {
+    stopStream();
+    const gen = ++startGenRef.current;
     setError(null);
     setPhase("starting");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await openMediaDevices({
         video: { facingMode: "environment" },
         audio: false,
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => undefined);
+      if (gen !== startGenRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
-      setPhase("live");
+      streamRef.current = stream;
+      setStream(stream);
     } catch (err) {
-      setError(describeCameraError(err));
+      if (gen !== startGenRef.current) return;
+      setError(describeMediaDeviceError(err, "camera", "撮影"));
+      setCanRetry(canRetryMediaDevices(err));
       setPhase("idle");
     }
-  }, []);
+  }, [stopStream]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!open || !stream || shot || !video) return;
+    let active = true;
+    const fail = () => {
+      if (!active) return;
+      stopStream();
+      setError("カメラの映像を表示できませんでした。再試行するか、撮影済みの写真を選んでください。");
+      setCanRetry(true);
+      setPhase("idle");
+    };
+    const timeout = window.setTimeout(fail, 10000);
+    const ready = () => {
+      if (!active || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      window.clearTimeout(timeout);
+      setPhase("live");
+    };
+    video.addEventListener("loadeddata", ready);
+    video.addEventListener("canplay", ready);
+    video.srcObject = stream;
+    void video.play().then(ready, fail);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      video.removeEventListener("loadeddata", ready);
+      video.removeEventListener("canplay", ready);
+      video.srcObject = null;
+    };
+  }, [open, stream, shot, stopStream]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,10 +131,13 @@ export function PhotoCapture({
 
   function takePhoto() {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      setError("カメラの映像を準備しています。映像が表示されてから撮影してください。");
+      return;
+    }
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       setError("撮影に失敗しました（描画コンテキストを取得できません）");
@@ -131,14 +161,21 @@ export function PhotoCapture({
   }
 
   /** 端末の標準カメラで撮ったものを取り込む（getUserMedia が使えないときの道）。 */
-  function pickFile(files: File[]) {
-    const file = files[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
+  async function pickFile(files: File[]) {
+    const picked = files[0];
+    if (!picked) return;
+    if (!picked.type.startsWith("image/") && !isHeicFile(picked)) {
       setError("写真を選んでください");
       return;
     }
     setError(null);
+    let file: File;
+    try {
+      file = await prepareImageFile(picked);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "写真を読み取れませんでした");
+      return;
+    }
     setShot({ file, url: URL.createObjectURL(file) });
     setJustSaved(false);
     setPhase("captured");
@@ -157,14 +194,14 @@ export function PhotoCapture({
     URL.revokeObjectURL(shot.url);
     setShot(null);
     setJustSaved(true);
-    setPhase(streamRef.current ? "live" : "idle");
+    setPhase(streamRef.current ? "starting" : "idle");
   }
 
   function retake() {
     if (shot) URL.revokeObjectURL(shot.url);
     setShot(null);
     setJustSaved(false);
-    setPhase(streamRef.current ? "live" : "idle");
+    setPhase(streamRef.current ? "starting" : "idle");
   }
 
   function close() {
@@ -225,10 +262,9 @@ export function PhotoCapture({
           {}
           {phase === "idle" && !shot && (
             <FileUpload
-              accept="image/*"
-              capture="environment"
-              hint="端末のカメラで撮る / 写真を選ぶ"
-              onChange={pickFile}
+              accept={`image/*,${IMAGE_FILE_ACCEPT}`}
+              hint="撮影済みの写真を選ぶ"
+              onChange={(files) => void pickFile(files)}
             />
           )}
         </div>
@@ -243,13 +279,15 @@ export function PhotoCapture({
             撮り直す
           </Button>
           <Button onClick={() => void save()} disabled={phase === "saving"}>
-            {phase === "saving" ? "保存しています…" : "保存する"}
+            {phase === "saving" ? "処理しています…" : confirmLabel}
           </Button>
         </>
       ) : phase === "idle" ? (
-        <Button variant="secondary" onClick={() => void startCamera()}>
-          カメラを再試行
-        </Button>
+        canRetry && (
+          <Button variant="secondary" onClick={() => void startCamera()}>
+            カメラを再試行
+          </Button>
+        )
       ) : (
         <Button onClick={takePhoto} disabled={phase !== "live"}>
           {phase === "starting" ? "カメラを起動しています…" : "撮る"}

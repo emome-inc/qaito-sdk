@@ -39,7 +39,11 @@ import type {
   CreateClientScheduleInput,
   CreateCopayCertificateInput,
   CreateInsuranceRegistrationInput,
+  CreateIryoClientConditionInput,
+  CreateIryoHokenRegistrationInput,
+  CreateIryoLimitCertificateInput,
   CreateKohiCertificateInput,
+  CreateOtherStationUsageInput,
   CreateRelationshipInput,
   CurrentInsuranceQuery,
   CurrentInsuranceRegistration,
@@ -62,13 +66,18 @@ import type {
   IntakeOverlapResolution,
   IntakeTemplateResult,
   IntakeUploadPreview,
+  IryoClientCondition,
+  IryoHokenRegistration,
+  IryoLimitCertificate,
   KohiCertificate,
   ListClientSchedulesQuery,
   ListImportJobsQuery,
   ListRecentClientsQuery,
   ListUnassignedFacilityClientsQuery,
   MyCareClients,
+  OtherStationUsage,
   RecentClient,
+  RecordClientDeathInput,
   SaveClientDocumentOcrResultInput,
   UnassignedFacilityClient,
   UpdateAddressExceptionRegistrationInput,
@@ -81,7 +90,11 @@ import type {
   UpdateClientScheduleInput,
   UpdateCopayCertificateInput,
   UpdateInsuranceRegistrationInput,
+  UpdateIryoClientConditionInput,
+  UpdateIryoHokenRegistrationInput,
+  UpdateIryoLimitCertificateInput,
   UpdateKohiCertificateInput,
+  UpdateOtherStationUsageInput,
   UpdatePersonalityInput,
   UploadUrlResult,
   UpsertClientDietaryInput,
@@ -94,6 +107,12 @@ import type { SdkTransport } from "../transport.js";
 
 export function createClientNamespace(tx: SdkTransport) {
   return {
+    death: {
+      delete: (clientId: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/death`),
+      record: (clientId: string, input: RecordClientDeathInput) =>
+        tx.request<void>("PUT", `/client/clients/${pathParam(clientId, "clientId")}/death`, input),
+    },
     clients: {
       list: () => tx.request<Client[]>("GET", "/client/clients"),
       search: (query: string) =>
@@ -261,6 +280,46 @@ export function createClientNamespace(tx: SdkTransport) {
 /** 証・資格情報（insurance モジュール）*/
 export function createInsuranceNamespace(tx: SdkTransport) {
   return {
+    iryoClientConditions: {
+      list: (clientId: string) =>
+        tx.request<IryoClientCondition[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/iryo-client-conditions`),
+      create: (clientId: string, input: CreateIryoClientConditionInput) =>
+        tx.request<IryoClientCondition>("POST", `/client/clients/${pathParam(clientId, "clientId")}/iryo-client-conditions`, input),
+      update: (clientId: string, id: string, input: UpdateIryoClientConditionInput) =>
+        tx.request<IryoClientCondition>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/iryo-client-conditions/${pathParam(id, "id")}`, input),
+      delete: (clientId: string, id: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/iryo-client-conditions/${pathParam(id, "id")}`),
+    },
+    otherStationUsages: {
+      list: (clientId: string) =>
+        tx.request<OtherStationUsage[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/other-station-usages`),
+      create: (clientId: string, input: CreateOtherStationUsageInput) =>
+        tx.request<OtherStationUsage>("POST", `/client/clients/${pathParam(clientId, "clientId")}/other-station-usages`, input),
+      update: (clientId: string, id: string, input: UpdateOtherStationUsageInput) =>
+        tx.request<OtherStationUsage>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/other-station-usages/${pathParam(id, "id")}`, input),
+      delete: (clientId: string, id: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/other-station-usages/${pathParam(id, "id")}`),
+    },
+    iryoLimitCertificates: {
+      list: (clientId: string) =>
+        tx.request<IryoLimitCertificate[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/iryo-limit-certificates`),
+      create: (clientId: string, input: CreateIryoLimitCertificateInput) =>
+        tx.request<IryoLimitCertificate>("POST", `/client/clients/${pathParam(clientId, "clientId")}/iryo-limit-certificates`, input),
+      update: (clientId: string, id: string, input: UpdateIryoLimitCertificateInput) =>
+        tx.request<IryoLimitCertificate>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/iryo-limit-certificates/${pathParam(id, "id")}`, input),
+      delete: (clientId: string, id: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/iryo-limit-certificates/${pathParam(id, "id")}`),
+    },
+    iryoHokenRegistrations: {
+      list: (clientId: string) =>
+        tx.request<IryoHokenRegistration[]>("GET", `/client/clients/${pathParam(clientId, "clientId")}/iryo-hoken-registrations`),
+      create: (clientId: string, input: CreateIryoHokenRegistrationInput) =>
+        tx.request<IryoHokenRegistration>("POST", `/client/clients/${pathParam(clientId, "clientId")}/iryo-hoken-registrations`, input),
+      update: (clientId: string, id: string, input: UpdateIryoHokenRegistrationInput) =>
+        tx.request<IryoHokenRegistration>("PATCH", `/client/clients/${pathParam(clientId, "clientId")}/iryo-hoken-registrations/${pathParam(id, "id")}`, input),
+      delete: (clientId: string, id: string) =>
+        tx.request<void>("DELETE", `/client/clients/${pathParam(clientId, "clientId")}/iryo-hoken-registrations/${pathParam(id, "id")}`),
+    },
     /** 介護認定（旧 client.clientCertifications から移管）*/
     certifications: {
       list: (clientId: string) =>

@@ -4,11 +4,13 @@ import type {
   CreateReceptionNotifyTargetInput,
   ListReceptionLogsParams,
   ListReceptionNotificationsParams,
+  ListReceptionStaffParams,
   ReceptionLog,
   ReceptionNotification,
   ReceptionNotifyTarget,
   ReceptionNotifyTestResult,
   ReceptionPermissionContext,
+  ReceptionStaffMember,
   UpdateReceptionNotifyTargetInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
@@ -36,6 +38,12 @@ export function createReceptionNamespace(tx: SdkTransport) {
       /** 外へ送った記録の一覧（新しい順・status: "failed" で失敗だけ）GET /reception/notifications */
       list: (params?: ListReceptionNotificationsParams) =>
         tx.request<ReceptionNotification[]>("GET", `/reception/notifications${buildQueryString(params)}`),
+    },
+    /** 受付で出す担当者（受付の権限だけで引ける・氏名とふりがなだけ） */
+    staff: {
+      /** 受付で出す担当者の一覧（ふりがな順・facilityId / status で絞る）GET /reception/staff */
+      list: (params?: ListReceptionStaffParams) =>
+        tx.request<ReceptionStaffMember[]>("GET", `/reception/staff${buildQueryString(params)}`),
     },
     /** 通知先（送れるのは Slack と Piazza〔どちらもその場で〕。LINE は登録できない） */
     notifyTargets: {

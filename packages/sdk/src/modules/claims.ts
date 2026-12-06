@@ -7,6 +7,7 @@ import type {
   ApplyClaimsProvisionPlanBulkInput,
   ApproveClaimsAdjustmentCaseInput,
   AssignClaimsTransmissionAgentInput,
+  AssignIryoReceiptsInput,
   CalculateClaimsMonthResult,
   ClaimsAdditionFiling,
   ClaimsAnnualFiscalYearInput,
@@ -105,6 +106,7 @@ import type {
   CreateClaimsStatementLineOverrideInput,
   CreateClaimsStatementRevisionInput,
   CreateClaimsStatementRevisionResult,
+  CreateIryoBatchInput,
   EndClaimsAdditionFilingInput,
   ExportClaimsBatchResult,
   ExportClaimsProvisionActualsCsvInput,
@@ -112,6 +114,27 @@ import type {
   GenerateClaimsInvoicesResult,
   ImportClaimsNoticeInput,
   ImportClaimsProvisionPlanCsvInput,
+  IryoAssignedCount,
+  IryoBatchSummary,
+  IryoBulkConfirmationResult,
+  IryoCalculationResult,
+  IryoConfirmationResult,
+  IryoEntityId,
+  IryoExportFile,
+  IryoExportInput,
+  IryoFacilityQuery,
+  IryoKohiCapSheetSaveResult,
+  IryoMonthlyKohiSetting,
+  IryoMonthlySettingsQuery,
+  IryoReceiptDetail,
+  IryoReceiptSummary,
+  IryoReturnImportInput,
+  IryoReturnImportResult,
+  IryoReturnMatchInput,
+  IryoStatementView,
+  IryoUkeDefaults,
+  IryoVisitPlaceHistory,
+  IryoVisitPlacesQuery,
   IssueClaimsReceiptInput,
   LinkClaimsProvisionPlanImportInput,
   ListClaimsBatchesQuery,
@@ -125,6 +148,8 @@ import type {
   ListClaimsReconciliationCandidatesQuery,
   ListClaimsSelfPayItemsQuery,
   ListClaimsStatementsQuery,
+  ListIryoReceiptsQuery,
+  ManualIryoReturnInput,
   OpenClaimsCompliancePeriodInput,
   PreviewClaimsProvisionPlanBulkInput,
   RecalculateClaimsStatementResult,
@@ -143,11 +168,15 @@ import type {
   SaveClaimsProvisionPlanInput,
   SaveClaimsStatementEditsInput,
   SaveClaimsStatementEditsResult,
+  SaveIryoMonthlySettingInput,
+  SaveIryoStatementInput,
+  SaveIryoVisitPlaceInput,
   SearchClaimsServiceCodesQuery,
   SetClaimsInvoiceDueDateInput,
   SubmitClaimsKagoClaimInput,
   SyncClaimsSelfPayPurchasesResult,
   TransitionClaimsShoguFilingInput,
+  UnmatchedIryoReturn,
   UpdateClaimsAdditionFilingInput,
   UpdateClaimsAdditionFilingResult,
   UpdateClaimsDirectDebitProfileInput,
@@ -172,6 +201,91 @@ import type { SdkTransport } from "../transport.js";
 
 export function createClaimsNamespace(tx: SdkTransport) {
   return {
+    iryo: {
+      statementView: (id: string) =>
+        tx.request<IryoStatementView>("GET", `/claims/iryo/receipts/${pathParam(id, "id")}/statement-view`),
+      statementDefaults: (input: ListIryoReceiptsQuery) =>
+        tx.request<IryoUkeDefaults>("GET", `/claims/iryo/statement-defaults${buildQueryString(input)}`),
+      saveStatement: (input: SaveIryoStatementInput) =>
+        tx.request<IryoEntityId>("PUT", `/claims/iryo/statements`, input),
+      /** 医療請求の記録から入れる値を取得 */
+      ukeDefaults: (id: string) =>
+        tx.request<IryoUkeDefaults>("GET", `/claims/iryo/batches/${pathParam(id, "id")}/uke-defaults`),
+      /** 利用者の訪問場所の履歴を取得 */
+      visitPlaces: (input: IryoVisitPlacesQuery) =>
+        tx.request<IryoVisitPlaceHistory>("GET", `/claims/iryo/visit-places${buildQueryString(input)}`),
+      /** 利用者の訪問場所を保存 */
+      saveVisitPlace: (input: SaveIryoVisitPlaceInput) =>
+        tx.request<IryoEntityId>("PUT", `/claims/iryo/visit-places`, input),
+      /** 利用者の訪問場所を削除 */
+      deleteVisitPlace: (id: string) =>
+        tx.request<IryoEntityId>("DELETE", `/claims/iryo/visit-places/${pathParam(id, "id")}`),
+      confirmMany: (input: ClaimsNursingBillingQuery) =>
+        tx.request<IryoBulkConfirmationResult>("POST", `/claims/iryo/receipts/confirm`, input),
+      /** 医療明細の内訳を表示 */
+      receipt: (id: string) =>
+        tx.request<IryoReceiptDetail>("GET", `/claims/iryo/receipts/${pathParam(id, "id")}`),
+      /** 医療の月の設定（自己負担上限額管理票）を取得 */
+      monthlySettings: (input: IryoMonthlySettingsQuery) =>
+        tx.request<IryoMonthlyKohiSetting[]>("GET", `/claims/iryo/monthly-settings${buildQueryString(input)}`),
+      /** 管理票の記入を保存（受給者証 1 枚・月 1 行を上書き）し、その月の介護の明細書・医療の明細を計算し直す。確定した月は 409 */
+      saveMonthlySetting: (input: SaveIryoMonthlySettingInput) =>
+        tx.request<IryoKohiCapSheetSaveResult>("PUT", `/claims/iryo/monthly-settings`, input),
+      /** 医療の請求バッチを一覧 */
+      listBatches: (input: ClaimsNursingBillingQuery) =>
+        tx.request<IryoBatchSummary[]>("GET", `/claims/iryo/batches${buildQueryString(input)}`),
+      /** 提出先ごとの医療請求バッチを作成 */
+      createBatch: (input: CreateIryoBatchInput) =>
+        tx.request<IryoEntityId>("POST", `/claims/iryo/batches`, input),
+      /** 月遅れの医療明細を追加 */
+      assignLate: (id: string, input: AssignIryoReceiptsInput) =>
+        tx.request<IryoAssignedCount>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/assign`, input),
+      /** 医療の明細に返戻を記録 */
+      recordReturn: (id: string, input: ManualIryoReturnInput) =>
+        tx.request<IryoEntityId>("POST", `/claims/iryo/receipts/${pathParam(id, "id")}/return`, input),
+      /** 返戻明細の修正用下書きを作る */
+      resubmit: (id: string) =>
+        tx.request<IryoEntityId>("POST", `/claims/iryo/receipts/${pathParam(id, "id")}/resubmit`),
+      /** 未照合の医療返戻を一覧 */
+      listReturns: (input: IryoFacilityQuery) =>
+        tx.request<UnmatchedIryoReturn[]>("GET", `/claims/iryo/returns${buildQueryString(input)}`),
+      /** 医療の返戻ファイルを取り込む */
+      importReturn: (input: IryoReturnImportInput) =>
+        tx.request<IryoReturnImportResult>("POST", `/claims/iryo/returns`, input),
+      /** 返戻を提出済みの医療明細と照合 */
+      matchReturn: (id: string, input: IryoReturnMatchInput) =>
+        tx.request<IryoEntityId>("POST", `/claims/iryo/returns/${pathParam(id, "id")}/match`, input),
+      /** 医療明細を確定する */
+      confirm: (id: string) =>
+        tx.request<IryoConfirmationResult>("POST", `/claims/iryo/receipts/${pathParam(id, "id")}/confirm`),
+      /** 医療明細の確定を取り消す */
+      unconfirm: (id: string) =>
+        tx.request<IryoConfirmationResult>("DELETE", `/claims/iryo/receipts/${pathParam(id, "id")}/confirm`),
+      /** 医療請求UKEを保存して出力 */
+      exportBatch: (id: string, input: IryoExportInput) =>
+        tx.request<IryoExportFile>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/export`, input),
+      /** 保存済みUKEのダウンロードURLを発行 */
+      downloadBatch: (id: string) =>
+        tx.request<IryoExportFile>("GET", `/claims/iryo/batches/${pathParam(id, "id")}/file`),
+      /** 医療請求バッチを確定 */
+      confirmBatch: (id: string) =>
+        tx.request<IryoConfirmationResult>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/confirm`),
+      /** 医療請求バッチの提出を記録 */
+      recordSubmitted: (id: string, input: RecordClaimsBatchSubmittedInput) =>
+        tx.request<IryoConfirmationResult>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/submitted`, input),
+      /** 医療請求バッチの提出を取り下げ */
+      withdrawSubmission: (id: string, input: VoidClaimsBatchInput) =>
+        tx.request<IryoConfirmationResult>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/withdraw-submission`, input),
+      /** 医療請求バッチを取り消す */
+      voidBatch: (id: string, input: VoidClaimsBatchInput) =>
+        tx.request<IryoConfirmationResult>("POST", `/claims/iryo/batches/${pathParam(id, "id")}/void`, input),
+      /** 医療明細の一覧 */
+      listReceipts: (params: ListIryoReceiptsQuery) =>
+        tx.request<IryoReceiptSummary[]>("GET", `/claims/nursing-billing/iryo/receipts${buildQueryString(params)}`),
+      /** 提供月の医療明細を再計算する */
+      calculate: (input: ClaimsNursingBillingQuery) =>
+        tx.request<IryoCalculationResult>("POST", `/claims/nursing-billing/iryo/calculate`, input),
+    },
     batches: {
       /** GET /claims/batches — 月次請求バッチ一覧（絞り込み: status / facilityId） */
       list: (params?: ListClaimsBatchesQuery) => {
@@ -327,6 +441,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** POST /claims/invoices/:invoiceId/receipt — issueReceipt（issued のみ・再発行は reissueReason 必須） */
       issueReceipt: (invoiceId: string, input?: IssueClaimsReceiptInput) =>
         tx.request<ClaimsReceipt>("POST", `/claims/invoices/${pathParam(invoiceId, "invoiceId")}/receipt`, input),
+      /** 医療の利用者向け明細書を取得する */
+      medicalStatementPdf: (id: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/claims/invoices/iryo/${pathParam(id, "id")}/statement/pdf`),
       /** GET /claims/invoices/:invoiceId/pdf?kind=invoice|receipt — 利用者請求書・領収書の PDF（application/pdf） */
       pdf: (invoiceId: string, kind: "invoice" | "receipt"): Promise<Blob> =>
         tx.requestBlob("GET", `/claims/invoices/${pathParam(invoiceId, "invoiceId")}/pdf?kind=${kind}`),

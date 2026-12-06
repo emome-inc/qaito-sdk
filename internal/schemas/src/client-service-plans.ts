@@ -1,4 +1,16 @@
 import { z } from "zod";
+import { iryoConditionFieldsSchema, iryoConditionRequiresConsent } from "./api/insurance";
+
+/** 契約の事業所・有効期間を共有する医療の算定条件。省略は維持、空配列は全解除。 */
+export const servicePlanIryoConditionSchema = iryoConditionFieldsSchema.omit({
+  facilityId: true, validFrom: true, validUntil: true,
+}).refine(r => !iryoConditionRequiresConsent(r.kind) || Boolean(r.consentOn), { path: ["consentOn"] })
+  .refine(r => r.oneWayMinutes == null || r.kind === "tokubetsu_chiiki_home", { path: ["oneWayMinutes"] });
+export type ServicePlanIryoConditionInput = z.infer<typeof servicePlanIryoConditionSchema>;
+export const servicePlanIryoConditionsSchema = z.array(servicePlanIryoConditionSchema).refine(
+  rows => new Set(rows.map(r => r.kind)).size === rows.length,
+  { message: "同じ種類は一つだけ指定できます" },
+);
 import { serviceCategoryValues } from "./shared-options";
 import { partialForUpdate } from "./partial-for-update";
 export { serviceCategoryOptions, serviceCategoryValues } from "./shared-options";

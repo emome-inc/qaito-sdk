@@ -158,6 +158,8 @@ export type {
   StorageSaveFileInput,
   StorageUploadUrlInput,
   StorageUploadUrlResult,
+  StorageStagedUploadInput,
+  StorageStagedUploadResult,
   StorageDownloadUrlResult,
   StorageReadFileResult,
   StorageUpdateFileInput,
@@ -530,6 +532,8 @@ export type {
   ReceptionLog,
   ReceptionLogKind,
   ReceptionNotificationErrorCode,
+  ReceptionStaffMember,
+  ListReceptionStaffParams,
   ReceptionNotifyTarget,
   ReceptionNotifyChannel,
   CreateReceptionLogInput,
@@ -672,3 +676,8 @@ export type {
 } from "./types.js";
 
 export type { GetVisitStaffingInput, AssignVisitStaffInput, VisitStaffingData, AssignVisitStaffResult, VisitGenerationResult } from "./types.js";
+
+export type { IryoHokenRegistration, CreateIryoHokenRegistrationInput, UpdateIryoHokenRegistrationInput, IryoLimitCertificate, CreateIryoLimitCertificateInput, UpdateIryoLimitCertificateInput } from "./types.js";
+export type { OtherStationUsage, CreateOtherStationUsageInput, UpdateOtherStationUsageInput, CreateIryoClientConditionInput, UpdateIryoClientConditionInput, IryoClientCondition, RecordClientDeathInput } from "./types.js";
+
+export type { IryoExportFile, IryoExportInput, IryoKohiCapSheetSaveResult } from "./types.js";

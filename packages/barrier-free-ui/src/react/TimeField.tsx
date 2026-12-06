@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { clipBounds } from "./clip-bounds";
 import { Clock } from "lucide-react";
 
 const STEP = 15;
@@ -124,6 +125,23 @@ export function TimeField({
   const [typed, setTyped] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [panelLayout, setPanelLayout] = useState<{ up: boolean; maxHeight: number | null }>({ up: false, maxHeight: null });
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const panel = listRef.current;
+    if (!open || !root || !panel) {
+      setPanelLayout({ up: false, maxHeight: null });
+      return;
+    }
+    const rect = root.getBoundingClientRect();
+    const bounds = clipBounds(root);
+    const need = panel.offsetHeight;
+    const below = bounds.bottom - rect.bottom - 8;
+    const above = rect.top - bounds.top - 8;
+    const up = need > below && above > below;
+    const room = Math.max(up ? above : below, 0);
+    setPanelLayout({ up, maxHeight: need > room ? room : null });
+  }, [open]);
   const autoId = useId();
   const listId = `${id ?? autoId}-list`;
 
@@ -251,7 +269,7 @@ export function TimeField({
   );
 
   return (
-    <div className="bf-timefield" ref={rootRef}>
+    <div className="bf-timefield" ref={rootRef} data-placement={panelLayout.up ? "up" : undefined}>
       {name && <input type="hidden" name={name} value={value} />}
       {icons ? (
         <span className="bf-timefield__box">
@@ -270,7 +288,8 @@ export function TimeField({
         input
       )}
       {open && (
-        <div className="bf-timefield__panel" role="listbox" id={listId} aria-label={ariaLabel} ref={listRef}>
+        <div className="bf-timefield__panel" role="listbox" id={listId} aria-label={ariaLabel} ref={listRef}
+          style={panelLayout.maxHeight !== null ? { maxHeight: panelLayout.maxHeight } : undefined}>
           {options.map((o, idx) => (
             <div
               key={o.value}

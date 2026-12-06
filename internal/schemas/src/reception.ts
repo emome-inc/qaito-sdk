@@ -46,6 +46,30 @@ export const listReceptionNotificationsQuerySchema = z.object({
 });
 export type ListReceptionNotificationsQuery = z.output<typeof listReceptionNotificationsQuerySchema>;
 
+/**
+ * GET /reception/staff（受付で出す担当者の一覧・来社記録の取り次ぎ先の名前）。
+ * 受付の権限（`reception:read`）だけで引ける最小の形（id・氏名・ふりがな・在籍の状態）。住所・連絡先は返さない。
+ * `facilityId` を渡すとその事業所に今発令されている人だけ。`status` は職員の在籍の状態（省略で全部）
+ */
+export const RECEPTION_STAFF_STATUSES = ["active", "inactive", "retired"] as const;
+export type ReceptionStaffStatus = (typeof RECEPTION_STAFF_STATUSES)[number];
+
+export const listReceptionStaffQuerySchema = z.object({
+  facilityId: z.string().uuid().optional(),
+  status: z.enum(RECEPTION_STAFF_STATUSES).optional(),
+});
+export type ListReceptionStaffQuery = z.output<typeof listReceptionStaffQuerySchema>;
+
+/** GET /reception/staff の 1 行 */
+export type ReceptionStaffMember = {
+  readonly id: string;
+  readonly familyName: string;
+  readonly givenName: string;
+  readonly familyNameKana: string | null;
+  readonly givenNameKana: string | null;
+  readonly status: ReceptionStaffStatus;
+};
+
 const visitorLine = (max: number) =>
   z
     .string()

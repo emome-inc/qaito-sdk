@@ -183,7 +183,7 @@ export const updateDoctorInstructionSchema = partialForUpdate(
 );
 export type UpdateDoctorInstructionInput = z.infer<typeof updateDoctorInstructionSchema>;
 
-export const conditionCategoryValues = ["besshi7", "besshi8", "judo_ryoyo"] as const;
+export const conditionCategoryValues = ["besshi7", "besshi8", "judo_ryoyo", "cho_jushoji", "jun_cho_jushoji"] as const;
 
 export const createConditionPeriodSchema = z.object({
   clientId: uuid("clientId"),
@@ -335,6 +335,14 @@ export const unconfirmRenkeiEventSchema = z.object({
   reason: z.string().trim().min(1, "理由を入力してください").max(500),
 });
 
+export const terminalCareExtraSchema = z.object({
+  mitori_kasan_at_facility: z.boolean().nullable(),
+  other_provider_terminal: z.boolean().nullable(),
+});
+export function validMedicalTerminalRecord(row: {serviceCategory?: unknown; eventType?: unknown; counterpart?: unknown; extraData?: unknown}): boolean {
+  return row.serviceCategory !== "iryo_hoken" || (row.eventType === "terminal_consent"
+    && typeof row.counterpart === "string" && row.counterpart.trim().length > 0 && terminalCareExtraSchema.safeParse(row.extraData).success);
+}
 const renkeiClaimMonthField = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, "算定する月は YYYY-MM-01 形式です")
@@ -344,7 +352,7 @@ const renkeiClaimMonthField = z
 export const createRenkeiEventSchema = z.object({
   clientId: uuid("clientId"),
   facilityId: recordFacilityIdField,
-  serviceCategory: z.enum(serviceCategoryValues).default("kaigo_hoken"),
+  serviceCategory: z.enum([...serviceCategoryValues, "iryo_hoken"]).default("kaigo_hoken"),
   serviceTypeCode: z.string().min(1).max(2, "serviceTypeCode は 2 文字以内です"),
   eventType: z.enum(renkeiEventTypeValues),
   eventDate: z.string().date("eventDate は YYYY-MM-DD 形式です"),
@@ -358,6 +366,9 @@ export const createRenkeiEventSchema = z.object({
   extraData: jsonbNullable,
   claimMonth: renkeiClaimMonthField,
 }).superRefine((v, ctx) => {
+  if (!validMedicalTerminalRecord(v)) {
+    ctx.addIssue({code: z.ZodIssueCode.custom, path: ["extraData"], message: "説明の相手とターミナルケアの算定状況を確認してください"});
+  }
   const needsEpisode = v.eventType === "nyuin_joho_teikyo" || v.eventType === "taiin_joho_juryo" || v.eventType === "taiin_conference";
   if (needsEpisode && !isTaiinKyodoShido(v) && !v.hospitalizationEpisodeId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["hospitalizationEpisodeId"], message: "入退院系イベントは入退院エピソードの選択が必要です" });
@@ -370,7 +381,7 @@ export const createRenkeiEventSchema = z.object({
 });
 export type CreateRenkeiEventInput = z.infer<typeof createRenkeiEventSchema>;
 const renkeiEventShape = z.object({
-  serviceCategory: z.enum(serviceCategoryValues),
+  serviceCategory: z.enum([...serviceCategoryValues, "iryo_hoken"]),
   serviceTypeCode: z.string().min(1).max(2),
   eventType: z.enum(renkeiEventTypeValues),
   eventDate: z.string().date(),

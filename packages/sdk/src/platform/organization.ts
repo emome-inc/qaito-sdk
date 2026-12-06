@@ -43,7 +43,7 @@ export function createOrganizationNamespace(tx: SdkTransport) {
       save: (input: SaveShelfOrderInput) =>
         tx.request<OrganizationSaveCount>("PUT", "/organization/shelf-order", input),
     },
-    /** 本人の保存した絞り込み（訪問カレンダーの職員の組み合わせ等・portal 柱・本人の行だけ） */
+    /** 本人の保存した絞り込み（訪問予定の職員の組み合わせ等・portal 柱・本人の行だけ） */
     savedFilters: {
       /** 本人の保存した絞り込み（並び順）GET /organization/saved-filters?surface= */
       list: (params: { surface: SavedFilterSurface }) =>

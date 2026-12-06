@@ -8,11 +8,13 @@
  */
 import { z } from "zod";
 import type { ServiceDayTimes } from "./client-service-plans";
+import type { NursingPlanStage } from "./nursing-plan";
 
 /** GET /nursing/roster の query */
 export const listNursingRosterQuerySchema = z.object({
   /** 事業所コンテキスト（認可とは別軸の絞り込み）。省略で所属の全事業所 */
   contextFacilityId: z.string().uuid().optional(),
+  planMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
 });
 export type ListNursingRosterQuery = z.infer<typeof listNursingRosterQuerySchema>;
 
@@ -102,6 +104,8 @@ export type NursingRosterPattern = {
  * core が 1 回のクエリで集め、`deriveNursingNextAction` に渡す。
  */
 export type NursingRosterFacts = {
+  /** null = 継続、空文字 = 実施歴なしの利用中止。YYYY-MM = 最終月。 */
+  nursingServiceEndedMonth?: string | null;
   /** `client.clients.status`（pending / active / suspended / hospitalized / withdrawn / trial） */
   clientStatus: string | null;
   /** 指示書: 今日時点で有効なものがあるか・一番先の期限（clinical-record:read） */
@@ -148,7 +152,12 @@ export type NursingRosterRow = {
   plan_count: number | null;
   /** 計画書・記録書Ⅰの対応状況。nullは閲覧権限なし。 */
   plan_followup?: { pending: boolean; status: "ready" | "not_due" | "missing" | "draft" | "review" | "overdue" | "contract_check" | "resume_check"; month: string | null } | null;
-  document_status?: { plan: NursingRosterFacts["plan"]; intake: NursingRosterFacts["intake"] };
+  document_status?: {
+    plan: NursingRosterFacts["plan"];
+    intake: NursingRosterFacts["intake"];
+    /** 一番新しい計画書の段階（作成 → 送付 → 署名）。計画書が無い・`care-plan:read` が無ければ null */
+    plan_stage?: NursingPlanStage | null;
+  };
   /** 自モジュールの read が無ければ null（列が空）。 */
   has_clinical: boolean | null;
   /** `care-record:read` が無ければ null（列が空）。 */
@@ -198,7 +207,7 @@ export function nursingNextActionLabel(action: NursingNextAction): string {
     case "create_intake": return "記録書Ⅰを作る";
     case "finalize_intake": return "記録書Ⅰを確定する";
     case "create_plan": return "計画書を作る";
-    case "finalize_plan": return "計画書を提出する";
+    case "finalize_plan": return "計画書を確定する";
     case "renew_plan": return "計画書を更新する";
     case "add_schedule": return "訪問予定を入れる";
     case "request_instruction_renewal": return `指示書の更新を依頼（${until} まで）`;

@@ -1,3 +1,5 @@
+import { iryoKohiRuleInputShape } from "./iryo-kohi-rule";
+import { isJpHoliday } from "./jp-holidays";
 import { z } from "zod";
 import { medicalDeductionClassValues, shoguKaizenTierValues } from "./claims-masters";
 import { recordFacilityIdField } from "./api/record-facility";
@@ -115,6 +117,18 @@ export const copayRatios = [1, 2, 3] as const;
 export type CopayRatio = (typeof copayRatios)[number];
 
 export const additionGroups = [
+  "iryo_psychiatric",
+  "iryo_psychiatric_multi_visit",
+  "iryo_kinou_kyoka_1",
+  "iryo_kinou_kyoka_2",
+  "iryo_kinou_kyoka_3",
+  "iryo_kinou_kyoka_4",
+  "iryo_24h_i",
+  "iryo_24h_ro",
+  "iryo_special_management",
+  "iryo_dx",
+  "iryo_base_up_1",
+  "iryo_base_up_2",
   "bath_assist_1",
   "bath_assist_2",
   "chuujuudo_care",
@@ -189,6 +203,18 @@ export type AdditionGroupInfo = {
 };
 
 const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInfo, "itemCodes">> = {
+  iryo_psychiatric: { label: "精神科訪問看護基本療養費", itemCodesByServiceType: { iryo: [] } },
+  iryo_psychiatric_multi_visit: { label: "精神科複数回訪問加算", itemCodesByServiceType: { iryo: [] } },
+  iryo_kinou_kyoka_1: { label: "機能強化型訪問看護管理療養費1", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_kinou_kyoka" },
+  iryo_kinou_kyoka_2: { label: "機能強化型訪問看護管理療養費2", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_kinou_kyoka" },
+  iryo_kinou_kyoka_3: { label: "機能強化型訪問看護管理療養費3", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_kinou_kyoka" },
+  iryo_kinou_kyoka_4: { label: "機能強化型訪問看護管理療養費4", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_kinou_kyoka" },
+  iryo_24h_i: { label: "24時間対応体制加算（イ）", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_24h" },
+  iryo_24h_ro: { label: "24時間対応体制加算（ロ）", itemCodesByServiceType: { iryo: [] }, exclusiveSet: "iryo_24h" },
+  iryo_special_management: { label: "特別管理加算", itemCodesByServiceType: { iryo: [] } },
+  iryo_dx: { label: "訪問看護医療DX情報活用加算", itemCodesByServiceType: { iryo: [] } },
+  iryo_base_up_1: { label: "訪問看護ベースアップ評価料（Ⅰ）", itemCodesByServiceType: { iryo: [] } },
+  iryo_base_up_2: { label: "訪問看護ベースアップ評価料（Ⅱ）", itemCodesByServiceType: { iryo: [] } },
   bath_assist_1: { label: "入浴介助加算(Ⅰ)", itemCodesByServiceType: { "15": ["155301"], "78": ["785301"], "16": ["165301"] } },
   bath_assist_2: { label: "入浴介助加算(Ⅱ)", itemCodesByServiceType: { "15": ["155303"], "78": ["785303"], "16": ["165303"] } },
   chuujuudo_care: { label: "中重度者ケア体制加算", itemCodesByServiceType: { "15": ["155306"], "78": ["785306"], "16": ["165614"] } },
@@ -198,13 +224,11 @@ const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInf
   kobetsu_kunren_2: { label: "個別機能訓練加算(Ⅱ)", itemCodesByServiceType: { "15": ["155052"], "78": ["785052"] } },
   service_taisei_kyoka_1: {
     label: "サービス提供体制強化加算(Ⅰ)",
-    itemCodesByServiceType: { "15": ["156099"], "78": ["786099"], "16": ["166099"] },
-    filingOnlyServiceTypes: ["13", "63"],
+    itemCodesByServiceType: { "13": ["136103"], "63": ["636102"], "15": ["156099"], "78": ["786099"], "16": ["166099"] },
   },
   service_taisei_kyoka_2: {
     label: "サービス提供体制強化加算(Ⅱ)",
-    itemCodesByServiceType: { "15": ["156100"], "78": ["786100"], "16": ["166100"] },
-    filingOnlyServiceTypes: ["13", "63"],
+    itemCodesByServiceType: { "13": ["136101"], "63": ["636101"], "15": ["156100"], "78": ["786100"], "16": ["166100"] },
   },
   service_taisei_kyoka_3: {
     label: "サービス提供体制強化加算(Ⅲ)",
@@ -251,11 +275,11 @@ const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInf
   kango_emergency_2: { exclusiveSet: "kango_emergency", label: "緊急時（介護予防）訪問看護加算(Ⅱ)", filingDescription: "介護保険の24時間の連絡・緊急対応の体制です。利用者への算定には別途同意・契約等の条件が必要です。医療保険の24時間対応体制加算とは別です。", itemCodesByServiceType: { "13": ["133100"], "63": ["633100"] } },
   kango_special_management: { label: "特別管理体制（特別管理加算Ⅰ・Ⅱ）", filingDescription: "介護保険の特別管理加算Ⅰ・Ⅱに共通する事業所の体制です。Ⅰ・Ⅱは利用者の状態で判定し、同じ体制を区分ごとに重複登録しません。", itemCodesByServiceType: { "13": ["134000", "134001"], "63": ["634000", "634001"] } },
   kango_specialist_management: { label: "専門管理加算", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13", "63"] },
-  kango_terminal: { label: "ターミナルケア体制（ターミナルケア加算）", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13"] },
+  kango_terminal: { label: "ターミナルケア体制（ターミナルケア加算）", itemCodesByServiceType: { "13": ["137000"] } },
   kango_remote_death: { label: "遠隔死亡診断補助加算", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13"] },
-  kango_system_strength_1: { label: "看護体制強化加算(Ⅰ)", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13"] },
-  kango_system_strength_2: { label: "看護体制強化加算(Ⅱ)", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13"] },
-  kango_system_strength_yobo: { label: "介護予防訪問看護の看護体制強化加算", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["63"] },
+  kango_system_strength_1: { exclusiveSet: "kango_system_strength", label: "看護体制強化加算(Ⅰ)", itemCodesByServiceType: { "13": ["134010"] } },
+  kango_system_strength_2: { exclusiveSet: "kango_system_strength", label: "看護体制強化加算(Ⅱ)", itemCodesByServiceType: { "13": ["134005"] } },
+  kango_system_strength_yobo: { label: "介護予防訪問看護の看護体制強化加算", itemCodesByServiceType: { "63": ["634005"] } },
   kango_oral_link: { label: "口腔連携強化加算", itemCodesByServiceType: {}, filingOnlyServiceTypes: ["13", "63"] },
   tokubetsu_chiiki: { label: "特別地域加算", itemCodesByServiceType: {} },
   chusankan_shokibo: { label: "中山間地域等における小規模事業所加算", itemCodesByServiceType: {} },
@@ -531,6 +555,8 @@ export const billingProfileInputSchema = z.object({
   designationKind: z.enum(designationKinds).default("honai"),
   designationValidUntil: z.string().date().optional().nullable(),
   /** 請求先の国保連の電話（数字とハイフン・伝送管理に出す。職員が手で入れる） */
+  iryoStationCode: z.string().regex(/^[0-9]{7}$/).nullish(),
+  iryoPrefectureCode: z.string().regex(/^(0[1-9]|[1-3][0-9]|4[0-7])$/).nullish(),
   kokuhorenPhone: z.string().trim().max(20).regex(/^[0-9][0-9-]*$/).optional().nullable(),
   /** 請求先の国保連のページの URL（http(s) だけ・伝送管理に出す。職員が手で入れる） */
   kokuhorenUrl: z.string().trim().max(500).url().regex(/^https?:\/\//).optional().nullable(),
@@ -540,6 +566,7 @@ export type BillingProfileInput = z.infer<typeof billingProfileInputSchema>;
 
 export const saveAdditionFilingSchema = z
   .object({
+    acceptanceNumber: z.string().trim().max(100).nullish(),
     additionGroup: z.enum(additionGroups),
     filedAt: z.string().date().optional().nullable(),
     acceptedAt: z.string().date("acceptedAt は YYYY-MM-DD 形式です"),
@@ -557,6 +584,7 @@ export type SaveAdditionFilingInput = z.infer<typeof saveAdditionFilingSchema>;
  */
 export const updateAdditionFilingSchema = z
   .object({
+    acceptanceNumber: z.string().trim().max(100).nullish(),
     filedAt: z.string().date("filedAt は YYYY-MM-DD 形式です").optional().nullable(),
     acceptedAt: z.string().date("acceptedAt は YYYY-MM-DD 形式です").optional(),
     notes: z.string().max(1000).optional().nullable(),
@@ -599,9 +627,10 @@ export function deriveBillableUntilIso(endMonth: string, billableFromIso: string
  * （`itemCodesByServiceType` が空・`filingOnlyServiceTypes` なし）は常に残す。種別が分からない（null）ときは絞らない。
  */
 export function additionGroupsForServiceType(serviceTypeCode: string | null): AdditionGroup[] {
-  if (!serviceTypeCode) return [...additionGroups];
+  if (!serviceTypeCode) return additionGroups.filter((g) => filingRuleForGroup(g) !== "iryo");
   return additionGroups.filter((g) => {
     const info = ADDITION_GROUP_CATALOG[g];
+    if ("iryo" in info.itemCodesByServiceType) return serviceTypeCode === "13" || serviceTypeCode === "63";
     return serviceTypeCode in info.itemCodesByServiceType
       || (info.filingOnlyServiceTypes?.includes(serviceTypeCode) ?? false)
       || (Object.keys(info.itemCodesByServiceType).length === 0 && !info.filingOnlyServiceTypes);
@@ -712,7 +741,11 @@ export type TransitionShoguFilingInput = z.infer<typeof transitionShoguFilingSch
 /**
  * 算定開始日ルールの分類（Phase A 通所介護は 'homon_tsusho' のみ実使用）。
  */
-export const billableFromRules = ["homon_tsusho", "shisetsu"] as const;
+export const billableFromRules = ["homon_tsusho", "shisetsu", "iryo"] as const;
+export function filingRuleForGroup(group: string): BillableFromRule {
+  return group.startsWith("iryo_") ? "iryo" : "homon_tsusho";
+}
+
 export type BillableFromRule = (typeof billableFromRules)[number];
 
 export function deriveBillableFromIso(acceptedAtIso: string, rule: BillableFromRule): string | null {
@@ -722,6 +755,14 @@ export function deriveBillableFromIso(acceptedAtIso: string, rule: BillableFromR
   const month = Number(m[2]) - 1;
   const day = Number(m[3]);
 
+  if (rule === "iryo") {
+    const first = new Date(Date.UTC(year, month, 1));
+    while ([0, 6].includes(first.getUTCDay()) || isJpHoliday(first.toISOString().slice(0, 10))
+      || (month === 0 && first.getUTCDate() <= 3)) {
+      first.setUTCDate(first.getUTCDate() + 1);
+    }
+    return new Date(Date.UTC(year, month + (day === first.getUTCDate() ? 0 : 1), 1)).toISOString().slice(0, 10);
+  }
   const targetMonth =
     rule === "homon_tsusho"
       ? month + (day <= 15 ? 1 : 2)
@@ -756,12 +797,14 @@ export const kohiCertificateInputSchema = z.object({
   recipientNumber: recipientNumberSchema,
   benefitRate: z.number().int().min(0).max(100).optional().nullable(),
   copayAmount: z.number().int().nonnegative().optional().nullable(),
-  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(1),
+  appliesTo: z.enum(["kaigo", "iryo", "both"]).default("kaigo"),
+  ...iryoKohiRuleInputShape,
   validFrom: z.string().date("validFrom は YYYY-MM-DD 形式です"),
   validUntil: z.string().date().optional().nullable(),
   memo: z.string().max(2000).optional().nullable(),
 });
-export type KohiCertificateInput = z.infer<typeof kohiCertificateInputSchema>;
+export type KohiCertificateInput = z.input<typeof kohiCertificateInputSchema>;
 
 export const paymentNoticeInputSchema = z.object({
   facilityId: z.string().uuid("facilityId は UUID 形式です"),
@@ -1166,7 +1209,7 @@ export type ListNursingBillingMonthQuery = z.infer<typeof listNursingBillingMont
  * POST /claims/nursing-billing/clients/:clientId/confirm — 介護（提供票）と医療（医療の月の確定）をまとめて確定する。
  * dryRun = チェックだけ（確定しない）。
  */
-export const NURSING_MONTHLY_ADDITION_KEYS = ["emergency", "special_management", "initial", "discharge_guidance"] as const;
+export const NURSING_MONTHLY_ADDITION_KEYS = ["emergency", "special_management", "initial", "discharge_guidance", "terminal", "kaigo_renkei", "system_strength"] as const;
 export type NursingMonthlyAdditionKey = (typeof NURSING_MONTHLY_ADDITION_KEYS)[number];
 
 /** 当月だけ手動追加できる月次加算。金額・単位は入力せず、その月のマスタを使う。 */
@@ -1305,3 +1348,214 @@ export function additionFilingIsRegistrationOnly(group: AdditionGroup, serviceTy
   const types = ADDITION_GROUP_CATALOG[group].filingOnlyServiceTypes;
   return !!types && (serviceTypeCode === null || types.includes(serviceTypeCode));
 }
+
+/** 医療保険資格。番号は先頭ゼロを保持する。 */
+export const iryoHokenRegistrationInputSchema = z.object({
+  insurerNumber: z.string().regex(/^(?:\d{6}|\d{8})$/, "保険者番号は6桁または8桁です"),
+  cardSymbol: z.string().max(100).nullable().optional(),
+  cardNumber: z.string().max(100).nullable().optional(),
+  edaban: z.string().regex(/^\d{2}$/).nullable().optional(),
+  insuredRelation: z.enum(["self", "family"]),
+  benefitRatio: z.union([z.literal(70), z.literal(80), z.literal(90), z.literal(100)]),
+  elderlyCopayRatio: z.union([z.literal(10), z.literal(20), z.literal(30)]).nullable().optional(),
+  validFrom: z.string().date(),
+  validUntil: z.string().date().nullable().optional(),
+  source: z.enum(["manual", "ocr", "onshi"]).default("manual"),
+  verifiedOn: z.string().date().nullable().optional(),
+});
+export type IryoHokenRegistrationInput = z.infer<typeof iryoHokenRegistrationInputSchema>;
+export const iryoLimitCertificateInputSchema = z.object({
+  kind: z.enum(["gendogaku", "gendogaku_genmen", "tokutei_shippei"]),
+  incomeClass: z.enum(["ア", "イ", "ウ", "エ", "オ", "現役並みⅠ", "現役並みⅡ", "現役並みⅢ", "一般", "低所得Ⅰ", "低所得Ⅱ"]).nullable().optional(),
+  monthlyCapYen: z.union([z.literal(10000), z.literal(20000)]).nullable().optional(),
+  validFrom: z.string().date(),
+  validUntil: z.string().date().nullable().optional(),
+});
+export type IryoLimitCertificateInput = z.infer<typeof iryoLimitCertificateInputSchema>;
+/** 登録済みの保険者番号から提出先を導く。未検証の番号は推測しない。 */
+export function iryoClaimDestination(insurerNumber: string): "kokuhoren" | "shiharai_kikin" {
+  if (!/^(?:\d{6}|\d{8})$/.test(insurerNumber)) throw new Error("Invalid medical insurer number");
+  return insurerNumber.length === 6 || insurerNumber.startsWith("39") ? "kokuhoren" : "shiharai_kikin";
+}
+
+/** monthBasis=billing は前月分と、未割当の確定済み月遅れを返す。既定は提供月。 */
+export const listMedicalReceiptsQuerySchema = listNursingBillingMonthQuerySchema.extend({
+  monthBasis: z.enum(["service", "billing"]).optional(),
+});
+export interface IryoReceiptSummary {
+  cardSymbol: string | null;
+  cardNumber: string | null;
+  kohiRecipientNumber: string | null;
+  claimTarget: "target" | "excluded" | null;
+  exportedAt: string | null;
+  month: string;
+  batchId: string | null;
+  claimKind: string;
+  clientKana: string | null;
+  insurerNumber: string | null;
+  insuranceCategory: "shaho" | "kokuho" | "kouki" | "kohi";
+  benefitRatio: number | null;
+  kohiCategories: string[];
+  id: string;
+  clientId: string;
+  clientName: string | null;
+  status: string;
+  destination: string;
+  totalYen: number | null;
+  insurerYen: number | null;
+  copayYen: number | null;
+  findingCodes: string[];
+}
+
+export type ListMedicalReceiptsQuery = z.infer<typeof listMedicalReceiptsQuerySchema>;
+export const listMedicalReturnsQuerySchema = z.object({
+  facilityId: z.string().uuid(),
+  includeMatched: z.boolean().optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+});
+export const createMedicalBatchSchema = listNursingBillingMonthQuerySchema.extend({
+  destination: z.enum(["shiharai_kikin","kokuhoren"]),
+  batchKind: z.enum(["primary","resubmit"]).default("primary"),
+  /** 指定したときはこの明細だけを割り当てる。省略は従来の全件。 */
+  receiptIds: z.array(z.string().uuid()).min(1).max(1000).optional(),
+});
+export const recordMedicalReturnSchema = z.object({
+  returnedOn: z.string().date(), searchNumber: z.string().regex(/^\d{17,30}$/),
+  returnKind: z.enum(["administrative","review"]), reasonCode: z.string().regex(/^[0-9A-Za-z]{1,5}$/).nullish(),
+});
+export const assignLateMedicalReceiptsSchema=z.object({receiptIds:z.array(z.string().uuid()).min(1).max(1000)});
+/**
+ * GET /claims/iryo/monthly-settings — 月の設定（自己負担上限額管理票）の取得。
+ * 上限を他の医療機関・薬局と合算する公費ごとに、その月の管理票の記入を返す。
+ */
+export const iryoMonthlySettingsQuerySchema = z.object({
+  facilityId: z.string().uuid(),
+  clientId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
+export type IryoMonthlySettingsQuery = z.infer<typeof iryoMonthlySettingsQuerySchema>;
+
+/**
+ * PUT /claims/iryo/monthly-settings — 管理票の記入を保存する（公費の受給者証 1 枚・月 1 行で上書き）。
+ * 未確認に戻すときは sheetPresented=false（行は消さない）。
+ */
+export const saveIryoMonthlySettingSchema = iryoMonthlySettingsQuerySchema.extend({
+  kohiCertificateId: z.string().uuid(),
+  sheetPresented: z.boolean(),
+  /** 当ステーションの徴収前の、他機関を含む当月の累積額（円）。管理票が無い・見ていないときは null */
+  otherProviderCumulativeYen: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  /** いつ時点: 管理票を確かめ、この日までの記載を写した日（JST）。累積額があるときは必須 */
+  asOfDate: z.string().date().nullable().optional().default(null),
+  /** 当ステーションの徴収前に上限に達していたか */
+  capReachedBefore: z.boolean().default(false),
+  note: z.string().max(500).nullable().optional(),
+}).superRefine((data, ctx) => {
+  if (data.otherProviderCumulativeYen != null && data.asOfDate === null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["asOfDate"], message: "累積額を入力するときは、いつ時点かを指定してください" });
+  }
+  if (data.asOfDate !== null && data.asOfDate > jstToday()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["asOfDate"], message: "管理票を確かめた日は今日以前を指定してください" });
+  }
+});
+export type SaveIryoMonthlySettingInput = z.input<typeof saveIryoMonthlySettingSchema>;
+
+export const importMedicalReturnSchema=z.object({facilityId:z.string().uuid(),stagedId:z.string().uuid(),returnedOn:z.string().date()});
+export const matchMedicalReturnSchema=z.object({facilityId:z.string().uuid(),receiptId:z.string().uuid()});
+
+/** 各操作を受け付ける医療請求バッチの状態。 */
+export const IRYO_BATCH_ACTIONS = {
+  confirm: ["open"],
+  export: ["locked", "exported"],
+  submit: ["exported"],
+  withdraw: ["submitted"],
+  void: ["open", "locked"],
+} as const;
+
+/** UKE の月次要約・訪問場所。未入力の臨床事実を推測して補わない。 */
+export const exportMedicalBatchSchema = z.object({
+  useSavedValues: z.boolean().optional(),
+  receipts: z.array(z.object({
+    receiptId: z.string().uuid(),
+    condition: z.string().trim().min(1).max(2400),
+    visitStartDate: z.string().date(),
+    visitPlace: z.enum(["01", "11", "12", "13", "14", "15", "16", "17", "18", "99"]),
+    visitPlaceText: z.string().trim().max(130).optional(),
+  }).strict()).min(1).max(10000),
+}).strict().superRefine((value, ctx) => {
+  if (new Set(value.receipts.map(r => r.receiptId)).size !== value.receipts.length)
+    ctx.addIssue({ code: "custom", path: ["receipts"], message: "明細が重複しています。" });
+  value.receipts.forEach((r, i) => {
+    if (r.visitPlace === "99" && !r.visitPlaceText)
+      ctx.addIssue({ code: "custom", path: ["receipts", i, "visitPlaceText"], message: "その他の訪問場所を入力してください。" });
+  });
+});
+export type ExportMedicalBatchInput = z.infer<typeof exportMedicalBatchSchema>;
+
+/** UKE と同じ場所の集合・長さを使う（出力契約は変えない）。 */
+export const iryoVisitPlacesQuerySchema = z.object({
+  facilityId: z.string().uuid(),
+  clientId: z.string().uuid(),
+});
+export const saveIryoVisitPlaceSchema = iryoVisitPlacesQuerySchema.extend({
+  effectiveFrom: z.string().date(),
+  placeCode: exportMedicalBatchSchema.shape.receipts.element.shape.visitPlace,
+  placeText: z.string().trim().max(130).nullable().optional(),
+}).superRefine((v, ctx) => {
+  if (v.placeCode === "99" && !v.placeText)
+    ctx.addIssue({ code: "custom", path: ["placeText"], message: "場所を入力してください。" });
+});
+export type IryoVisitPlacesQuery = z.infer<typeof iryoVisitPlacesQuerySchema>;
+export type SaveIryoVisitPlaceInput = z.infer<typeof saveIryoVisitPlaceSchema>;
+export interface IryoVisitPlace {
+  id: string;
+  effectiveFrom: string;
+  placeCode: ExportMedicalBatchInput["receipts"][number]["visitPlace"];
+  placeText: string | null;
+}
+export interface IryoVisitPlaceHistory {
+  clientName: string;
+  entries: IryoVisitPlace[];
+}
+export const saveIryoStatementSchema = z.object({
+  receiptId: z.string().uuid(),
+  condition: z.string().trim().max(2400).nullable(),
+  expectedCondition: z.string().max(2400).nullable(),
+}).strict();
+export type SaveIryoStatementInput = z.infer<typeof saveIryoStatementSchema>;
+
+export interface IryoUkeDefault {
+  totalYen?: number | null;
+  destination?: string;
+  insuranceRows?: { label: string; payerNumber: string; cardNumber: string; days: number; copayYen: number | null }[];
+  conditionOverride?: string | null;
+  editable?: boolean;
+  receiptId: string;
+  clientId: string;
+  clientName: string;
+  serviceMonth: string;
+  insuranceLabel: string;
+  condition: { text: string | null; source: "report" | "report_previous_month" | null; reportMonth: string | null; draft: boolean };
+  visitStartDate: { date: string | null; source: "intake" | "first_visit" | null };
+  visitPlace: { code: IryoVisitPlace["placeCode"]; text: string | null; source: "setting" | "default" };
+}
+export interface IryoUkeDefaults {
+  facilityId: string;
+  clinicalReadable: boolean;
+  receipts: IryoUkeDefault[];
+}
+
+/** 療養費明細書。problem が null の値は提出用 UKE のレコードと同じ。 */
+export interface IryoStatementView {
+  receiptId: string;
+  problem: string | null;
+  receiptType: { code: string; label: string } | null;
+  station: { name: string; code: string | null; prefectureCode: string | null; address: string | null; phone: string | null } | null;
+  person: { sex: "1" | "2" | null; birthDate: string | null; benefitRatioPercent: number | null; copayClass: { code: string; label: string } | null; specialCodes: { code: string; label: string }[] };
+  payers: { order: number; label: string; payerNumber: string; recipient: string; days: number; totalYen: number; copayYen: number | null }[];
+  institutions: { prefecture: string; scoreTable: string; code: string; name: string; doctor: string; lastReport: string | null }[];
+  instructions: { kind: string; label: string; from: string; until: string }[];
+  /** 臨床の閲覧権限がなければ null。 */
+  conditions: { gaf: { score: number; date: string } | null; indicators: string[]; diseases: { code: string; name: string }[] } | null;
+}
+
+export const iryoStatementViewParamsSchema = z.object({ id: z.string().uuid() });

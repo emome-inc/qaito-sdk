@@ -1,6 +1,10 @@
 "use client";
 
 import { KANA_ROWS, type KanaRow } from "./kana";
+import { ToggleChips } from "./ToggleChips";
+
+/** 「すべて」の札の値（行の名前と重ならない） */
+const ALL = "__all__";
 
 type FilterProps = {
   mode?: "filter";
@@ -25,19 +29,19 @@ export function KanaRowFilter(props: FilterProps | JumpProps) {
   if (props.mode === "jump") {
     const { available, onJump, label = "五十音で行へ移る" } = props;
     return (
-      <nav className="bf-kana-rows" aria-label={label}>
+      <nav className="bf-chips bf-kana-rows" data-size="md" aria-label={label}>
         {KANA_ROWS.map((row) => {
           const has = available.has(row);
           return (
             <button
               key={row}
               type="button"
-              className="bf-kana-rows__btn"
+              className="bf-chips__btn"
               aria-label={has ? `${row}行へ移る` : `${row}行はありません`}
               disabled={!has}
               onClick={() => onJump(row)}
             >
-              {row}
+              <span className="bf-chips__face">{row}</span>
             </button>
           );
         })}
@@ -46,25 +50,15 @@ export function KanaRowFilter(props: FilterProps | JumpProps) {
   }
   const { value, onChange, label = "頭文字で絞り込み" } = props;
   return (
-    <div className="bf-kana-rows" role="group" aria-label={label}>
-      <button type="button" className="bf-kana-rows__btn" aria-pressed={value === null} onClick={() => onChange(null)}>
-        すべて
-      </button>
-      {KANA_ROWS.map((row) => {
-        const active = value === row;
-        return (
-          <button
-            key={row}
-            type="button"
-            className="bf-kana-rows__btn"
-            aria-pressed={active}
-            aria-label={`${row}行`}
-            onClick={() => onChange(active ? null : row)}
-          >
-            {row}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleChips
+      className="bf-kana-rows"
+      label={label}
+      value={[value ?? ALL]}
+      onChange={(next) => {
+        const row = next.find((v) => v !== ALL);
+        onChange(row ? (row as KanaRow) : null);
+      }}
+      options={[{ value: ALL, label: "すべて" }, ...KANA_ROWS.map((row) => ({ value: row, label: row, ariaLabel: `${row}行` }))]}
+    />
   );
 }

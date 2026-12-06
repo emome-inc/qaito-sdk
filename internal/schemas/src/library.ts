@@ -814,6 +814,8 @@ export type LibraryNodeCapabilities = {
   manageNames: boolean;
   /** 複製の元にできるか */
   copy: boolean;
+  /** 外部共有のリンクを作る・更新できるか（その置き場に書ける人・公開のページだけ。止めるのは別 = 置き場の人なら誰でも） */
+  share: boolean;
 };
 
 /** 1 件を開いたときの形（本文・できること・非公開の根の題名〔中の子のとき「〇〇に従う」に使う〕） */
@@ -928,13 +930,18 @@ export type LibraryAsset = {
 export type LibraryAssetUrl = { url: string; expiresAt: string };
 
 /** 公式のノード（組織を持たない・公開 / 非公開と版を持たない） */
-export type LibraryOfficialNode = Omit<LibraryNode, "area" | "facilityId" | "visibility" | "accessRootId" | "versionNo" | "templatePageId"> & {
+export type LibraryOfficialNode = Omit<LibraryNode, "area" | "facilityId" | "visibility" | "accessRootId" | "versionNo" | "templatePageId" | "isHome"> & {
   helpKey: string | null;
+  /** 公式のトップページ（1 つだけ・blocks・木に出さない・題名は固定・移す / 消すは不可） */
+  isHome: boolean;
 };
 export type LibraryOfficialNodeWithBody = LibraryOfficialNode & { body: string };
 
-/** 公式の木 */
+/** 公式の木（トップページは出さない） */
 export type LibraryOfficialTree = { nodes: LibraryOfficialNode[] };
+
+/** 公式のトップページ。まだ無ければ node は null。`canEdit` は呼んだ人が公式を書けるか（運営の組織の管理者） */
+export type LibraryOfficialHome = { node: LibraryOfficialNodeWithBody | null; canEdit: boolean };
 
 /** ヘルプキー → 開く先 */
 export type LibraryHelpTarget = { title: string; url: string };
@@ -1079,17 +1086,27 @@ export const createLibraryOfficialNodeSchema = z
   });
 export type CreateLibraryOfficialNodeInput = z.infer<typeof createLibraryOfficialNodeSchema>;
 
-/** 公式のノードを直す（保存したらすぐ反映） */
-export const updateLibraryOfficialNodeSchema = z
-  .object({
-    title: title.optional(),
-    icon: nodeIcon.nullable().optional(),
-    format: z.enum(libraryOfficialPageFormatValues).optional(),
-    body: officialBody.optional(),
-    helpKey: helpKey.nullable().optional(),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "変える項目がありません" });
+const officialNodePatch = z.object({
+  title: title.optional(),
+  icon: nodeIcon.nullable().optional(),
+  format: z.enum(libraryOfficialPageFormatValues).optional(),
+  body: officialBody.optional(),
+  helpKey: helpKey.nullable().optional(),
+});
+const changesSomething = (v: object) => Object.entries(v).some(([k, x]) => k !== "expectedUpdatedAt" && x !== undefined);
+
+/** 公式のノードを直す（Platform Admin の画面。保存したらすぐ反映） */
+export const updateLibraryOfficialNodeSchema = officialNodePatch.refine(changesSomething, { message: "変える項目がありません" });
 export type UpdateLibraryOfficialNodeInput = z.infer<typeof updateLibraryOfficialNodeSchema>;
+
+/**
+ * 公式のノードを直す（REST・ツール・SDK。運営の組織の管理者）。版の履歴が無く全組織にすぐ出るので、読んだ時点の `updatedAt` が要る
+ * （違えば CONFLICT・後から書いた人が先の保存を黙って上書きしない）
+ */
+export const updateLibraryOfficialNodeApiSchema = officialNodePatch
+  .extend({ expectedUpdatedAt: z.string().datetime({ offset: true }) })
+  .refine(changesSomething, { message: "変える項目がありません" });
+export type UpdateLibraryOfficialNodeApiInput = z.infer<typeof updateLibraryOfficialNodeApiSchema>;
 
 export const moveLibraryOfficialNodeSchema = moveLibraryNodeSchema;
 export type MoveLibraryOfficialNodeInput = MoveLibraryNodeInput;

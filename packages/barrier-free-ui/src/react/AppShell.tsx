@@ -66,6 +66,7 @@ export function AppShell({
         onClickCapture={(e) => {
           if (!drawerOpen) return;
           const el = e.target as HTMLElement | null;
+          if (el?.closest(".bf-sidebar__expander")) return;
           if (el?.closest("a,button")) setDrawerOpen(false);
         }}
       >

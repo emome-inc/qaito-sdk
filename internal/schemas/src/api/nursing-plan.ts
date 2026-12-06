@@ -126,9 +126,9 @@ export const createNursingPlanApiSchema = z.object({
   hygieneMaterials: z.string().max(NURSING_PLAN_LIMITS.hygieneMaterials).optional(),
   ptJointType: z.enum(nursingPtJointTypes).default("none"),
   authorNurseId: z.string().guid().optional(),
-  clientConsentAt: z.string().date().optional(),
+  clientConsentAt: z.string().date().nullable().optional(),
   familyConsentAt: z.string().date().optional(),
-  deliveredAt: z.string().date().optional(),
+  deliveredAt: z.string().date().nullable().optional(),
   submittedToDoctorAt: z.string().date().optional(),
   memo: z.string().max(NURSING_PLAN_LIMITS.memo).optional(),
 });

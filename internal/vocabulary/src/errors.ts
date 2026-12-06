@@ -34,29 +34,29 @@ export const ERROR_MESSAGES = {
   clientNotFound: "利用者が見つかりません",
   /** 記録（保険者の登録・介護記録・請求など）が付いた利用者は物理削除できない（外部キー） */
   clientHasRecords: "記録がある利用者は削除できません。利用終了にしてください。",
-  /** 確定した訪問看護記録書Ⅱ（法定記録）に添付された利用者書類は消さない。日付は訪問日（YYYY-MM-DD） */
+  /** 確定済みの訪問看護記録書Ⅱ（法定記録）に添付された利用者書類は消さない。日付は訪問日（YYYY-MM-DD） */
   documentInFinalNursingRecord: (visitDates: readonly string[]): string =>
-    `確定した記録書Ⅱ（${visitDates.join("・")} の訪問）に添付されているため削除できません。記録書Ⅱを下書きに戻してから削除してください。`,
+    `確定済みの記録書Ⅱ（${visitDates.join("・")}の訪問）に添付されているため削除できません。記録書Ⅱを下書きに戻してから削除してください。`,
   /** 記録書Ⅱに添付されていて、外せなかった（記録書Ⅱの権限が無い・削除済みの記録書Ⅱ） */
   documentInNursingRecord: "記録書Ⅱに添付されているため削除できません。記録書Ⅱから外してから削除してください。",
   provisionMonthConfirmed: "提供票の実績を確定した月です。提供票の確定を取り消してから直してください",
-  /** 訪問看護の担当の職種が、職員台帳の資格と合わない（schedule の `visit_provider_qualification`） */
-  visitProviderQualificationMismatch: "職員台帳の資格と違う職種は入れられません。職員台帳を確認してください",
+  /** 訪問看護の担当の職種が、従業員台帳の資格と合わない（schedule の `visit_provider_qualification`） */
+  visitProviderQualificationMismatch: "従業員台帳の資格と違う職種は入れられません。従業員台帳を確認してください",
   iryoMonthConfirmed: "医療の実績を確定した月です。確定を取り消してから直してください",
   /** 実績を確定した月（医療の月の確定・提供票の実績の確定）の訪問看護記録書Ⅱは書けない。確定の取り消しが先（clinical-record） */
   nursingRecordMonthConfirmed: "実績を確定した月の記録書Ⅱです。確定を取り消してから直してください",
-  /** 記録書Ⅱを提出していない実施済みの訪問がある月は、医療の実績を確定させない（件数だけ伝える） */
+  /** 記録書Ⅱを確定していない実施済みの訪問がある月は、医療の実績を確定させない（件数だけ伝える） */
   iryoRecordsNotSubmitted: (count: number): string =>
-    `記録書Ⅱを提出していない実施済みの訪問が ${count} 件あるため、確定できません`,
+    `記録書Ⅱを確定していない実施済みの訪問が ${count} 件あるため、確定できません`,
   /** 予定のままの医療の訪問がある月は確定させない（確定後はその訪問を実績にできないため。件数だけ伝える） */
   iryoVisitsStillScheduled: (count: number): string =>
     `予定のままの医療の訪問が ${count} 件あるため、確定できません。実施か中止を付けてから確定してください`,
   /** 保険の手の直しは訪問看護（13 / 63）の訪問だけ */
   visitInsuranceNotAdjustable: "保険を変更できるのは訪問看護の訪問だけです",
   createFailed: "作成に失敗しました",
-  ocrFailed: "OCR処理中にエラーが発生しました",
-  ocrResultUnavailable: "OCRの結果を取得できませんでした",
-  ocrParseFailed: "OCR結果の解析に失敗しました",
+  ocrFailed: "書類の読み取り中にエラーが発生しました。時間をおいて再度お試しください。",
+  ocrResultUnavailable: "書類の読み取り結果を取得できませんでした",
+  ocrParseFailed: "書類の読み取り結果を解析できませんでした",
   ocrFileTooLarge:
     "ファイルが大きすぎて読み取れません。PDF などは 20MB まで、写真は 1 枚 3.75MB までです。PDF はページを分けるか、写真で撮り直してください。",
   aiDraftFailed: "AI素案生成中にエラーが発生しました",
@@ -67,8 +67,8 @@ export const ERROR_MESSAGES = {
   aiBusy: "AI の利用が集中しています。少し待って再試行してください。",
   /** 組織の AI の利用上限（日次予算・契約の月の上限）に達したとき。AI だけを止め、手での入力は続けられる */
   aiQuota: "AI の利用上限に達したため、AI は使えません。手で入力できます。",
-  /** 帳票の欄に入る字数を超えた欄があるとき（訪問看護の帳票。欄の名前を「・」でつないで渡す） */
-  paperCharsOver: (labels: string): string => `${labels}が帳票の欄に入る字数を超えています。短くしてから保存してください。`,
+  /** 帳票の欄に入る文字数を超えた欄があるとき（訪問看護の帳票） */
+  paperCharsOver: (labels: string): string => `${labels}が帳票の文字数上限を超えています。短くしてから保存してください。`,
   fileTooLarge: "ファイルサイズが大きすぎます（15MB以下にしてください）",
   fileTypeNotAllowed: "許可されていないファイル形式です",
   fileMagicByteInvalid: "ファイルの形式が正しくありません",
