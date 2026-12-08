@@ -2235,7 +2235,7 @@ export type CustomerClientOverview = {
 
 export type DevicePushToken = {
   id: string;
-  platform: "ios" | "android";
+  platform: "ios" | "android" | "web";
   device_token: string;
   sns_endpoint_arn: string | null;
   app_version: string | null;
@@ -2246,7 +2246,8 @@ export type DevicePushToken = {
 export type RegisterPushTokenInput = {
   /** どのアプリの通知先か（組み込みの外部アプリのキー。api は `BUILTIN_EXTERNAL_APP_KEY_LIST` の全部を受ける）。同じ端末のアプリごとに分けて登録する */
   app_key: import("@qaito/schemas/external-apps").BuiltinExternalAppKey;
-  platform: "ios" | "android";
+  /** `web` はブラウザの Web Push（`device_token` は購読のエンドポイントの URL・許可した push service だけ） */
+  platform: "ios" | "android" | "web";
   device_token: string;
   app_version?: string;
 };
@@ -2254,6 +2255,8 @@ export type RegisterPushTokenInput = {
 export type RegisterPushTokenResult = {
   id: string;
   sns_endpoint_arn: string | null;
+  /** 通知の鍵（`qaito_npk_…`）。この行に有効な鍵が無かったときだけ・生の値はこの 1 回だけ。端末の共有の Keychain に置く */
+  preview_key?: string;
 };
 
 /** 自分の push トークンをすべて失効させた件数（全製品・全端末） */
@@ -11477,7 +11480,8 @@ export type AccessControlMemberGroup = {
 /** メンバー（ルートアカウントは含まない） */
 export type AccessControlMember = {
   id: string;
-  email: string;
+  /** 連絡先のメール（任意。無ければ null） */
+  email: string | null;
   name: string;
   login_id: string;
   created_at: string;
@@ -11488,6 +11492,8 @@ export type AccessControlMember = {
   user_group_members: AccessControlMemberGroup[];
   /** 所属事業所（必須。空は直す必要のある人か、組織に有効な事業所がまだ無い間だけ） */
   facilities: { facility_id: string; name: string; is_default: boolean }[];
+  /** 組織の管理者（人に付けた管理者。ルートは一覧に出ない） */
+  is_admin: boolean;
   /** 所属事業所が 0 件で直す必要がある（組織に有効な事業所があり、アーカイブされていない） */
   facility_missing: boolean;
   /** `facility_missing` の人だけ: 職員台帳の今の主の発令の事業所（所属にする候補）。ほかは null */
@@ -11583,7 +11589,7 @@ export type AccessControlChangePlan = {
   row_results: { index: number; result: "applied" | "failed" | "not_run" }[] | null;
   actionable: true | { reason: "stale" | "expired" | "decided" };
   diff: { member: { id: string; name: string; archived: boolean }; gains: AccessChangeDelta; losses: AccessChangeDelta }[];
-  refused: { index: number | null; reason: "not_found" | "not_grantable" | "not_pillar" | "self_elevation" | "sensitive" | "default_not_in_set" | "no_console_left" }[];
+  refused: { index: number | null; reason: "not_found" | "not_grantable" | "not_pillar" | "self_elevation" | "sensitive" | "default_not_in_set" | "pillars_retired" }[];
   /** 承認の画面（権限を上げる行を含む承認待ちの案だけ） */
   approval_url: string | null;
 };
@@ -13358,6 +13364,7 @@ export type ListMessageChannelsQuery = {
   /** 事業所で絞る（「組織共通 + その事業所 + DM」だけ。事業所の範囲の外の事業所は 403 NOT_IN_FACILITY） */
   facilityId?: string;
   includeArchived?: boolean;
+  /** 省くと見える物を全部（安全の上限 1,000・超えたら has_more）。渡すときは 200 まで */
   limit?: number;
   offset?: number;
 };
@@ -13375,6 +13382,20 @@ export type CreateMessageChannelInput = {
 
 /** 事業所で絞るクエリ（GET /message/activity・/message/unread-summary。省くと絞らない） */
 export type MessageFacilityFilterQuery = { facilityId?: string };
+/** GET /message/push-previews の問い（`sub` = このブラウザの購読の行の ID・`since` は ISO。10 分より前は切る） */
+/** `sub` = このブラウザの購読の行の ID（在れば持ち主を照合）。無ければ照合せず本人の未読だけ（デスクトップの殻の中のページ） */
+export type MessagePushPreviewsQuery = { sub?: string; since?: string };
+/** Web Push の通知 1 件（文はスマホの通知の拡張と同じ組み立て） */
+export type MessagePushPreviewItem = {
+  messageId: string;
+  channelId: string;
+  parentId: string | null;
+  title: string;
+  subtitle: string | null;
+  body: string;
+};
+/** `mismatch` = 購読の行の持ち主が呼んだ人でない（行は失効済み。ブラウザは購読を解除して通知を閉じる） */
+export type MessagePushPreviews = { items: MessagePushPreviewItem[]; more: number; mismatch: boolean };
 /** GET /message/directory の絞り（`channelId` はそのチャンネルで名指しのメンションになる人だけ・外された人は出ない） */
 export type MessageDirectoryQuery = { facilityId?: string; channelId?: string };
 
@@ -13526,7 +13547,11 @@ export type MessageMessage = MessageMessageRow & {
   thread: MessageThreadSummary | null;
   /** 「チャンネルにも投稿」した返信に付く親投稿の冒頭（それ以外は null）。親が削除済みなら excerpt は null */
   parentPreview: MessageParentPreview | null;
+  /** 本文の中の Qaito の URL のカード（一覧と 1 件の口だけ・見る人の権限で引く。引けなかった URL は載らない） */
+  linkCards?: MessageLinkCard[];
 };
+/** 投稿の中の URL のカード 1 つ（アプリの名前 → 題 → 説明） */
+export type MessageLinkCard = import("@qaito/schemas/message").MessageLinkCard;
 
 export type MessageThreadSummary = { lastReplyAt: string | null; participants: { id: string; name: string | null }[] };
 export type MessageParentPreview = {
@@ -13822,7 +13847,11 @@ export type MessageDirectoryUser = {
 
 /** GET /message/threads のクエリ */
 /** facilityId を渡すと、選んだ事業所の面（組織共通 + その事業所 + DM）に絞る（範囲の外は 403 NOT_IN_FACILITY） */
-export type ListMessageThreadsQuery = { limit?: number; offset?: number; facilityId?: string };
+/** includeReplies を付けると親と返信の頭を同梱する（1 ページ 10 本まで・返信は直近 3 件か、最初の未読から 20 件まで） */
+export type ListMessageThreadsQuery = { limit?: number; offset?: number; facilityId?: string; includeReplies?: boolean };
+
+/** POST /message/threads/read（自分のスレッドの既読をまとめて進める・20 本まで・見えない ID は黙って飛ばす） */
+export type MarkMessageThreadsReadInput = { parentIds: string[] };
 
 /** GET /message/threads の 1 行（親投稿 + 返信集計 + 自分の既読） */
 export type MessageThreadListItem = {
@@ -13841,7 +13870,18 @@ export type MessageThreadListItem = {
   actualReplyCount: number;
   lastReadAt: string | null;
   hasUnread: boolean;
+  /** includeReplies のときだけ: 親の投稿（チャンネルの投稿と同じ形） */
+  parent?: MessageMessage;
+  /** includeReplies のときだけ: 返信の頭（古い順） */
+  replies?: MessageMessage[];
+  /** includeReplies のときだけ: replies に入らなかった返信の数 */
+  hiddenReplyCount?: number;
+  /** includeReplies のときだけ: 親と返信のうちピン留めされている物（チャンネルのピンの一覧と同じ出どころ） */
+  pins?: MessageThreadPin[];
 };
+
+/** スレッドの画面の投稿のピン留め（だれが留めたか） */
+export type MessageThreadPin = { messageId: string; pinnedBy: string | null; pinnedByName: string | null };
 
 /** GET /message/reminders のクエリ（既定 open） */
 /** facilityId を渡すと、選んだ事業所の面に絞る（投稿に紐づかないメモは常に出す） */

@@ -151,6 +151,7 @@ export type BuiltinExternalAppDef = {
   readonly activationScopes?: { readonly admin: readonly string[]; readonly member: readonly string[] };
   readonly moduleUses?: Readonly<Record<string, readonly ("read" | "write")[]>>;
   readonly mobile?: BuiltinExternalAppMobileDef;
+  readonly desktop?: BuiltinExternalAppDesktopDef;
   readonly usesWideLogo?: boolean;
 };
 
@@ -176,6 +177,23 @@ export type BuiltinExternalAppMobileDef = {
   /** App Store のアプリの ID（数字だけ・App Store Connect の「Apple ID」・公開値）。更新の画面から App Store を開く。掲載までは空（空なら画面は文言だけ）。 */
   readonly iosAppStoreId: string;
   readonly minSupportedVersion: { readonly android: string; readonly ios: string };
+};
+
+export type BuiltinExternalAppDesktopDef = {
+  /** インストールしたときの名前（Dock・スタートメニュー・タスクバー）。 */
+  readonly name: string;
+  /**
+   * Mac の Bundle ID と Windows の AppUserModelID（逆ドメイン・`ai.qaito.*`）。nonprod・手元の殻は末尾に
+   * `.nonprod` / `.local` を付ける（同じ PC に並べて入れられるように・`@qaito/desktop` の `resolveDesktopShell`）。
+   * 配ったあとに変えると、別のアプリとして入る（前の版が残る）ので変えない。
+   */
+  readonly appId: string;
+  /**
+   * 添付のダウンロードで窓が開いてよい S3 のバケット（`qaito-{env}-{bucket}-apne1` の `{bucket}`）。
+   * Web は presigned の URL（Content-Disposition: attachment）へ移って保存させるので、ここに無いと外のブラウザへ送ってしまう。
+   * Web の CSP で直接読むバケットと同じものだけを書く。
+   */
+  readonly downloadBuckets: readonly string[];
 };
 
 export const BUILTIN_EXTERNAL_APPS = {
@@ -217,6 +235,11 @@ export const BUILTIN_EXTERNAL_APPS = {
       appleTeamId: "Z4B4BL7D8C",
       iosAppStoreId: "6801179590",
       minSupportedVersion: { android: "1.1.0", ios: "1.1.0" },
+    },
+    desktop: {
+      name: "Qaito Piazza",
+      appId: "ai.qaito.piazza.desktop",
+      downloadBuckets: ["message-attachments"],
     },
   },
   eecall: {
@@ -525,6 +548,43 @@ export function mobileStoreUrl(key: BuiltinExternalAppKey, os: MobilePushOs): st
   if (os === "android") return `https://play.google.com/store/apps/details?id=${mobile.androidPackage}`;
   return mobile.iosAppStoreId ? `https://apps.apple.com/app/id${mobile.iosAppStoreId}` : null;
 }
+
+/** デスクトップ版の OS（ダウンロードの置き場のファイル名の区切り）。 */
+export const DESKTOP_OS_LIST = ["mac", "windows"] as const;
+export type DesktopOs = (typeof DESKTOP_OS_LIST)[number];
+
+export const DESKTOP_DOWNLOAD_SUBDOMAIN = "download";
+
+/**
+ * 置き場の中の「最新」のファイルの名前（版で変わらない・ポータルのタイルが指す）。Mac は Apple シリコンと Intel の両方で動く
+ * universal の dmg 1 つ、Windows は x64 のインストーラ。版つきの物は `{key}/{version}/` に別に置く（.github/workflows/desktop.yml）。
+ */
+export function desktopLatestFileName(key: BuiltinExternalAppKey, os: DesktopOs): string {
+  return os === "mac" ? `qaito-${key}-mac.dmg` : `qaito-${key}-windows.exe`;
+}
+
+/**
+ * デスクトップ版のダウンロードの URL（`mobileStoreUrl` と対）。版が上がっても変わらない「最新」を指す。
+ * `desktop` 項の無いアプリ・手元（`*.localhost`。置き場が無い）は null（タイルを出さない）。
+ */
+export function desktopDownloadUrl(key: BuiltinExternalAppKey, os: DesktopOs, appDomain: string): string | null {
+  const desktop = (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).desktop;
+  if (!desktop || !appDomain || isLocalAppDomain(appDomain)) return null;
+  return `https://${DESKTOP_DOWNLOAD_SUBDOMAIN}.${appDomain}/${key}/latest/${desktopLatestFileName(key, os)}`;
+}
+
+/**
+ * デスクトップ版の自動の更新の置き場（electron-updater の generic の feed・`latest-mac.yml` / `latest.yml` と、その中が指す zip・exe を
+ * 「最新」と同じ `{key}/latest/` に置く・.github/workflows/desktop.yml）。殻はここだけから更新を取る。
+ * `desktop` 項の無いアプリ・手元（置き場が無い）は null（更新を見ない）。
+ */
+export function desktopUpdateFeedUrl(key: BuiltinExternalAppKey, appDomain: string): string | null {
+  const desktop = (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).desktop;
+  if (!desktop || !appDomain || isLocalAppDomain(appDomain)) return null;
+  return `https://${DESKTOP_DOWNLOAD_SUBDOMAIN}.${appDomain}/${key}/latest/`;
+}
+
+export const PORTAL_DOWNLOADS_ANCHOR = "portal-downloads";
 
 /** 棚・コンソールから開く URL（`?org=` を付けると、アプリがその組織でログインを始める）。 */
 export function builtinExternalAppLaunchUrl(

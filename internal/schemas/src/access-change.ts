@@ -29,6 +29,7 @@ export const accessChangeRowSchema = z.discriminatedUnion("op", [
     .strict(),
   /** グループの柱（console / portal）を、この集合に置き換える（足すなら上げる） */
   z.object({ op: z.literal("set_group_pillars"), groupId: id, pillars: z.array(z.string().max(30)).max(10) }).strict(),
+  z.object({ op: z.literal("set_org_admin"), memberId: id, admin: z.boolean() }).strict(),
   /** メンバーの所属事業所を、この集合に置き換える（足すなら上げる） */
   z
     .object({

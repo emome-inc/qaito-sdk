@@ -71,6 +71,8 @@ export class QaitoOAuth {
   private expiresAt: number = 0;
   private user: OAuthUser | null = null;
   private refreshPromise: Promise<RefreshOutcome> | null = null;
+  /** 直前の延長が `unavailable` で、サーバーが待ちの時間（Retry-After）を返したときの値（ミリ秒）。ほかは null */
+  private refreshRetryAfter: number | null = null;
   private codeVerifier: string | null = null;
   private onTokensChanged?: QaitoOAuthOptions["onTokensChanged"];
   private tokenStore?: OAuthTokenStore;
@@ -251,6 +253,7 @@ export class QaitoOAuth {
       requestHeaders["Authorization"] = `Bearer ${this.apiKey}`;
     }
 
+    this.refreshRetryAfter = null;
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/auth/token`, {
@@ -280,7 +283,14 @@ export class QaitoOAuth {
       return "ok";
     }
     if ((response.status === 400 || response.status === 401) && json && json.success === false) return "invalid";
+    const retryAfterSec = Number(response.headers?.get?.("retry-after") ?? "");
+    if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) this.refreshRetryAfter = Math.min(retryAfterSec, 3600) * 1000;
     return "unavailable";
+  }
+
+  /** 直前の延長が `unavailable` のとき、サーバーが返した待ちの時間（ミリ秒・Retry-After）。無ければ null */
+  lastRefreshRetryAfterMs(): number | null {
+    return this.refreshRetryAfter;
   }
 
   /** 外部から取得済みトークンを注入する */

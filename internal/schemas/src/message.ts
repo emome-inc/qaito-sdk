@@ -337,10 +337,13 @@ const queryBoolean = z
   .transform((v) => (v === undefined ? undefined : v === true || v === "true" || v === "1"));
 
 /** GET /message/channels のクエリ */
+export const MESSAGE_CHANNEL_LIST_ALL_CAP = 1000;
+
 export const listChannelsQuerySchema = z.object({
-  /** 事業所で絞る（`facilityFilterQuerySchema` と同じ） */
+  /** 事業所で絞る（`facilityFilterQuerySchema` と同じ）。返すのは組織共通 + その事業所 + 自分の DM・グループ DM */
   facilityId: uuidField.optional(),
   includeArchived: queryBoolean,
+  /** 省くと見える物を全部（`MESSAGE_CHANNEL_LIST_ALL_CAP` まで）。渡すときは 200 まで */
   limit: z.coerce.number().int().positive().max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });
@@ -492,8 +495,22 @@ export const threadsQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
   facilityId: uuidField.optional(),
+  includeReplies: queryBoolean,
 });
 export type ThreadsQueryInput = z.infer<typeof threadsQuerySchema>;
+/** `includeReplies` を付けたときの 1 ページのスレッドの本数（上限も同じ） */
+export const THREADS_WITH_REPLIES_PAGE = 10;
+/** 同梱する返信の数（未読が無いとき） */
+export const THREAD_PREVIEW_REPLIES = 3;
+/** 同梱する返信の数の上限（未読が多いとき・最初の未読から） */
+export const THREAD_PREVIEW_REPLIES_MAX = 20;
+
+/** POST /message/threads/read — 自分のスレッドの既読をまとめて進める（スレッドの画面が、画面に出たスレッドを 1 回で） */
+export const THREADS_READ_MAX = 20;
+export const markThreadsReadSchema = z.object({
+  parentIds: z.array(uuidField).min(1).max(THREADS_READ_MAX),
+});
+export type MarkThreadsReadInput = z.infer<typeof markThreadsReadSchema>;
 
 export const attachmentKindValues = ["all", "image", "other"] as const;
 export type AttachmentKind = (typeof attachmentKindValues)[number];
@@ -816,6 +833,29 @@ export type MessageView = MessageRowView & {
   attachments: MessageAttachmentSummary[];
   thread: MessageThreadSummary | null;
   parentPreview: MessageParentPreview | null;
+  linkCards?: MessageLinkCard[];
+};
+
+export const MESSAGE_LINK_CARD_KINDS = ["library_page", "drive_folder", "calendar_event", "message", "channel", "screen", "external"] as const;
+export type MessageLinkCardKind = (typeof MESSAGE_LINK_CARD_KINDS)[number];
+
+/** 投稿の本文の中の URL 1 つのカード（Slack の unfurl の形: サイト / アプリの名前 → 題 → 説明の 1〜2 行） */
+export type MessageLinkCard = {
+  /** 本文に書かれた URL（`trimUrl` 後）。画面はこれで本文のリンクと結び付ける */
+  url: string;
+  kind: MessageLinkCardKind;
+  /** アプリの名前（「Qaito ライブラリ」「Qaito Piazza」等） */
+  siteName: string;
+  title: string;
+  /** 1〜2 行の説明（予定の日時・投稿の本文の冒頭等）。無ければ null */
+  description: string | null;
+  /** 更新日時（ISO 8601）。無ければ null */
+  updatedAt: string | null;
+  /**
+   * 外部のリンク（`kind: "external"`）のとき、最後に実際につないだ先のホスト名（必ず出す・題が偽っていても先が見える）。
+   * 内部のリンクは null（省略可・古い版の SDK は欄を知らない）
+   */
+  host?: string | null;
 };
 
 /** ピン留めの一覧の 1 行（投稿の本文・リアクション・添付を同梱） */
@@ -864,7 +904,18 @@ export type MessageThreadListItem = MessageAuthorFields & {
   actualReplyCount: number;
   lastReadAt: string | null;
   hasUnread: boolean;
+  /** `includeReplies` のときだけ: 親の投稿（チャンネルの投稿と同じ形・スタンプ・添付・リンクのカードつき） */
+  parent?: MessageView;
+  /** `includeReplies` のときだけ: 返信の頭（古い順） */
+  replies?: MessageView[];
+  /** `includeReplies` のときだけ: `replies` に入らなかった返信の数（「ほか N 件の返信を見る」） */
+  hiddenReplyCount?: number;
+  /** `includeReplies` のときだけ: 親と返信のうちピン留めされている物（チャンネルのピンの一覧と同じ出どころ `staff.message_pins`） */
+  pins?: MessageThreadPin[];
 };
+
+/** スレッドの画面の投稿のピン留め（だれが留めたか。「○○さんがピン留めしました」） */
+export type MessageThreadPin = { messageId: string; pinnedBy: string | null; pinnedByName: string | null };
 
 /** 予約送信 */
 export type MessageScheduledView = {
@@ -1080,3 +1131,32 @@ export type MessageRolesView = {
   /** 呼んだ本人（自分の役が変わる警告の計算に使う） */
   me: { userId: string; isOrgAdmin: boolean; groupIds: string[] };
 };
+
+/** `since` の既定と下限（これより古いものは返さない。ずっと開いていなかったブラウザに古い通知を並べない） */
+export const PUSH_PREVIEWS_LOOKBACK_MS = 10 * 60 * 1000;
+/** 1 回に返す通知の数。残りは `more` の件数だけ（1 件の「ほか n 件」にまとめる） */
+export const PUSH_PREVIEWS_MAX = 5;
+
+/**
+ * `GET /message/push-previews` の問い。`sub` はこのブラウザの購読の行の ID（在れば持ち主とセッションの人を照合する）。
+ * 無ければ照合せず、セッションの本人の未読を返すだけ（デスクトップの殻の中のページが使う・service worker の道は BFF が sub を必須にする）
+ */
+export const pushPreviewsQuerySchema = z.object({
+  sub: z.string().uuid().optional(),
+  since: z.string().datetime({ offset: true }).optional(),
+});
+
+/** 通知 1 件。文はスマホの通知の拡張と同じ組み立て（`composePushPreview`）。押した先は ID から service worker が組む */
+export type MessagePushPreviewItem = {
+  messageId: string;
+  channelId: string;
+  /** スレッドの返信なら親の投稿 */
+  parentId: string | null;
+  title: string;
+  /** `# チャンネル名`。DM は null */
+  subtitle: string | null;
+  body: string;
+};
+
+/** `mismatch` = 購読の行の持ち主がセッションの人でない（行は失効させた。ブラウザは購読を解除して通知を閉じる） */
+export type MessagePushPreviews = { items: MessagePushPreviewItem[]; more: number; mismatch: boolean };

@@ -26,6 +26,10 @@ export type PortalAccountMenuProps = {
   /** 名前の下・行の上の表示の設定（画面の明るさなど） */
   settings?: ReactNode;
   renderLink?: AvatarMenuProps["renderLink"];
+  /** 顔の代わりの押す面（`AvatarMenu` の `trigger`） */
+  trigger?: AvatarMenuProps["trigger"];
+  /** 箱の開く向き（`AvatarMenu` の `placement`） */
+  placement?: AvatarMenuProps["placement"];
 };
 
 export function PortalAccountMenu({
@@ -38,6 +42,8 @@ export function PortalAccountMenu({
   signoutLabel = "サインアウト",
   settings,
   renderLink,
+  trigger,
+  placement,
 }: PortalAccountMenuProps) {
   const items: AvatarMenuItem[] = [
     ...entries.map((e) => ({
@@ -55,5 +61,16 @@ export function PortalAccountMenu({
       onClick: onSignout,
     },
   ];
-  return <AvatarMenu name={name} avatarUrl={avatarUrl} sub={sub} items={items} settings={settings} renderLink={renderLink} />;
+  return (
+    <AvatarMenu
+      name={name}
+      avatarUrl={avatarUrl}
+      sub={sub}
+      items={items}
+      settings={settings}
+      renderLink={renderLink}
+      {...(trigger ? { trigger } : {})}
+      {...(placement ? { placement } : {})}
+    />
+  );
 }

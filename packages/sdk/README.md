@@ -487,6 +487,14 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.8 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.5 のままです）。
+
+- **スレッドの口を足しました**: `message.threads.list` に `includeReplies`（親と返信の頭を同梱）・`message.threads.markRead`（まとめて既読）
+- **メンバーの連絡先のメールが任意になりました**: メンバーの `email` は `null` になることがあります。組織の管理者かを表す `is_admin` が付きました
+- 権限を変える案の断りの理由に `pillars_retired` が足され、`no_console_left` はなくなりました
+
 ## 0.3.7 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.5 です）。

@@ -16,6 +16,7 @@ import type {
   ListMessageRemindersQuery,
   ListMessageThreadsQuery,
   ListMessagesQuery,
+  MarkMessageThreadsReadInput,
   MessageActiveDays,
   MessageAttachment,
   MessageAttachmentDownloadQuery,
@@ -47,6 +48,8 @@ import type {
   MessagePersonPhoto,
   MessagePhotoTicket,
   MessagePin,
+  MessagePushPreviews,
+  MessagePushPreviewsQuery,
   MessageReminder,
   MessageReminderListItem,
   MessageRoleAssignment,
@@ -260,9 +263,12 @@ export function createMessageNamespace(tx: SdkTransport) {
     },
     /** 自分が関わるスレッド */
     threads: {
-      /** 自分が関わるスレッド（未読フラグ付き）GET /message/threads */
+      /** 自分が関わるスレッド（未読フラグ付き・includeReplies で親と返信の頭を同梱）GET /message/threads */
       list: (params?: ListMessageThreadsQuery) =>
         tx.request<MessageThreadListItem[]>("GET", `/message/threads${buildQueryString(params)}`),
+      /** 自分のスレッドの既読をまとめて進める（20 本まで・見えない ID は黙って飛ばす）POST /message/threads/read */
+      markRead: (input: MarkMessageThreadsReadInput) =>
+        tx.request<{ read: number }>("POST", "/message/threads/read", input),
     },
     /** アクティビティ（メンション・返信・リアクション・DM） */
     activity: {
@@ -278,6 +284,12 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** 未読のまとめ（未読のアクティビティ・未読のある DM とチャンネルの数）GET /message/unread-summary */
       unreadSummary: (params?: MessageFacilityFilterQuery) =>
         tx.request<MessageUnreadSummary>("GET", `/message/unread-summary${buildQueryString(params)}`),
+    },
+    /** Web Push・デスクトップの殻の通知の文（Piazza の service worker・殻の中のページが BFF 越しに読む・既読にしない） */
+    pushPreviews: {
+      /** Web Push・デスクトップの殻の通知の文（sub が在れば持ち主を照合し、違えば mismatch・sub なしは本人の未読だけ・読むだけ）GET /message/push-previews */
+      list: (params: MessagePushPreviewsQuery) =>
+        tx.request<MessagePushPreviews>("GET", `/message/push-previews${buildQueryString(params)}`),
     },
     /** ピン留め */
     pins: {

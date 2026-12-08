@@ -460,6 +460,29 @@ a.bf-sidebar__section-label:focus-visible {
   font-weight: var(--bf-weight-normal);
   letter-spacing: normal;
 }
+.bf-avatarmenu--above-start .bf-avatarmenu__panel {
+  top: auto;
+  bottom: calc(100% + var(--bf-space-1));
+  inset-inline-end: auto;
+  inset-inline-start: 0;
+}
+.bf-avatarmenu__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--bf-control-h);
+  min-height: var(--bf-control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--bf-radius-control);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.bf-avatarmenu__trigger:hover { background: var(--bf-hover-bg); }
+.bf-avatarmenu__trigger:focus-visible { outline: 2px solid var(--bf-ring); outline-offset: 2px; }
+.bf-avatarmenu__head.bf-avatarmenu__head--photo { display: grid; grid-template-columns: auto 1fr; column-gap: var(--bf-space-2); align-items: center; }
+.bf-avatarmenu__head--photo .bf-avatarmenu__head-photo { grid-row: span 2; border-radius: 9999px; }
 
 .bf-avatarmenu__head {
   display: flex;

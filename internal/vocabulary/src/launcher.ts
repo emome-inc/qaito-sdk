@@ -92,8 +92,8 @@ export const WORKFLOW_MENU: readonly WorkflowMenuEntry[] = [
     pages: [
       {
         key: "records",
-        label: "作業記録",
-        description: "自分のマイジョブ報告と、その日の作業（アプリごとに何を何件）を、日を選んで見ます",
+        label: "業務記録",
+        description: "自分のマイジョブ報告と、その日の業務（アプリごとに何を何件）を、日を選んで見ます",
         path: "/workflow/records",
         module: "job-report",
         selfService: true,

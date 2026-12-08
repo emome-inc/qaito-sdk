@@ -28,6 +28,13 @@ export type AvatarMenuProps = {
   /** リンク項目のレンダラ差し替え（Next.js <Link> 等）。既定は <a> */
   renderLink?: (props: { href: string; className: string; role: "menuitem"; children: ReactNode }) => ReactNode;
   menuAriaLabel?: string;
+  /**
+   * 丸い顔の代わりに出す押す面（例: 歯車の印と「設定」）。渡すと、顔は箱の見出しの名前の横に出す。
+   * 既定は顔（ヘッダーの右のアカウントの箱）
+   */
+  trigger?: { icon: ReactNode; label: string };
+  /** 箱の開く向き。`below-end` = ボタンの下に右そろえ（既定・ヘッダー）/ `above-start` = ボタンの上に左そろえ（画面の左下に置くとき） */
+  placement?: "below-end" | "above-start";
 };
 
 export function AvatarMenu({
@@ -38,6 +45,8 @@ export function AvatarMenu({
   settings,
   renderLink,
   menuAriaLabel = "アカウントメニュー",
+  trigger,
+  placement = "below-end",
 }: AvatarMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -60,24 +69,40 @@ export function AvatarMenu({
   }, [open]);
 
   return (
-    <div className="bf-avatarmenu" ref={rootRef}>
-      <button
-        type="button"
-        className="bf-avatarmenu__button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`${menuAriaLabel}: ${displayName}`}
-        title={displayName}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {}
-        <UserPhoto src={avatarUrl} size="100%" className="bf-avatarmenu__photo" />
-      </button>
+    <div className={`bf-avatarmenu${placement === "above-start" ? " bf-avatarmenu--above-start" : ""}`} ref={rootRef}>
+      {trigger ? (
+        <button
+          type="button"
+          className="bf-avatarmenu__trigger"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={trigger.label}
+          title={trigger.label}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {trigger.icon}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="bf-avatarmenu__button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`${menuAriaLabel}: ${displayName}`}
+          title={displayName}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {}
+          <UserPhoto src={avatarUrl} size="100%" className="bf-avatarmenu__photo" />
+        </button>
+      )}
 
       {open && (
         <div className="bf-avatarmenu__panel" role="menu" aria-label={menuAriaLabel}>
           {}
-          <div className="bf-avatarmenu__head">
+          <div className={`bf-avatarmenu__head${trigger ? " bf-avatarmenu__head--photo" : ""}`}>
+            {}
+            {trigger && <UserPhoto src={avatarUrl} size="2rem" className="bf-avatarmenu__head-photo" />}
             <span className="bf-avatarmenu__name">{displayName}</span>
             {sub != null && sub !== "" && <span className="bf-avatarmenu__sub">{sub}</span>}
           </div>
