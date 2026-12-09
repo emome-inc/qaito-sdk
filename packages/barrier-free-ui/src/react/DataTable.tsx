@@ -346,8 +346,8 @@ export function DataTable<T>({
         style={
           totalWidth || minWidth || minAll
             ? ({
-                ...(totalWidth ? { width: `${totalWidth}px` } : {}),
-                ...(minWidth && !minAll ? { minWidth } : {}),
+                ...(totalWidth ? { width: `${totalWidth}px`, minWidth: minWidth && !minAll ? `max(100%, ${minWidth})` : "100%" } : {}),
+                ...(minWidth && !minAll && !totalWidth ? { minWidth } : {}),
                 ...(minAll
                   ? { ...(minWidth ? { "--bf-table-min-pc": minWidth } : {}), "--bf-table-min-tablet": `calc(${minTablet ?? minAll})` }
                   : {}),
