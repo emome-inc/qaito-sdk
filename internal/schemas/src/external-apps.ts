@@ -194,6 +194,7 @@ export type BuiltinExternalAppDesktopDef = {
    * Web の CSP で直接読むバケットと同じものだけを書く。
    */
   readonly downloadBuckets: readonly string[];
+  readonly msiUpgradeCodes: { readonly prod: string; readonly nonprod: string; readonly local: string };
 };
 
 export const BUILTIN_EXTERNAL_APPS = {
@@ -240,6 +241,11 @@ export const BUILTIN_EXTERNAL_APPS = {
       name: "Qaito Piazza",
       appId: "ai.qaito.piazza.desktop",
       downloadBuckets: ["message-attachments"],
+      msiUpgradeCodes: {
+        prod: "74E29C90-E3BD-5CEC-9D3B-FCC7DAD3DFC6",
+        nonprod: "15B10B7E-0A81-5242-89AA-8B5752BE4C28",
+        local: "00F0E3E6-C3B2-57FD-AEAD-47B693945205",
+      },
     },
   },
   eecall: {
@@ -555,12 +561,8 @@ export type DesktopOs = (typeof DESKTOP_OS_LIST)[number];
 
 export const DESKTOP_DOWNLOAD_SUBDOMAIN = "download";
 
-/**
- * 置き場の中の「最新」のファイルの名前（版で変わらない・ポータルのタイルが指す）。Mac は Apple シリコンと Intel の両方で動く
- * universal の dmg 1 つ、Windows は x64 のインストーラ。版つきの物は `{key}/{version}/` に別に置く（.github/workflows/desktop.yml）。
- */
 export function desktopLatestFileName(key: BuiltinExternalAppKey, os: DesktopOs): string {
-  return os === "mac" ? `qaito-${key}-mac.dmg` : `qaito-${key}-windows.exe`;
+  return os === "mac" ? `qaito-${key}-mac.dmg` : `qaito-${key}-windows.msi`;
 }
 
 /**
