@@ -39,6 +39,9 @@ export function createAccessControlNamespace(tx: SdkTransport) {
     groups: {
       /** 一覧（メンバー数つき）GET /access-control/groups */
       list: () => tx.request<AccessControlGroup[]>("GET", "/access-control/groups"),
+      /** パーソナル AI エージェント（Peer）をこのグループで使えるか（人数・切り替えで変わる人数・切り替えはコンソールの画面だけ）GET /access-control/groups/:id/personal-agent */
+      personalAgent: (id: string) =>
+        tx.request<{ on: boolean; member_count: number; affected: number }>("GET", `/access-control/groups/${pathParam(id, "id")}/personal-agent`),
       /** 1 つ（メンバー・権限セット・柱）GET /access-control/groups/:id */
       get: (id: string) =>
         tx.request<AccessControlGroupDetail>("GET", `/access-control/groups/${pathParam(id, "id")}`),

@@ -31,29 +31,3 @@ export function isOrgSlug(value: string | null | undefined): value is string {
   return typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value);
 }
 
-export const createOrgWithOwnerSchema = z
-  .object({
-    org_name: z.string().min(1, "組織名を入力してください").max(100),
-    org_slug: orgSlugSchema,
-    owner_login_id: z
-      .string()
-      .min(2, "ログインIDは2文字以上で入力してください")
-      .max(50)
-      .regex(
-        /^[a-z0-9_-]+$/,
-        "ログインIDは小文字英数字・ハイフン・アンダースコアのみ使用できます",
-      ),
-    owner_name: z.string().min(1, "名前を入力してください").max(100),
-    owner_email: z.string().email("メールアドレスの形式が正しくありません"),
-    password: z
-      .string()
-      .min(8, "パスワードは8文字以上で入力してください")
-      .max(72),
-    password_confirm: z.string(),
-  })
-  .refine((d) => d.password === d.password_confirm, {
-    message: "パスワードが一致しません",
-    path: ["password_confirm"],
-  });
-
-export type CreateOrgWithOwnerInput = z.infer<typeof createOrgWithOwnerSchema>;

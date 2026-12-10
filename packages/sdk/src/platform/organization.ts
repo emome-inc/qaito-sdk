@@ -2,6 +2,8 @@
 import type {
   CreatePortalLinkInput,
   OrganizationSaveCount,
+  PersonalAgentSettings,
+  PersonalAgentSettingsView,
   PortalLink,
   PortalLinkLists,
   ReorderPortalLinksInput,
@@ -10,6 +12,7 @@ import type {
   SavedFilter,
   SavedFilterSurface,
   ShelfOrderSettings,
+  UpdatePersonalAgentSettingsInput,
   UpdatePortalLinkInput,
   UpdateSavedFilterInput,
 } from "../types.js";
@@ -42,6 +45,13 @@ export function createOrganizationNamespace(tx: SdkTransport) {
       /** 丸ごと差し替え（空で既定の順）PUT /organization/shelf-order */
       save: (input: SaveShelfOrderInput) =>
         tx.request<OrganizationSaveCount>("PUT", "/organization/shelf-order", input),
+    },
+    personalAgentSettings: {
+      /** 今の上限（行が無ければ既定・customized = false）と今出ている人数（holders） GET /organization/personal-agent-settings */
+      get: () => tx.request<PersonalAgentSettingsView>("GET", "/organization/personal-agent-settings"),
+      /** 上限を変える（省いた値は今のまま・天井の内側に丸める） PUT /organization/personal-agent-settings */
+      update: (input: UpdatePersonalAgentSettingsInput) =>
+        tx.request<PersonalAgentSettings>("PUT", "/organization/personal-agent-settings", input),
     },
     /** 本人の保存した絞り込み（訪問予定の職員の組み合わせ等・portal 柱・本人の行だけ） */
     savedFilters: {

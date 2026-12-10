@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordFacilityIdField } from "./api/record-facility";
 import { ocrExtraPartsSchema } from "./ocr-images";
 
 /** 国保連の伝送ブリッジの callback が通ったことを示す識別子（claims と riyohyo のゲートが同じ文字列を見る）。 */
@@ -134,6 +135,8 @@ export const draftRiyohyoMonthSchema = z.object({
   clientId: z.string().uuid(),
   targetMonth: riyohyoYearMonth,
   source: z.enum(RIYOHYO_DRAFT_SOURCES).default("plan"),
+  /** 下書きで新しく作る月の事業所（省けば作業中の事業所 → 利用者の今の事業所）。すでにある月には使わない */
+  facilityId: recordFacilityIdField,
 });
 export type DraftRiyohyoMonthInput = z.input<typeof draftRiyohyoMonthSchema>;
 
@@ -146,6 +149,8 @@ export const draftRiyohyoMonthsSchema = z.object({
   source: z.enum(RIYOHYO_DRAFT_SOURCES).default("plan"),
   clientIds: z.array(z.string().uuid()).min(1).max(RIYOHYO_DRAFT_BULK_MAX).optional(),
   careManagerId: z.string().uuid().optional(),
+  /** 新しく作る月の事業所（省けば作業中の事業所 → 利用者の今の事業所） */
+  facilityId: recordFacilityIdField,
 });
 export type DraftRiyohyoMonthsInput = z.input<typeof draftRiyohyoMonthsSchema>;
 

@@ -9,7 +9,7 @@ export function PasswordInput({
 }: InputHTMLAttributes<HTMLInputElement>) {
   const [show, setShow] = useState(false);
   return (
-    <div className="bf-password">
+    <div className="bf-password" data-bf-secret="">
       <Input type={show ? "text" : "password"} className={className} {...rest} />
       <button
         type="button"

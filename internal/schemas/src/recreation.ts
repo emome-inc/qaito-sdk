@@ -545,6 +545,22 @@ export const reorderRecreationPlaylistItemsSchema = z.object({
 });
 export type ReorderRecreationPlaylistItemsInput = z.input<typeof reorderRecreationPlaylistItemsSchema>;
 
+/** AI プレイリストの条件の文の上限（字） */
+export const RECREATION_AI_PLAYLIST_REQUEST_MAX_LENGTH = 400;
+/** AI プレイリストの案に入れる動画の上限（本） */
+export const RECREATION_AI_PLAYLIST_MAX_ITEMS = 20;
+
+/**
+ * `POST /recreation/ai-playlists/draft`。条件の文（「冬・要介護 3 の方・30 分・体操が中心」など）から、
+ * AI が公開中の動画を選んで並べた**案**を返す。保存はしない（人が見て、マイプレイリストの口で保存する）。
+ */
+export const draftRecreationAiPlaylistSchema = z.object({
+  request: z.string().trim().min(1).max(RECREATION_AI_PLAYLIST_REQUEST_MAX_LENGTH),
+  /** 全体のおおよその長さ（分）。省けば条件の文から AI が決める */
+  totalMinutes: z.number().int().min(5).max(180).nullable().optional(),
+});
+export type DraftRecreationAiPlaylistInput = z.input<typeof draftRecreationAiPlaylistSchema>;
+
 /**
  * `POST /recreation/plays`。再生の開始（`recreation_activity_logs` の play の行を 1 つ作る）。
  * 返る `playId` を再生位置の保存に渡すと、同じ行の `metrics` に積み増す。
@@ -1013,6 +1029,24 @@ export type RecreationPlaylistItem = {
 
 export type RecreationPlaylistDetail = RecreationPlaylist & {
   readonly items: readonly RecreationPlaylistItem[];
+};
+
+/** AI プレイリストの案の 1 本（`item` は公開中の動画。選んだ理由は AI の文で、無いこともある） */
+export type RecreationAiPlaylistDraftItem = {
+  readonly recreationId: string;
+  readonly reason: string | null;
+  readonly item: RecreationVideo;
+};
+
+/** AI プレイリストの案（保存していない。名前・説明はそのままマイプレイリストの作成に渡せる長さ） */
+export type RecreationAiPlaylistDraft = {
+  readonly name: string;
+  readonly description: string | null;
+  readonly items: readonly RecreationAiPlaylistDraftItem[];
+  /** 案の動画の長さの合計（秒） */
+  readonly totalSec: number;
+  /** 条件に合う動画が足りないなど、AI からの一言。無ければ null */
+  readonly note: string | null;
 };
 
 /** 種類ごとのお気に入り 1 件 */

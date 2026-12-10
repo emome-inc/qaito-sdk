@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** 文章の欄（作業予定・作業実績）の最大文字数。 */
+/** 文章の欄（業務予定・業務実績）の最大文字数。 */
 export const JOB_REPORT_TEXT_MAX = 5000;
 /** 目標・目標の実績の最大文字数。 */
 export const JOB_REPORT_GOAL_MAX = 1000;
@@ -30,8 +30,8 @@ const optionalText = (max: number, label: string) =>
 const startFields = {
   facilityId: z.string().uuid().optional(),
   location: requiredText(JOB_REPORT_NOTE_MAX, "出勤場所"),
-  /** 作業予定（必須・下書きにカレンダーの予定が入る）。 */
-  planText: requiredText(JOB_REPORT_TEXT_MAX, "作業予定"),
+  /** 業務予定（必須・下書きにカレンダーの予定が入る）。 */
+  planText: requiredText(JOB_REPORT_TEXT_MAX, "業務予定"),
   /** 目標（必須・本人が書く）。 */
   goalText: requiredText(JOB_REPORT_GOAL_MAX, "目標"),
   /** 一言（任意）。 */
@@ -42,8 +42,8 @@ const startFields = {
 const endFields = {
   /** 次回の出勤の時刻。 */
   nextStartTime: timeOfDay.optional(),
-  /** 作業実績（必須・下書きに今日の作業ログと予定が入る）。 */
-  doneText: requiredText(JOB_REPORT_TEXT_MAX, "作業実績"),
+  /** 業務実績（必須・下書きに出勤のときの業務予定と行動ログが入る）。 */
+  doneText: requiredText(JOB_REPORT_TEXT_MAX, "業務実績"),
   /** 目標の実績。 */
   goalResultText: requiredText(JOB_REPORT_GOAL_MAX, "目標の実績"),
   /** 一言（任意）。 */
@@ -75,7 +75,7 @@ export type ListJobReportsQuery = z.infer<typeof listJobReportsQuerySchema>;
 /** 下書きを作る日。省くと今日（JST）。 */
 export const jobReportDraftQuerySchema = z.object({ workDate: workDate.optional() });
 
-/** 自分の作業実績の日（`GET /job-report/me/activity?workDate=`）。省くと今日の状態と同じ日。未来の日は口が断る。 */
+/** 自分の行動ログの日（`GET /job-report/me/activity?workDate=`）。省くと今日の状態と同じ日。未来の日は口が断る。 */
 export const jobReportMyActivityQuerySchema = z.object({ workDate: workDate.optional() });
 
 /** 報告 1 件。退勤を出すまで、退勤時の項目は null。 */
@@ -141,13 +141,13 @@ export interface JobReportStartDraft {
   /** 本人の既定の事業所（既定の所属 → 無ければ所属の先頭。報告の事業所の初期値）。所属が無ければ null。 */
   facilityId: string | null;
   events: JobReportDraftEvent[];
-  /** 予定を並べた「作業予定」の下書き。予定が無ければ空。 */
+  /** 予定を並べた「業務予定」の下書き。予定が無ければ空。 */
   planText: string;
 }
 
-/** 今日の作業のまとめ 1 行（アプリ単位）。 */
+/** 今日の行動ログ 1 行（アプリ単位）。 */
 /**
- * 作業実績の 1 つの対象（モジュール・基盤）。件数は書き込みだけ（読みは数えない）。作成・更新・削除のほかの動詞は
+ * 行動ログの 1 つの対象（モジュール・基盤）。件数は書き込みだけ（読みは数えない）。作成・更新・削除のほかの動詞は
  * 寄せられるものは寄せ（保存・確定・チェックなど → 更新・アップロード・複写 → 作成）、寄せられないものは `other`（その他の操作）。
  */
 export interface JobReportActivityItem {
@@ -173,7 +173,7 @@ export interface JobReportActivityGroup {
 }
 
 /**
- * 本人の作業実績（`GET /job-report/me/activity`）。日は今日の状態と同じ決め方（退勤がまだの自分の行があればその日・無ければ今日）。
+ * 本人の行動ログ（`GET /job-report/me/activity`）。日は今日の状態と同じ決め方（退勤がまだの自分の行があればその日・無ければ今日）。
  * `truncated` は材料（その日の新しいほうから 5,000 行）を超えて打ち切ったか。
  */
 export interface JobReportMyActivity {
@@ -189,7 +189,7 @@ export interface JobReportEndDraft {
   clockOutTime: string;
   events: JobReportDraftEvent[];
   activity: JobReportActivityGroup[];
-  /** 作業ログ（アプリ › モジュール › 何件）と予定を並べた「作業実績」の下書き。 */
+  /** 「業務実績」の下書き: 【業務実績】（その日の出勤の業務予定）と【行動ログ】（アプリ › モジュール › 何件）。どちらも無ければ空。 */
   doneText: string;
 }
 
@@ -197,7 +197,7 @@ export interface JobReportEndDraft {
 export const myActivitySummaryQuerySchema = z.object({ day: workDate.optional() });
 
 /**
- * 基盤 audit の、マイジョブ報告の報告 1 つの作業記録の口（port 越しだけ）の入力。報告から引いた人と業務日。
+ * 基盤 audit の、マイジョブ報告の報告 1 つの行動ログの口（port 越しだけ）の入力。報告から引いた人と業務日。
  * 呼ぶのは job-report の手順だけで、利用者の入力を直に受けない。
  */
 export const jobReportActivitySummaryQuerySchema = z.object({ userId: z.string().uuid(), day: workDate });

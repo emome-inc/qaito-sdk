@@ -1,0 +1,35 @@
+
+.bf-noperm__icon {
+  flex: none;
+  color: var(--bf-muted-fg);
+}
+.bf-noperm__text {
+  margin: 0;
+  color: var(--bf-muted-fg);
+  font-size: var(--bf-font-sm);
+}
+
+.bf-noperm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--bf-space-2);
+}
+
+.bf-noperm--section {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  padding: var(--bf-space-3) var(--bf-space-4);
+  background: color-mix(in oklch, var(--bf-fg) 5%, var(--bf-bg));
+}
+
+.bf-noperm--inline {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--bf-tap-min, 44px);
+  gap: var(--bf-space-1);
+  color: var(--bf-muted-fg);
+  font-size: var(--bf-font-sm);
+  white-space: nowrap;
+}

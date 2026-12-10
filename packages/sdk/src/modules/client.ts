@@ -1,5 +1,6 @@
 
 import type {
+  AddClientMembershipInput,
   AddressExceptionRegistration,
   ApplyInsuranceCardInput,
   AssignClientsFacilityInput,
@@ -15,11 +16,14 @@ import type {
   ClientCertificateSummary,
   ClientDietary,
   ClientDocument,
+  ClientFacilityTabSources,
   ClientFamily,
   ClientHandoverDigest,
   ClientHandoverQuery,
   ClientMedical,
   ClientMedicationSchedule,
+  ClientMembership,
+  ClientMembershipCandidate,
   ClientOcrAnalyzeInput,
   ClientOcrInput,
   ClientOcrResult,
@@ -27,6 +31,7 @@ import type {
   ClientRelationship,
   ClientSchedule,
   ClientSensitive,
+  ClientsWithoutCareManager,
   CopayCertificate,
   CreateAddressExceptionRegistrationInput,
   CreateBurdenLimitCertificateInput,
@@ -48,6 +53,9 @@ import type {
   CurrentInsuranceQuery,
   CurrentInsuranceRegistration,
   CustomerActualTimelineEvent,
+  CustomerActualTimelineQuery,
+  CustomerActualTrend,
+  CustomerActualTrendQuery,
   CustomerCareRecordEvent,
   CustomerCareRecordsQuery,
   CustomerCareTrend,
@@ -55,9 +63,11 @@ import type {
   CustomerClient,
   CustomerClientOverview,
   CustomerContractClient,
+  CustomerFacilityQuery,
   CustomerMonitoringList,
-  CustomerMonthsQuery,
   CustomerTimelineEvent,
+  EndClientMembershipInput,
+  FindClientsForMembershipInput,
   GenerateMonthlyScheduleInput,
   GenerateMonthlyScheduleResult,
   ImportJob,
@@ -120,10 +130,28 @@ export function createClientNamespace(tx: SdkTransport) {
       recent: (params?: ListRecentClientsQuery) =>
         tx.request<RecentClient[]>("GET", `/client/clients/recent${buildQueryString(params)}`),
       mine: () => tx.request<MyCareClients>("GET", "/client/clients/mine"),
+      /** GET /client/clients/without-care-manager — 担当ケアマネが決まっていない居宅の利用者の数（事業所ごとの件数だけ・個人の CoCo） */
+      withoutCareManager: () =>
+        tx.request<ClientsWithoutCareManager>("GET", "/client/clients/without-care-manager"),
       unassignedFacility: (params?: ListUnassignedFacilityClientsQuery) =>
         tx.request<UnassignedFacilityClient[]>("GET", `/client/clients/unassigned-facility${buildQueryString(params)}`),
       assignFacility: (input: AssignClientsFacilityInput) =>
         tx.request<AssignClientsFacilityResult>("POST", "/client/clients/unassigned-facility/assign", input),
+      /** GET /client/clients/:id/memberships — 利用者の事業所の所属（今と過去・行ごとに終えられない理由・サービス種類コード。current = 今だけ・in_scope = 自分の事業所の範囲だけ） */
+      memberships: (id: string, query?: { current?: boolean; in_scope?: boolean }) =>
+        tx.request<ClientMembership[]>("GET", `/client/clients/${pathParam(id, "id")}/memberships${buildQueryString(query)}`),
+      /** GET /client/clients/:id/facility-tab-sources — 顧客管理の利用者の画面の事業所のタブの材料（今の所属のうち自分の範囲のもの + 事業所の印の無い評価が在るか） */
+      facilityTabSources: (id: string) =>
+        tx.request<ClientFacilityTabSources>("GET", `/client/clients/${pathParam(id, "id")}/facility-tab-sources`),
+      /** POST /client/clients/:id/memberships — 所属を足す（足す先は書く人の範囲） */
+      addMembership: (id: string, input: AddClientMembershipInput) =>
+        tx.request<ClientMembership>("POST", `/client/clients/${pathParam(id, "id")}/memberships`, input),
+      /** POST /client/clients/memberships/:membership_id/end — 所属を終える（消さない・最後の所属は管理者だけ） */
+      endMembership: (membership_id: string, input: EndClientMembershipInput) =>
+        tx.request<ClientMembership>("POST", `/client/clients/memberships/${pathParam(membership_id, "membership_id")}/end`, input),
+      /** POST /client/clients/membership-search — 被保険者番号 + 生年月日の完全一致で所属させる利用者を探す（1 人に決まったときだけ） */
+      membershipSearch: (input: FindClientsForMembershipInput) =>
+        tx.request<ClientMembershipCandidate[]>("POST", "/client/clients/membership-search", input),
       get: (id: string) => tx.request<Client>("GET", `/client/clients/${pathParam(id, "id")}`),
       create: (input: CreateClientInput) =>
         tx.request<Client>("POST", "/client/clients", toApiCamel(input as Record<string, unknown>)),
@@ -438,23 +466,26 @@ export function createCustomerNamespace(tx: SdkTransport) {
       },
       getOverview: (id: string) =>
         tx.request<CustomerClientOverview>("GET", `/client/customer/clients/${pathParam(id, "id")}/overview`),
-      /** GET /client/customer/clients/:id/actual-timeline — 実績タイムライン（記録 4 種 + 送迎 + モニタリング / 評価） */
-      getActualTimeline: (id: string, params?: CustomerMonthsQuery) =>
+      /** GET /client/customer/clients/:id/actual-timeline — 実績タイムライン（記録 4 種 + 送迎 + モニタリング / 評価。facility_id で事業所の印で絞る・none で印の無い行だけ。行の payload に facility_id） */
+      getActualTimeline: (id: string, params?: CustomerActualTimelineQuery) =>
         tx.request<CustomerActualTimelineEvent[]>("GET", `/client/customer/clients/${pathParam(id, "id")}/actual-timeline${buildQueryString(params)}`),
-      /** GET /client/customer/clients/:id/care-trend — 要介護度 × ADL の推移 */
-      getCareTrend: (id: string) =>
-        tx.request<CustomerCareTrend | null>("GET", `/client/customer/clients/${pathParam(id, "id")}/care-trend`),
+      /** GET /client/customer/clients/:id/actual-trend — 実績の推移（区切りごとのバイタル・食事・出席・訪問。months は 1 / 3 / 6 で日・週・月ごと。facility_id で事業所の印で絞る・none で印の無い行だけ。読めないソースは skipped） */
+      getActualTrend: (id: string, params?: CustomerActualTrendQuery) =>
+        tx.request<CustomerActualTrend>("GET", `/client/customer/clients/${pathParam(id, "id")}/actual-trend${buildQueryString(params)}`),
+      /** GET /client/customer/clients/:id/care-trend — 要介護度 × ADL の推移（facility_id でアセスメントの ADL を事業所の印で絞る・none で印の無い行だけ） */
+      getCareTrend: (id: string, params?: CustomerFacilityQuery) =>
+        tx.request<CustomerCareTrend | null>("GET", `/client/customer/clients/${pathParam(id, "id")}/care-trend${buildQueryString(params)}`),
       /** GET /client/customer/clients/:id/certification-alert — 認定期限・再アセスメントの目安 */
       getCertificationAlert: (id: string) =>
         tx.request<CustomerCertificationAlert | null>("GET", `/client/customer/clients/${pathParam(id, "id")}/certification-alert`),
-      /** GET /client/customer/clients/:id/timeline — 利用者タイムライン（介護認定・アセスメント・録音） */
-      getTimeline: (id: string, params?: CustomerMonthsQuery) =>
+      /** GET /client/customer/clients/:id/timeline — 利用者タイムライン（介護認定・アセスメント・録音。facility_id でアセスメント・録音を事業所の印で絞る・none で印の無い行だけ） */
+      getTimeline: (id: string, params?: CustomerActualTimelineQuery) =>
         tx.request<CustomerTimelineEvent[]>("GET", `/client/customer/clients/${pathParam(id, "id")}/timeline${buildQueryString(params)}`),
       /** GET /client/customer/clients/:id/care-records — 支援記録一覧（記録 4 種 + 送迎） */
       listCareRecords: (id: string, params?: CustomerCareRecordsQuery) =>
         tx.request<CustomerCareRecordEvent[]>("GET", `/client/customer/clients/${pathParam(id, "id")}/care-records${buildQueryString(params)}`),
       /** GET /client/customer/clients/:id/monitorings — モニタリング・計画評価 */
-      listMonitorings: (id: string, params?: CustomerMonthsQuery) =>
+      listMonitorings: (id: string, params?: CustomerActualTimelineQuery) =>
         tx.request<CustomerMonitoringList>("GET", `/client/customer/clients/${pathParam(id, "id")}/monitorings${buildQueryString(params)}`),
     },
     contracts: {

@@ -152,9 +152,9 @@ export type NursingPlanVisitStaffTypesQuery = { clientId: string; from: string; 
 export type NursingPlanVisitStaffTypes = { staffTypes: NursingPlannedStaffType[] };
 export const nursingPlannedStaffTypeLabels: Record<NursingPlannedStaffType, string> = {
   nurse: "看護職員",
-  pt: "理学療法士（PT）",
-  ot: "作業療法士（OT）",
-  st: "言語聴覚士（ST）",
+  pt: "理学療法士",
+  ot: "作業療法士",
+  st: "言語聴覚士",
 };
 
 /** 訪問の担当の資格（`schedule_visit_providers.qualification`）→ 計画書の職種。看護職員以外・リハ職以外は null */

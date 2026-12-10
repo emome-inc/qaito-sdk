@@ -1,0 +1,13 @@
+.bf-fieldgrid {
+  --bf-fieldgrid-min: 12rem;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(min(100%, var(--bf-fieldgrid-min)), calc((100% - 2 * var(--bf-space-3)) / 3)), 1fr)
+  );
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+.bf-fieldgrid[data-min="sm"] {
+  --bf-fieldgrid-min: 10rem;
+}

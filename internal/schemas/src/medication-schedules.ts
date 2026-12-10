@@ -78,3 +78,15 @@ export const medicationScheduleIdParam = z.object({
   client_id: z.string().uuid(),
   schedule_id: z.string().uuid(),
 });
+
+/** 服薬の時間の値 → 字（知らない値はそのまま）。AI の材料・画面で生の値を出さない */
+export function medicationTimingLabel(value: string | null | undefined): string {
+  if (!value) return "";
+  return medicationTimingOptions.find((o) => o.value === value)?.label ?? value;
+}
+
+/** 服薬の方法の値 → 字（知らない値はそのまま。with_water は「水なし」） */
+export function medicationMethodLabel(value: string | null | undefined): string {
+  if (!value) return "";
+  return medicationMethodOptions.find((o) => o.value === value)?.label ?? value;
+}

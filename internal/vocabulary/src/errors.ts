@@ -7,13 +7,18 @@
 export const ERROR_MESSAGES = {
   unauthorized: "認証が必要です",
   forbidden: "権限がありません",
+  staffBulkImportNeedsSensitive: "この取り込みには、職員の機密情報を書く権限が要ります",
+  clientBulkImportNeedsClinical: "この取り込みには、臨床情報を書く権限が要ります",
   notFound: "データが見つかりません",
   /** 一意制約・状態の衝突（409）。HTTP アダプタが CONFLICT で使う */
   conflict: "この操作は現在の状態では実行できません",
   serverError: "処理中にエラーが発生しました",
   databaseError: "データベースエラーが発生しました",
   planHasReviewRecords: "モニタリング・評価の記録がある計画は削除できません",
+  planSheetConflict: "この表は、ほかで先に直されました。入力はこのまま残しています。読み込み直すと最新の内容になります（入力は消えます）。",
   planDateRequired: "確定にするには、第1表の作成年月日を入れてください",
+  /** 明らかに欄に入らない値のまま状態を進めようとした（後ろに欄の見出しを添える） */
+  sheetOverLimit: "欄に収まっていない所があります。短くしてから進めてください",
   rateLimited: "レートリミットに達しました",
   mfaRequired: "MFA 認証が必要です",
   oauthOrgMismatch: "別の組織でログインしています。このアプリを使う組織で入るには、いったんサインアウトしてから入り直してください。",
@@ -84,6 +89,14 @@ export const ERROR_MESSAGES = {
   /** facility 認可境界で断られた書き込み（所属外の事業所への記録） */
   facilityWriteForbidden: "この事業所には記録できません",
   dayClosed: "この日は実績が確定済みのため変更できません。直すときは実績入力で確定を解除してください",
+  clientNotMember: "この利用者は、この事業所に所属していません。所属を足すと書けます",
+  facilityUnresolved: "どの事業所の記録か決められません。事業所を指定してください",
+  kyotakuOfficeUnresolved: "居宅介護支援の事業所を決められません。顧客管理の〔家族・担当〕で、ケアプラン担当の居宅介護支援事業所を決めてから作ってください。",
+  planFacilityMissing: "この計画書は事業所が決まっていないため保存できません。管理者に知らせてください",
+  outputNeedsRead: (labels: readonly string[]): string => `この出力には「${labels.join("・")}」の閲覧の権限が要ります`,
+  needsReadFor: {
+    registerFacility: (labels: readonly string[]): string => `事業所を登録するには「${labels.join("・")}」の閲覧の権限が要ります`,
+  },
   /** 薬マスタ: 有効な行で名前が重なった（org 内 UNIQUE） */
   medicationNameDuplicate: "同じ名前の薬がすでに登録されています",
   /** 医療機関コードが組織の中で重なった（外の相手のマスタ・medical-institution） */

@@ -135,6 +135,18 @@ export const updateCareplanApiSchema = z.object({
   schedules: z.array(scheduleApiSchema).max(100).optional(),
 });
 
+const isoInstant = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)));
+export const careplanNeedRowRefSchema = z.object({ id: z.string().guid(), updatedAt: isoInstant });
+const sheetRowRef = { id: z.string().guid().optional(), updatedAt: isoInstant.optional(), isNew: z.literal(true).optional() };
+export const updateCareplanSheetApiSchema = updateCareplanApiSchema.extend({
+  needs: z.array(needApiSchema.extend(sheetRowRef)).max(50).optional(),
+  needsKnown: z.array(careplanNeedRowRefSchema).max(100).optional(),
+  needsDropNew: z.array(z.string().guid()).max(50).optional(),
+  schedules: z.array(scheduleApiSchema.extend(sheetRowRef)).max(100).optional(),
+  schedulesKnown: z.array(careplanNeedRowRefSchema).max(200).optional(),
+});
+export type UpdateCareplanSheetApi = z.infer<typeof updateCareplanSheetApiSchema>;
+
 /** PATCH /care-plan/plans/:id/status リクエストボディ */
 export const updateCareplanStatusApiSchema = z.object({
   status: z.enum(careplanStatusValues),
@@ -228,6 +240,7 @@ export const updateCareplanConferenceApiSchema = z.object({
   conclusion: z.string().max(5000).nullish(),
   remainingIssues: z.string().max(5000).nullish(),
   memo: z.string().max(5000).nullish(),
+  updatedAt: isoInstant.optional(),
 });
 
 export type CreateCareplanConferenceApi = z.infer<typeof createCareplanConferenceApiSchema>;
@@ -285,6 +298,7 @@ export type ListClientProgressNotesQuery = z.infer<typeof listClientProgressNote
 export const createCareplanNeedApiSchema = needApiSchema;
 /** 日付の欄を消すときの空文字（更新だけ） */
 const dateOrEmpty = z.union([z.string().date(), z.literal("")]);
+const rowVersionField = { updatedAt: isoInstant.optional() };
 /** PATCH /care-plan/plans/:id/needs/:needId リクエストボディ（渡したキーだけ。空文字で消す） */
 export const updateCareplanNeedApiSchema = needApiSchema
   .extend({
@@ -295,11 +309,15 @@ export const updateCareplanNeedApiSchema = needApiSchema
     periodStart: dateOrEmpty,
     periodEnd: dateOrEmpty,
   })
-  .partial();
+  .partial()
+  .extend(rowVersionField);
 /** POST /care-plan/plans/:id/schedules リクエストボディ（第3表の 1 行） */
 export const createCareplanScheduleApiSchema = scheduleApiSchema;
 /** PATCH /care-plan/plans/:id/schedules/:scheduleId リクエストボディ（渡したキーだけ。空文字で消す） */
-export const updateCareplanScheduleApiSchema = scheduleApiSchema.partial();
+export const updateCareplanScheduleApiSchema = scheduleApiSchema.partial().extend(rowVersionField);
+/** DELETE /care-plan/plans/:id/needs/:needId・/schedules/:scheduleId のクエリ（読んだときの行の版・省けば見ない） */
+export const deleteCareplanRowQuerySchema = z.object(rowVersionField);
+export type DeleteCareplanRowQuery = z.infer<typeof deleteCareplanRowQuerySchema>;
 
 export type CreateCareplanNeedApi = z.infer<typeof createCareplanNeedApiSchema>;
 export type UpdateCareplanNeedApi = z.infer<typeof updateCareplanNeedApiSchema>;
@@ -336,6 +354,15 @@ export const kyotakuHomeCountsQuerySchema = z.object({
   view: z.enum(["mine", "all"]).optional(),
 });
 export type KyotakuHomeCountsQuery = z.infer<typeof kyotakuHomeCountsQuerySchema>;
+
+/**
+ * GET /kyotaku-plan/clients/:client_id/monitoring-bundle — 利用者のモニタリングの束（一覧・選んだ回の紙の値・対象にできるケアプラン）。
+ * `pick_id` は選ぶ回（省けば・利用者の回に見つからなければ実施日の新しい回。形の違う値も「見つからない」に倒す）。
+ */
+export const kyotakuMonitoringBundleQuerySchema = z.object({
+  pick_id: z.string().max(100).optional(),
+});
+export type KyotakuMonitoringBundleQuery = z.infer<typeof kyotakuMonitoringBundleQuerySchema>;
 
 /** 例文を置く欄（計画書の第 1・2 表の欄と、支援経過） */
 export const KYOTAKU_PHRASE_FIELDS = ["wishes", "policy", "need", "long_goal", "short_goal", "service_content", "progress"] as const;

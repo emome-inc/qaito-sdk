@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { IMAGE_CONTENT_TYPES } from "./image-mime";
+import { isBlockedFileName, storedContentTypeFor, uploadMaxBytesFor } from "./file-policy";
 import { SUPPORTED_CONTENT_TYPES as GENERATED_DOCUMENT_CONTENT_TYPES } from "./api/chat";
 import {
   MEDIA_LOG_AUDIO_CONTENT_TYPES,
-  MEDIA_LOG_MAX_BYTES,
   MEDIA_LOG_VIDEO_CONTENT_TYPES,
   mediaTypeForContentType,
 } from "./media-log";
@@ -18,21 +18,14 @@ export const STORAGE_TRASH_TTL_DAYS = 30;
 export const STORAGE_RECENT_LIMIT = 50;
 
 /**
- * 1 ファイルの既定の最大サイズ: 20MB（写真・書類）。
- *
- * 動画・音声はこれより大きいので、**判定は `storageMaxBytesFor()` を使う**
- * （この定数を直に比較すると 200MB の動画が必ず弾かれる）。
+ * 用途の決まったアップロードの 1 ファイルの上限: 20MB（連絡帳の写真・利用者の書類・QaitoChat の会話の添付・AI の生成物の保存）。
+ * どれも置き場が Object Lock 10 年か、api がメモリに丸ごと読む道なので、上げない。
+ * 人が Qaito ドライブに上げるファイルの上限はこれではなく `storageMaxBytesFor`（100MB・動画と音声 200MB）。
  */
 export const STORAGE_MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 export function storageMaxBytesFor(contentType: string): number {
-  if ((MEDIA_LOG_VIDEO_CONTENT_TYPES as readonly string[]).includes(contentType)) {
-    return MEDIA_LOG_MAX_BYTES.video;
-  }
-  if ((MEDIA_LOG_AUDIO_CONTENT_TYPES as readonly string[]).includes(contentType)) {
-    return MEDIA_LOG_MAX_BYTES.audio;
-  }
-  return STORAGE_MAX_FILE_BYTES;
+  return uploadMaxBytesFor(contentType);
 }
 
 /** テキスト直接保存（POST /storage/files、AI ツール用）の最大サイズ: 1MB */
@@ -109,12 +102,8 @@ export const STORAGE_UPLOAD_SOURCES = ["upload", "chat_attachment", "generated_f
 export type StorageUploadSource = (typeof STORAGE_UPLOAD_SOURCES)[number];
 
 export const uploadUrlRequestSchema = z.object({
-  file_name: z.string().min(1).max(500),
-  content_type: z
-    .string()
-    .refine((ct) => STORAGE_ALLOWED_CONTENT_TYPES.has(ct), {
-      message: "許可されていないファイル形式です",
-    }),
+  file_name: z.string().min(1).max(500).refine((n) => !isBlockedFileName(n), { message: "この種類のファイルは送れません" }),
+  content_type: z.string().max(255),
   size_bytes: z.number().int().positive(),
   /** 省略 or null = root */
   folder_id: z.string().uuid().nullable().optional(),
@@ -123,7 +112,7 @@ export const uploadUrlRequestSchema = z.object({
   /** 会話の添付なら、どの会話・どの発言に付いたか（`source: "chat_attachment"` のときだけ） */
   chat_session_id: z.string().uuid().optional(),
   chat_message_id: z.string().uuid().optional(),
-}).refine((v) => v.size_bytes <= storageMaxBytesFor(v.content_type), {
+}).refine((v) => v.size_bytes <= storageMaxBytesFor(storedContentTypeFor(v.content_type)), {
   message: "ファイルサイズが上限を超えています",
   path: ["size_bytes"],
 }).refine((v) => (v.source ?? "upload") === "upload" || v.folder_id == null, {

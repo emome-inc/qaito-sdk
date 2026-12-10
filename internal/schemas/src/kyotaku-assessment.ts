@@ -2,7 +2,8 @@ import { z } from "zod";
 import { independenceDementiaOptions, independenceMobilityOptions } from "./assessment";
 import { careLevelOptions } from "./shared-options";
 
-export type KyotakuAssessmentFieldKind = "text" | "number" | "choice";
+/** choice = 1 つ選ぶ・multi = 複数を選ぶ（選んだ値をカンマでつないだ 1 つの文字列・jsonb の形は文字列のまま）・date = 日付（YYYY-MM-DD の文字列） */
+export type KyotakuAssessmentFieldKind = "text" | "number" | "choice" | "multi" | "date";
 
 export type KyotakuAssessmentField = {
   readonly key: string;
@@ -12,6 +13,8 @@ export type KyotakuAssessmentField = {
   readonly multiline?: boolean;
   readonly unit?: string;
   readonly options?: readonly { readonly value: string; readonly label: string }[];
+  /** 紙の欄の字数の上限（書く欄）。無ければ 4000 */
+  readonly maxLength?: number;
 };
 
 export type KyotakuAssessmentItem = {
@@ -101,9 +104,166 @@ const R5_10: readonly KyotakuAssessmentItem[] = [
   { no: 23, group: "analysis", name: "その他留意すべき事項・状況", hint: "虐待、経済的困窮、身寄りが無い、外国人、医療依存度が高い、看取り など", fields: [NOTE] },
 ];
 
+type Opt = { readonly value: string; readonly label: string };
+const opts = (pairs: readonly (readonly [string, string])[]): readonly Opt[] => pairs.map(([value, label]) => ({ value, label }));
+
+/** ADL の段階（できる型・認定調査の寝返り等にそろえる） */
+export const KYOTAKU_ADL_CAN_OPTIONS = opts([["can", "できる"], ["hold", "つかまれば"], ["cannot", "できない"]]);
+/** ADL の段階（介助型・実際に行われている介助で選ぶ・量は特記） */
+export const KYOTAKU_ADL_CARE_OPTIONS = opts([["independent", "自立"], ["watch", "見守り"], ["partial", "一部介助"], ["full", "全介助"]]);
+/** IADL の段階（元々しない人を全介助と分ける） */
+export const KYOTAKU_IADL_OPTIONS = opts([["independent", "自立"], ["watch", "見守り"], ["partial", "一部"], ["full", "全介助"], ["none", "しない"]]);
+export const KYOTAKU_NOT_APPLICABLE = "not_applicable";
+export const KYOTAKU_UNKNOWN = "unknown";
+const NA: Opt = { value: KYOTAKU_NOT_APPLICABLE, label: "該当なし" };
+const UNKNOWN: Opt = { value: KYOTAKU_UNKNOWN, label: "不明" };
+const withNa = (options: readonly Opt[]): readonly Opt[] => [...options, NA];
+const withUnknown = (options: readonly Opt[]): readonly Opt[] => [...options, UNKNOWN];
+
+const SOMETIMES = opts([["can", "できる"], ["sometimes", "ときどき"], ["cannot", "できない"]]);
+const HAVE3 = opts([["yes", "あり"], ["sometimes", "ときどき"], ["no", "なし"]]);
+
+const note = (label = "特記", maxLength?: number): KyotakuAssessmentField => ({ key: "note", label, kind: "text", multiline: true, ...(maxLength ? { maxLength } : {}) });
+const choice = (key: string, label: string, options: readonly Opt[]): KyotakuAssessmentField => ({ key, label, kind: "choice", options });
+const multi = (key: string, label: string, options: readonly Opt[]): KyotakuAssessmentField => ({ key, label, kind: "multi", options });
+const adlCan = (key: string, label: string) => choice(key, label, KYOTAKU_ADL_CAN_OPTIONS);
+const adlCare = (key: string, label: string) => choice(key, label, KYOTAKU_ADL_CARE_OPTIONS);
+const iadl = (key: string, label: string) => choice(key, label, KYOTAKU_IADL_OPTIONS);
+const nameOf = (no: number): string => R5_10.find((i) => i.no === no)?.name ?? "";
+const hintOf = (no: number): string => R5_10.find((i) => i.no === no)?.hint ?? "";
+const item = (no: number, fields: readonly KyotakuAssessmentField[]): KyotakuAssessmentItem => ({ no, group: no <= 9 ? "basic" : "analysis", name: nameOf(no), hint: hintOf(no), fields });
+
+const R5_10_V2: readonly KyotakuAssessmentItem[] = [
+  item(1, [
+    { key: "received_on", label: "受付日", kind: "date" },
+    { key: "received_by", label: "対応者", kind: "text", maxLength: 40 },
+    choice("method", "受付の方法", opts([["visit_office", "来所"], ["phone", "電話"], ["home_visit", "訪問"], ["referral", "紹介"], ["other", "その他"]])),
+    choice("first", "計画作成", opts([["first", "初回"], ["not_first", "初回以外"]])),
+    note("特記", 100),
+  ]),
+  item(2, [note("状況", 450)]),
+  item(3, [
+    choice("pension", "年金", withUnknown(opts([["none", "なし"], ["national", "国民"], ["employee", "厚生"], ["mutual", "共済"], ["other", "その他"]]))),
+    choice("welfare", "生活保護", withUnknown(opts([["no", "なし"], ["yes", "あり"]]))),
+    note("特記", 100),
+  ]),
+  item(4, [note("状況", 260)]),
+  item(5, [
+    { key: "certified", label: "認定時", kind: "choice", options: withUnknown(independenceMobilityOptions) },
+    { key: "current", label: "今", kind: "choice", options: independenceMobilityOptions },
+    note("特記", 50),
+  ]),
+  item(6, [
+    { key: "certified", label: "認定時", kind: "choice", options: withUnknown(independenceDementiaOptions) },
+    { key: "current", label: "今", kind: "choice", options: independenceDementiaOptions },
+    note("特記", 50),
+  ]),
+  item(7, [
+    { key: "client", label: "本人", kind: "text", multiline: true, maxLength: 160 },
+    { key: "family", label: "家族等", kind: "text", multiline: true, maxLength: 160 },
+  ]),
+  item(8, [{ key: "level", label: "要介護状態区分", kind: "choice", options: withUnknown(careLevelOptions) }, note("審査会", 100)]),
+  item(9, [note("特記", 50)]),
+  item(10, [
+    { key: "height", label: "身長", kind: "number", unit: "cm" },
+    { key: "weight", label: "体重", kind: "number", unit: "kg" },
+    { key: "bp", label: "血圧", kind: "text", maxLength: 20 },
+    note("状況", 200),
+  ]),
+  item(11, [
+    adlCan("turning_over", "寝返り"),
+    adlCan("sitting_up", "起き上がり"),
+    adlCan("sitting", "座位保持"),
+    adlCan("standing", "立位保持"),
+    adlCan("standing_up", "立ち上がり"),
+    adlCare("transfer", "移乗"),
+    adlCare("walking", "歩行"),
+    choice("stairs", "階段昇降", withNa(KYOTAKU_ADL_CARE_OPTIONS.map((o) => (o.value === "partial" ? { ...o, label: "一部" } : o)))),
+    adlCare("eating", "食事"),
+    adlCare("grooming", "整容"),
+    adlCare("dressing", "更衣"),
+    adlCare("bathing", "入浴"),
+    adlCare("toileting", "トイレ動作"),
+    choice("mobility", "移動方法", withNa(opts([["self", "自力"], ["cane", "杖"], ["walker", "歩行器"], ["wheelchair", "車いす"], ["other", "その他"]]))),
+    note("特記", 100),
+  ]),
+  item(12, [
+    iadl("cooking", "調理"),
+    iadl("cleaning", "掃除"),
+    iadl("laundry", "洗濯"),
+    iadl("shopping", "買物"),
+    iadl("medication", "服薬管理"),
+    iadl("money", "金銭管理"),
+    iadl("phone", "電話"),
+    iadl("transport", "交通機関"),
+    iadl("driving", "車の運転"),
+    note("特記", 100),
+  ]),
+  item(13, [
+    choice("will", "意思の伝達", SOMETIMES),
+    choice("routine", "日課の理解", SOMETIMES),
+    choice("orientation", "見当識", SOMETIMES),
+    choice("memory", "短期記憶", SOMETIMES),
+    choice("judgment", "判断", SOMETIMES),
+    multi("bpsd", "行動・心理", withNa(opts([["wandering", "徘徊"], ["delusion", "妄想"], ["hallucination", "幻視・幻聴"], ["aggression", "暴言・暴力"], ["day_night", "昼夜逆転"], ["resistance", "介護への抵抗"], ["unclean", "不潔行為"], ["fire", "火の不始末"], ["other", "その他"]]))),
+    note("特記", 150),
+  ]),
+  item(14, [
+    choice("vision", "視力", opts([["ok", "問題なし"], ["some", "やや困難"], ["hard", "困難"]])),
+    choice("hearing", "聴力", opts([["ok", "問題なし"], ["some", "やや困難"], ["hard", "困難"]])),
+    choice("understanding", "理解", opts([["can", "できる"], ["partly", "一部"], ["cannot", "できない"]])),
+    choice("expression", "表出", opts([["can", "できる"], ["partly", "一部"], ["cannot", "できない"]])),
+    multi("means", "手段", withNa(opts([["speech", "言葉"], ["writing", "筆談"], ["gesture", "身振り"], ["device", "機器"]]))),
+    note("特記", 100),
+  ]),
+  item(15, [choice("sleep", "睡眠", withUnknown(opts([["good", "良好"], ["onset", "入眠困難"], ["waking", "中途覚醒"], ["reversed", "昼夜逆転"]]))), note("状況", 200)]),
+  item(16, [
+    choice("urine_method", "排尿の方法", opts([["toilet", "トイレ"], ["portable", "ポータブル"], ["urinal", "尿器"], ["diaper", "おむつ・パッド"]])),
+    choice("stool_method", "排便の方法", opts([["toilet", "トイレ"], ["portable", "ポータブル"], ["diaper", "おむつ・パッド"]])),
+    choice("urine_urge", "尿意", withUnknown(HAVE3)),
+    choice("stool_urge", "便意", withUnknown(HAVE3)),
+    choice("urine_leak", "尿失禁", opts([["no", "なし"], ["sometimes", "ときどき"], ["always", "常時"]])),
+    choice("stool_leak", "便失禁", opts([["no", "なし"], ["sometimes", "ときどき"], ["always", "常時"]])),
+    choice("bowel", "便秘・下痢", opts([["no", "なし"], ["constipation", "便秘"], ["diarrhea", "下痢"]])),
+    note("特記", 100),
+  ]),
+  item(17, [
+    multi("skin", "皮膚", opts([["ok", "問題なし"], ["dry", "乾燥"], ["redness", "発赤"], ["itch", "かゆみ"], ["pressure", "褥そう"]])),
+    choice("bath_place", "入浴", opts([["home", "自宅"], ["day", "通所"], ["visit", "訪問入浴"], ["wipe", "清拭"]])),
+    { key: "bath_freq", label: "頻度", kind: "text", maxLength: 20 },
+    note("特記", 150),
+  ]),
+  item(18, [
+    choice("teeth", "歯", opts([["own", "自歯"], ["partial", "部分義歯"], ["full", "総義歯"], ["none", "歯がない"]])),
+    choice("denture_fit", "義歯の合い", withNa(opts([["good", "良い"], ["poor", "合わない"]]))),
+    multi("mouth", "口腔内", withNa(opts([["dirty", "汚れ"], ["dry", "乾燥"], ["odor", "口臭"], ["bleeding", "出血・腫れ"]]))),
+    choice("oral_care", "口腔ケア", KYOTAKU_ADL_CARE_OPTIONS.filter((o) => o.value !== "watch")),
+    note("特記", 100),
+  ]),
+  item(19, [
+    choice("food_form", "食形態", opts([["normal", "常食"], ["soft", "軟食"], ["chopped", "刻み"], ["puree", "ミキサー"], ["other", "その他"]])),
+    choice("thickening", "とろみ", withNa(opts([["no", "なし"], ["yes", "あり"]]))),
+    choice("choking", "むせ", withNa(opts([["no", "なし"], ["sometimes", "ときどき"], ["yes", "あり"]]))),
+    choice("meal_prep", "用意する人", opts([["self", "本人"], ["family", "家族"], ["helper", "ヘルパー"], ["delivery", "配食"], ["other", "その他"]])),
+    note("特記", 150),
+  ]),
+  item(20, [choice("outing", "外出", withUnknown(opts([["weekly", "週 1 回以上"], ["monthly", "月 1〜3 回"], ["rarely", "ほとんど無し"]]))), note("状況", 200)]),
+  item(21, [choice("burden", "負担感", withUnknown(opts([["none", "無し"], ["some", "ある"], ["heavy", "大きい"]]))), note("状況", 250)]),
+  item(22, [
+    choice("housing", "住まい", opts([["house", "戸建"], ["apartment", "集合住宅"]])),
+    choice("tenure", "所有", withNa(opts([["own", "持家"], ["rent", "賃貸"]]))),
+    multi("equipment", "設備", opts([["steps", "段差あり"], ["rails", "手すりあり"], ["bath_rails", "浴室の手すり"], ["western_toilet", "洋式トイレ"], ["upstairs", "寝室が 2 階以上"], ["no_elevator", "昇降機なし"]])),
+    note("特記", 150),
+  ]),
+  item(23, [
+    multi("concerns", "該当", withNa(opts([["abuse", "虐待の疑い"], ["poverty", "経済的困窮"], ["alone", "身寄りが無い"], ["foreigner", "外国人"], ["medical", "医療依存度が高い"], ["end_of_life", "看取り"], ["other", "その他"]]))),
+    note("特記", 150),
+  ]),
+];
+
 /** 版 → 項目の定義。新しい版は末尾に足し、`KYOTAKU_ASSESSMENT_CURRENT_VERSION` を替える */
-export const KYOTAKU_ASSESSMENT_FORMS: Readonly<Record<string, readonly KyotakuAssessmentItem[]>> = { "r5-10": R5_10 };
-export const KYOTAKU_ASSESSMENT_CURRENT_VERSION = "r5-10";
+export const KYOTAKU_ASSESSMENT_FORMS: Readonly<Record<string, readonly KyotakuAssessmentItem[]>> = { "r5-10": R5_10, "r5-10-v2": R5_10_V2 };
+export const KYOTAKU_ASSESSMENT_CURRENT_VERSION = "r5-10-v2";
 export const KYOTAKU_ASSESSMENT_VERSIONS = Object.keys(KYOTAKU_ASSESSMENT_FORMS) as readonly string[];
 
 export const KYOTAKU_ASSESSMENT_STATUSES = ["draft", "done"] as const;
@@ -116,6 +276,19 @@ export const kyotakuAssessmentAnswersSchema = z.record(
   z.record(z.string().regex(/^[a-z_]{1,40}$/), answerValue),
 );
 export type KyotakuAssessmentAnswers = z.infer<typeof kyotakuAssessmentAnswersSchema>;
+
+/** 複数選ぶ欄の値（カンマ区切り）で、「該当なし」とほかを一緒に選んでいるか（C-33） */
+export function kyotakuMultiConflicts(value: string): boolean {
+  const picked = value.split(",").map((v) => v.trim()).filter((v) => v !== "");
+  return picked.includes(KYOTAKU_NOT_APPLICABLE) && picked.length > 1;
+}
+
+/** 複数選ぶ欄で 1 つを付け外ししたあとの値（「該当なし」を選んだらほかを外す・ほかを選んだら「該当なし」を外す・C-33） */
+export function kyotakuToggleMulti(current: readonly string[], value: string): string[] {
+  if (current.includes(value)) return current.filter((v) => v !== value);
+  if (value === KYOTAKU_NOT_APPLICABLE) return [value];
+  return [...current.filter((v) => v !== KYOTAKU_NOT_APPLICABLE), value];
+}
 
 /**
  * 答えが版の定義に合うか（項番がそのまとまりにある・欄のキーがその項目にある・選択肢の値が選択肢の中・数の欄は数）。
@@ -138,6 +311,9 @@ export function kyotakuAnswersProblem(
       if (field.kind === "number" && typeof value !== "number") return `${no}.${key}`;
       if (field.kind !== "number" && typeof value !== "string") return `${no}.${key}`;
       if (field.kind === "choice" && !field.options?.some((o) => o.value === value)) return `${no}.${key}`;
+      if (field.kind === "multi" && String(value).split(",").some((v) => v.trim() !== "" && !field.options?.some((o) => o.value === v.trim()))) return `${no}.${key}`;
+      if (field.kind === "multi" && kyotakuMultiConflicts(String(value))) return `${no}.${key}`;
+      if (field.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return `${no}.${key}`;
     }
   }
   return null;

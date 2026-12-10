@@ -85,13 +85,13 @@ export function StackedBar({
 
   const legend: LegendEntry[] = useMemo(
     () =>
-      series.map((s, i) => ({
+      (categories.length === 0 ? [] : series).map((s, i) => ({
         id: s.id,
         label: s.label,
         color: slotColor(slots[i]),
         mark: "rect" as const,
       })),
-    [series, slots],
+    [categories.length, series, slots],
   );
 
   const rendered = (() => {

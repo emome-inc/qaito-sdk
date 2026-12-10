@@ -2,15 +2,13 @@
 export const WEB_HOST_DEV_PORT = 3000;
 
 export function webHostDevPort(): number {
-  let nodeEnv: string | undefined;
   let raw: string | undefined;
   try {
-    nodeEnv = process.env.NODE_ENV;
     raw = process.env.NEXT_PUBLIC_QAITO_DEV_WEB_PORT;
   } catch {
     return WEB_HOST_DEV_PORT;
   }
-  if (nodeEnv === "production" || !raw || !/^\d{1,5}$/.test(raw)) return WEB_HOST_DEV_PORT;
+  if (!raw || !/^\d{1,5}$/.test(raw)) return WEB_HOST_DEV_PORT;
   const port = Number(raw);
   return port >= 1 && port <= 65535 ? port : WEB_HOST_DEV_PORT;
 }

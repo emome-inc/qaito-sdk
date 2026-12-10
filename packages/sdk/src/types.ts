@@ -152,6 +152,14 @@ export type MyCareClients = {
   clients: MyCareClient[];
 };
 
+/**
+ * 担当ケアマネが決まっていない居宅の利用者の数（`GET /client/clients/without-care-manager`・個人の CoCo）。氏名は返さない
+ */
+export type ClientsWithoutCareManager = {
+  total: number;
+  by_facility: { facility_id: string; count: number }[];
+};
+
 export type UnassignedFacilityClient = {
   id: string;
   client_number: string | null;
@@ -184,6 +192,42 @@ export type AssignClientsFacilityResult = {
   /** 付けなかった件数（見つからない・既に事業所がある・事業所の制限の外） */
   skipped_count: number;
 };
+
+export type ClientMembership = {
+  id: string;
+  facility_id: string;
+  facility_name: string;
+  /** 事業所のサービス種類コード（2 桁）。未設定・facility:read が無い人は null */
+  service_type_code: string | null;
+  /** 種類のまとまり（nursing = 訪問看護 / kyotaku = 居宅介護支援 / other）。facility:read が無くても返る。範囲の外の所属は null */
+  service_group: "nursing" | "kyotaku" | "other" | null;
+  /** YYYY-MM-DD */
+  valid_from: string | null;
+  /** 終えていなければ null */
+  valid_until: string | null;
+  /** 終えられない理由。LAST_MEMBERSHIP = 最後の所属で管理者でない / FACILITY_OUT_OF_SCOPE = その事業所に書けない */
+  end_blocked: "LAST_MEMBERSHIP" | "FACILITY_OUT_OF_SCOPE" | null;
+};
+
+/** GET /client/clients/:id/facility-tab-sources — 顧客管理の利用者の画面の事業所のタブの材料 */
+export type ClientFacilityTabSources = {
+  /** 今の所属のうち呼んだ人の事業所の範囲のもの */
+  memberships: ClientMembership[];
+  /** 事業所の印の無い評価の行が在るか（評価を読めない人は false） */
+  has_unassigned_evaluation: boolean;
+};
+
+/** 所属を足す（利用者は URL の id） */
+export type AddClientMembershipInput = { facility_id: string; valid_from: string };
+
+/** 所属を終える（消さない） */
+export type EndClientMembershipInput = { valid_until: string };
+
+/** 所属させる利用者を探す（両方の完全一致） */
+export type FindClientsForMembershipInput = { insured_number: string; birth_date: string };
+
+/** 探した結果（1 人に決まったときだけ 1 件・ほかは空） */
+export type ClientMembershipCandidate = { client_id: string; name: string; current_facility_names: string[] };
 
 /** 新着のクエリ。`since`（ISO・時差つき）が `days`（既定 7）より優先。`limit` は既定 50・上限 200 */
 export type ListRecentClientsQuery = {
@@ -1470,6 +1514,14 @@ export type UploadUrlResponse = {
 };
 
 /** GET /assessment/clients の 1 行（利用者 + 最新のアセスメント実施日） */
+/** GET /assessment/clients/:client_id/evaluation-facilities の応答（件数・中身は返さない）。 */
+export type AssessmentEvaluationFacilities = {
+  /** 評価・LIFE の記録が在る事業所の ID（重ならない） */
+  facility_ids: string[];
+  /** 事業所の印の無い記録が在るか */
+  has_unassigned: boolean;
+};
+
 export type AssessmentClient = {
   id: string;
   /** 被保険者番号（現在の証から引く） */
@@ -2229,7 +2281,7 @@ export type CustomerClientOverview = {
   cert_valid_until: string | null;
   family_count: string | number;
   medical_count: string | number;
-  assessment_count: string | number;
+  assessment_count: string | number | null;
   last_assessed_at: string | null;
 };
 
@@ -2906,6 +2958,8 @@ export type EvaluationDraft = {
 };
 
 export type SaveEvaluationInput = {
+  /** 評価の記録を新しく作るときの事業所（省けば作業中の事業所 → 利用者の今の事業所） */
+  facilityId?: string;
   carePlanId: string;
   planType: "tsusho" | "kunren";
   evaluationDate: string;
@@ -3376,7 +3430,8 @@ export type ScheduleWeekApplyResult = {
   deleted: number;
   unrecorded: number;
   keptRecorded: number;
-  notes: { clientId: string; serviceDate: string; reason: "recorded" | "occupied" | "deleted" | "closed" }[];
+  /** CLIENT_NOT_MEMBER = 事業所に所属していないので予定を足さなかったマス */
+  notes: { clientId: string; serviceDate: string; reason: "recorded" | "occupied" | "deleted" | "closed" | "CLIENT_NOT_MEMBER" }[];
 };
 
 /** 契約を週に当てた結果（変わった週だけ）。 */
@@ -3591,6 +3646,8 @@ export type ListClientSchedulesQuery = {
 export type GenerateMonthlyScheduleResult = {
   generated_count: number;
   skipped_count: number;
+  /** 事業所に所属していないので予定を作らなかった利用者（reason は CLIENT_NOT_MEMBER） */
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
 };
 
 export type ClientOcrDocumentType = "iryo_insurance_card" | "insurance_card" | "certification" | "face_sheet" | "medication_notebook";
@@ -3630,6 +3687,8 @@ export type StaffMember = {
   id: string;
   organization_id: string;
   user_id: string | null;
+  /** 紐づくアカウントの顔写真の版（一覧・1 件の読みだけ返す。写真が無い・アカウントが無いなら null。パスではない） */
+  photo_version?: string | null;
   employee_number: string;
   /** 姓（漢字）*/
   family_name: string;
@@ -3639,7 +3698,6 @@ export type StaffMember = {
   family_name_kana: string | null;
   /** 名（カナ）*/
   given_name_kana: string | null;
-  birth_date: string | null;
   /** 入職日（YYYY-MM-DD、必須）*/
   hire_date: string;
   gender: "male" | "female" | "other" | null;
@@ -3650,17 +3708,8 @@ export type StaffMember = {
   default_work_start: string | null;
   /** デフォルト勤務終了時刻（HH:MM）。null = 未設定 */
   default_work_end: string | null;
-  phone: string | null;
   company_phone: string | null;
   company_email: string | null;
-  personal_email: string | null;
-  postal_code: string | null;
-  prefecture: string | null;
-  city: string | null;
-  address_line: string | null;
-  has_spouse: boolean;
-  dependent_count: number;
-  external_payroll_staff_id: string | null;
   memo: string | null;
   created_at: string;
   updated_at: string;
@@ -3931,6 +3980,40 @@ export type CreateStaffEmploymentInput = {
   commute_distance_km?: number | null;
   job_title?: string | null;
   health_check_target?: boolean;
+};
+
+export type StaffPrivate = {
+  id: string;
+  /** 組織ID */
+  organizationId: string;
+  /** 従業員ID */
+  staffId: string;
+  birthDate: string | null;
+  phone: string | null;
+  personalEmail: string | null;
+  postalCode: string | null;
+  prefecture: string | null;
+  city: string | null;
+  addressLine: string | null;
+  hasSpouse: boolean;
+  dependentCount: number;
+  externalPayrollStaffId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** PUT /staff/:id/private（全置換） */
+export type UpsertStaffPrivateInput = {
+  birth_date?: string | null;
+  phone?: string | null;
+  personal_email?: string | null;
+  postal_code?: string | null;
+  prefecture?: string | null;
+  city?: string | null;
+  address_line?: string | null;
+  has_spouse?: boolean;
+  dependent_count?: number;
+  external_payroll_staff_id?: string | null;
 };
 
 export type CreateStaffInsuranceInput = {
@@ -4738,6 +4821,8 @@ export type ConfirmTransportSheetResult = {
   direction: "pickup" | "dropoff";
   /** 確定した行の数 */
   rows: number;
+  /** 確定に合わせて送迎のチェックを送迎表に合わせた結果（null = 合わせられなかった）。skippedPeople = 所属していないのでチェックを入れなかった利用者 */
+  legs: { toCheck: number; toUncheck: number; dayClosed: boolean; skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[] } | null;
 };
 
 /** 編集する・編集をやめる・下書きを捨てるの結果（どの日のどちらがどの状態になったか） */
@@ -5492,6 +5577,9 @@ export type TransportLog = {
 export type ListTransportLogsQuery = {
   service_date?: string;
   month?: string;
+  /** 利用者を指したときだけ、その人の今の所属の事業所の記録も含む（指さないときは書いた事業所だけ） */
+  client_id?: string;
+  /** 書いた事業所で絞る（見てよい事業所の中だけ） */
   facility_id?: string;
   transport_type?: "pickup" | "dropoff";
   limit?: number;
@@ -5563,6 +5651,8 @@ export type TransportLegsFromSheetResult = {
   dayClosed: boolean;
   /** 動かした行の数 */
   written: number;
+  /** 事業所に所属していないので行を作らなかった利用者（reason は CLIENT_NOT_MEMBER） */
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
 };
 
 /** POST /transport/logs/day-leg（その日の送迎の片道 1 本のチェックを付け外す・camelCase のまま送る） */
@@ -5914,7 +6004,6 @@ export type KyotakuMaterialVital = {
 };
 /** アセスメントの材料の記録 1 件（日々の記録・記録書Ⅱ） */
 export type KyotakuMaterialRecord = { date: string; kind: string; text: string };
-/** 材料の欄の見え方（ok のときだけ行がある・no_scope = 読む権限が無い・other_facility = 利用者の今の事業所の職員だけが見られる） */
 export type KyotakuMaterialVisibility = "ok" | "no_scope" | "other_facility";
 /** 材料の欄ごとの見え方 */
 export type KyotakuMaterialVisibilityMap = {
@@ -5951,6 +6040,8 @@ export type KyotakuAssessment = {
   analysis: KyotakuAssessmentAnswerGroup;
   summary: string | null;
   previousId: string | null;
+  /** 版の項目の定義（1 件の読みと作成の応答だけ） */
+  form?: readonly import("@qaito/schemas/kyotaku-assessment").KyotakuAssessmentItem[];
   createdAt: string;
   updatedAt: string;
 };
@@ -6038,6 +6129,12 @@ export type YoboBasicInfo = {
   consultKind: string | null;
   currentPlace: string | null;
   disabilityCertification: string | null;
+  /** 障害高齢者の日常生活自立度（01 自立〜09 C2・介護認定と同じ番号） */
+  physicalDisabilityLevel: string | null;
+  /** 認知症高齢者の日常生活自立度（01 自立〜08 M） */
+  dementiaDailyLivingLevel: string | null;
+  /** 前回の介護度 */
+  previousCareLevel: string | null;
   housing: string | null;
   economy: string | null;
   visitorName: string | null;
@@ -6129,6 +6226,8 @@ export type UpdateCareplanNeedInput = import("@qaito/schemas/api/careplan").Upda
 export type CreateCareplanScheduleInput = import("@qaito/schemas/api/careplan").CreateCareplanScheduleApi;
 /** PATCH /care-plan/plans/:id/schedules/:scheduleId リクエスト（渡したキーだけ・空文字で消す） */
 export type UpdateCareplanScheduleInput = import("@qaito/schemas/api/careplan").UpdateCareplanScheduleApi;
+/** DELETE /care-plan/plans/:id/needs/:needId・/schedules/:scheduleId のクエリ（読んだときの行の版・違えば 409） */
+export type DeleteCareplanRowOptions = import("@qaito/schemas/api/careplan").DeleteCareplanRowQuery;
 
 export type CareplanDetail = {
   /** 計画書ID */
@@ -6278,6 +6377,8 @@ export type CarePlanClientServicePlan = {
   plan_type: string;
   status: string;
   version: number;
+  /** 計画書を書いた事業所。事業所の印の無い行は null */
+  facility_id: string | null;
   effective_from: string | null;
   effective_until: string | null;
   /** 登録した日（YYYY-MM-DD） */
@@ -6457,6 +6558,28 @@ export type KyotakuHomeCounts = {
   plan_expiring?: number;
   /** 説明と同意の日が無い今のケアプラン */
   plan_no_consent?: number;
+};
+
+/** GET /kyotaku-plan/clients/:client_id/monitoring-bundle の一覧の 1 回 */
+export type KyotakuMonitoringBundleRow = {
+  id: string;
+  care_plan_id: string;
+  /** YYYY-MM-DD */
+  monitoring_date: string | null;
+  /** ケアプランの見直しが要るか */
+  plan_change_required: boolean | null;
+};
+
+/** GET /kyotaku-plan/clients/:client_id/monitoring-bundle — 利用者のモニタリングの束 */
+export type KyotakuMonitoringBundle = {
+  /** 利用者の全部のケアプランの回 */
+  rows: KyotakuMonitoringBundleRow[];
+  /** 選んだ回の紙の値（values = 紙の欄の値 / fixed = 台帳の欄の文字。欄の名前は紙の欄の名前のまま）。回が無い・読めなければ null */
+  detail: { id: string; values: Record<string, string>; fixed: Record<string, { text: string; sub?: string }> } | null;
+  /** 回の対象にできるケアプラン（label は「第N版（開始日〜）」） */
+  plans: { id: string; label: string }[];
+  /** 選んだ回の紙の値を出すのに要る閲覧が欠けて断られたときの文 */
+  needs_read: string | null;
 };
 
 /** POST /careplan-link/files/:id/link・/rows/:rowNo/link の結果（結び付けた行・結び付け待ちの行・全部結び付けたか） */
@@ -7835,6 +7958,8 @@ export type ClaimsBatchDiffSummary = {
   statementsChanged: number;
   unitsDelta: number;
   claimYenDelta: number;
+  /** この月の計算が作らないので、消さずに束に残した下書きの件数（月遅れ・再請求）。中身は 1 件の計算し直しで直す */
+  keptStatements: number;
 };
 
 /** calculate/create バッチ計算で validation_findings に未添付だった finding */
@@ -9230,6 +9355,8 @@ export type ClaimsTeigenAutoResult = {
   /** (ⅱ)/(ⅲ) の境目をまたぐので書かなかった利用者（人が決める） */
   needs_decision_client_ids: string[];
   held_elsewhere: number;
+  /** この事業所に所属していないので書かなかった利用者（reason は CLIENT_NOT_MEMBER） */
+  skipped_people: { client_id: string; reason: "CLIENT_NOT_MEMBER" }[];
 };
 
 /** PUT /claims/teigen-assignments/addition-confirmation — 初回・ターミナルの算定する / しないの確定 */
@@ -11531,6 +11658,8 @@ export type AccessControlGroup = {
   name: string;
   description: string | null;
   created_at: string;
+  /** パーソナル AI エージェント（Peer）をこのグループで使えるか */
+  personal_agent: boolean;
   user_group_members: { count: number }[];
 };
 
@@ -11680,6 +11809,18 @@ export type ShelfOrderSettings = {
 
 /** 棚の並び順（上から順。空で既定の順に戻る） */
 export type SaveShelfOrderInput = { apps: { kind: "internal" | "external"; appId: string }[] };
+export type PersonalAgentSettings = {
+  dailyTokensPerUser: number;
+  suggestionsPerDay: number;
+  conversationKeepDays: number;
+  /** 組織が決めた値か（false = 既定） */
+  customized: boolean;
+  updatedAt: string | null;
+};
+/** 設定の画面の返り（GET）。holders = 今出ている人数（権限セットのアプリ personal-agent を持つ・アーカイブしていない人・ルートは数えない） */
+export type PersonalAgentSettingsView = PersonalAgentSettings & { holders: number };
+/** 上限を変える入力（省いた値は今のまま・範囲の外は天井の内側に丸める） */
+export type UpdatePersonalAgentSettingsInput = { dailyTokensPerUser?: number; suggestionsPerDay?: number; conversationKeepDays?: number };
 
 /** 件数だけを返す保存の口の戻り値 */
 export type OrganizationSaveCount = { count: number };
@@ -12384,7 +12525,7 @@ export type BulkDailyChecksResult = {
   inactive: string[];
   /** training: 計画のプログラムが 2 つ以上で一括の対象にしなかった利用者 */
   multiProgram: string[];
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
   /** 見えない利用者・存在しない ID・他の組織の ID（渡した ID のうち理由を分けないもの。存在の有無は区別しない） */
   hidden: string[];
   /** training の preview: 計画のある人・ない人 */
@@ -12399,7 +12540,7 @@ export type MealAmountsSummary = {
   failed: number;
   results: MealAmountsResult[];
   /** 入れるとき: その日来ていない（欠席・キャンセル・名簿にいない）ので書かなかった人（reason は not_attending） */
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
 };
 
 export type DayRecreationsQuery = {
@@ -12446,6 +12587,8 @@ export type DayRecreationsWriteResult = {
   removed: number;
   /** 外すはずだったが、呼んだ人が care-record:delete を持たないので残した行 */
   kept: number;
+  /** 事業所に所属していないので行を足さなかった利用者（reason は CLIENT_NOT_MEMBER） */
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
 };
 
 /** PATCH /schedule/schedules/bulk-attendance の 1 行 */
@@ -12709,7 +12852,7 @@ export type BulkSetStatusFlagsResult = {
   outOfScope: number;
   /** 利用中・お試し以外（利用開始前・一時停止・入院中・利用中止）なので対象から外した利用者（付けるときだけ） */
   inactive: string[];
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
   /** 見えない利用者・存在しない ID・他の組織の ID（渡した ID のうち理由を分けないもの。存在の有無は区別しない） */
   hidden: string[];
 };
@@ -13323,6 +13466,8 @@ export type MessageChannel = {
   updatedAt: string;
   /** 一覧（GET /message/channels）と 1 件（GET /message/channels/:id）に付く */
   isMember?: boolean;
+  /** 自分で参加できるか（公開で、管理者に外された印が無い・0814。一覧と 1 件） */
+  canSelfJoin?: boolean;
   /** 本流の未読件数。MESSAGE_UNREAD_COUNT_CAP（100）で数え止める ── 100 は「99 件超え」（画面は 99+） */
   unreadCount?: number;
   /** チャンネル本流の最後の投稿の時刻（投稿が無ければ null） */
@@ -13333,6 +13478,10 @@ export type MessageChannel = {
   notifyLevel?: MessageNotifyLevel;
   /** グループ DM に自分が付けた呼び名（本人にだけ見える。付けていない・グループ DM 以外は null。一覧と 1 件） */
   nickname?: string | null;
+  /** 自分のお気に入り（本人にだけ見える印。付けたチャンネルは一覧のその節の中で上に来る。一覧と 1 件） */
+  isFavorite?: boolean;
+  /** 自分あての未読（メンション・自分への返信の未読の通知がある投稿の数・100 で止める。一覧と 1 件）。一覧の行の数字はこの数（DM は unreadCount） */
+  mentionCount?: number;
   /** アーカイブした人の名前（アーカイブ済みのときだけ・分からなければ null。一覧と 1 件） */
   archivedByName?: string | null;
 };
@@ -13359,6 +13508,10 @@ export type MessageMutedUser = { userId: string; name: string | null; mutedAt: s
 /** PUT /message/channels/:id/nickname の入力（null か空で外す・40 文字まで） */
 export type SetMessageChannelNicknameInput = { nickname: string | null };
 export type MessageChannelNicknameResult = { channelId: string; nickname: string | null };
+
+/** PUT /message/channels/:id/favorite の入力（true で付ける・false で外す） */
+export type SetMessageChannelFavoriteInput = { favorite: boolean };
+export type MessageChannelFavoriteResult = { channelId: string; favorite: boolean };
 
 export type ListMessageChannelsQuery = {
   /** 事業所で絞る（「組織共通 + その事業所 + DM」だけ。事業所の範囲の外の事業所は 403 NOT_IN_FACILITY） */
@@ -13520,6 +13673,8 @@ export type MessageMessageRow = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   /** Qaito の答えが答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の答えの根拠の投稿（5 件まで・ID だけ。Qaito 以外は null） */
@@ -13561,6 +13716,8 @@ export type MessageParentPreview = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   deleted: boolean;
   /** スレッドの最終返信の時刻。この返信より新しければ「新しい返信を確認する」を出す */
@@ -13616,6 +13773,8 @@ export type MessageNotification = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -13638,6 +13797,8 @@ export type MessagePin = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   /** ピン留めした人の名前（ユーザーが引けなければ null） */
   pinnedByName: string | null;
@@ -13696,6 +13857,8 @@ export type MessageReminderListItem = MessageReminder & {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -13779,6 +13942,8 @@ export type MessageAttachmentListItem = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -13865,6 +14030,8 @@ export type MessageThreadListItem = {
   authorKind: MessageAuthorKind;
   /** 自動の通知の出どころ（system 以外は null・省くと電話受付として描く） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
+  systemOrigin?: MessageSystemSource | null;
   askedBy: MessageAuthor | null;
   lastReplyAt: string | null;
   actualReplyCount: number;
@@ -13955,6 +14122,51 @@ export type CustomerMonthsQuery = {
   months?: number;
 };
 
+/** 事業所の印で絞るクエリ（顧客管理の事業所のタブ）。 */
+export type CustomerFacilityQuery = {
+  /** 事業所ID（その事業所の記録だけ）。"none" なら事業所の印の無い記録だけ。省けば絞らない */
+  facility_id?: string;
+};
+
+/** GET /client/customer/clients/:id/actual-timeline・/timeline のクエリ（月数 + 事業所の印で絞る）。 */
+export type CustomerActualTimelineQuery = CustomerMonthsQuery & CustomerFacilityQuery;
+
+/** GET /client/customer/clients/:id/actual-trend のクエリ（months は 1 / 3 / 6・ほかは 3）。 */
+export type CustomerActualTrendQuery = CustomerMonthsQuery &
+  CustomerFacilityQuery & {
+    /** 読む物をカンマ区切りで絞る（vitals・intake・attendance・visits）。省けば全部 */
+    include?: string;
+  };
+
+/** GET /client/customer/clients/:id/actual-trend — 実績の推移（顧客管理の事業所のタブの頭のグラフ）。 */
+export type CustomerActualTrend = {
+  months: 1 | 3 | 6;
+  /** 区切りの細かさ（1 か月 = 日・3 か月 = 週・6 か月 = 月） */
+  granularity: "day" | "week" | "month";
+  range: { from: string; to: string };
+  /** 区切りの並び（日・週 = YYYY-MM-DD〔週はその週の月曜〕・月 = YYYY-MM） */
+  buckets: string[];
+  /** 件数（attendance・visits）の区切り。1 段粗い（1 か月 = 週・3 か月 / 6 か月 = 月） */
+  countGranularity: "day" | "week" | "month";
+  countBuckets: string[];
+  /** 記録のある区切りだけ（平均）。null = 読めない（skipped） */
+  vitals: Array<{
+    x: string;
+    systolic: number | null;
+    diastolic: number | null;
+    pulse: number | null;
+    temperature: number | null;
+    spo2: number | null;
+    weight: number | null;
+  }> | null;
+  intake: Array<{ x: string; mealPct: number | null; waterMl: number | null }> | null;
+  /** 件数の全部の区切り（countBuckets・無ければ 0）。null = 読めない（skipped） */
+  attendance: Array<{ x: string; attended: number; absent: number }> | null;
+  visits: Array<{ x: string; provided: number; scheduled: number }> | null;
+  /** 読めなかったソース（scope が無い） */
+  skipped: Array<{ source: "care-record" | "schedule"; scope: string; label: string }>;
+};
+
 /** GET /client/customer/clients/:id/care-trend — 要介護度 × ADL の推移。 */
 export type CustomerCareTrend = {
   certifications: Array<{
@@ -13996,6 +14208,8 @@ export type CustomerCareRecordsQuery = {
   months?: number;
   /** 記録の種類ごとの最大件数（既定 50・上限 100） */
   limit_per_source?: number;
+  /** 事業所ID（その事業所の記録だけ）。"none" なら事業所の印の無い記録だけ。省けば絞らない */
+  facility_id?: string;
 };
 
 /** GET /client/customer/clients/:id/care-records の 1 件。 */
@@ -14076,6 +14290,11 @@ export type ClientCertificateSummary = {
   kohi_count: number;
   /** 30 日以内に期限切れとなる証（負担割合・保険者登録・公費）があるか */
   expiring_soon: boolean;
+  /** current_care_level の元の認定の有効期間（今日に有効な認定が無い人は直近の認定） */
+  care_valid_from: string | null;
+  care_valid_until: string | null;
+  /** その認定が今日（JST の業務日）に有効か。要介護度で数えるときは true の人だけを数える */
+  care_current: boolean;
 };
 
 /** GET /client/clients/:client_id/service-schedule — 有効契約の利用曜日・提供時間。 */
@@ -15622,6 +15841,9 @@ export type ListRecreationAdminOfficialPlaylistsParams = import("@qaito/schemas/
 export type AddRecreationFavoriteInput = import("@qaito/schemas/recreation").AddRecreationFavoriteInput;
 /** POST /recreation/playlists */
 export type CreateRecreationPlaylistInput = import("@qaito/schemas/recreation").CreateRecreationPlaylistInput;
+export type DraftRecreationAiPlaylistInput = import("@qaito/schemas/recreation").DraftRecreationAiPlaylistInput;
+export type RecreationAiPlaylistDraft = import("@qaito/schemas/recreation").RecreationAiPlaylistDraft;
+export type RecreationAiPlaylistDraftItem = import("@qaito/schemas/recreation").RecreationAiPlaylistDraftItem;
 /** PATCH /recreation/playlists/:id（送ったキーだけを変える） */
 export type UpdateRecreationPlaylistInput = import("@qaito/schemas/recreation").UpdateRecreationPlaylistInput;
 /** POST /recreation/playlists/:id/items */

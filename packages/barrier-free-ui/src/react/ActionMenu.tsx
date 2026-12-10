@@ -15,11 +15,14 @@ export function ActionMenu({
   triggerVariant = "secondary",
   items,
   ariaLabel = "操作メニュー",
+  triggerLabel,
 }: {
   trigger: ReactNode;
   triggerVariant?: ButtonVariant;
   items: ActionItem[];
   ariaLabel?: string;
+  /** トリガーが絵だけのときの読み上げ名（aria-label と title）。文字のトリガーなら省く */
+  triggerLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -46,6 +49,7 @@ export function ActionMenu({
         variant={triggerVariant}
         aria-haspopup="menu"
         aria-expanded={open}
+        {...(triggerLabel ? { "aria-label": triggerLabel, title: triggerLabel } : {})}
         onClick={() => setOpen((o) => !o)}
       >
         {trigger}

@@ -10,6 +10,7 @@ import type {
   CreateRecreationNewsInput,
   CreateRecreationOfficialPlaylistInput,
   CreateRecreationPlaylistInput,
+  DraftRecreationAiPlaylistInput,
   GetRecreationHomeParams,
   ListRecreationAdminItemsParams,
   ListRecreationAdminNewsParams,
@@ -29,6 +30,7 @@ import type {
   RecreationAdminItemRow,
   RecreationAdminNews,
   RecreationAdminOfficialPlaylist,
+  RecreationAiPlaylistDraft,
   RecreationCategory,
   RecreationFavorite,
   RecreationFileOpenReceipt,
@@ -153,6 +155,9 @@ export function createRecreationNamespace(tx: SdkTransport) {
       /** 項目を外す（持ち主だけ・`recreation:write`）DELETE /recreation/playlists/:id/items/:recreationId */
       removeItem: (id: string, recreationId: string) =>
         tx.request<null>("DELETE", `/recreation/playlists/${pathParam(id, "id")}/items/${pathParam(recreationId, "recreationId")}`),
+      /** 条件から AI がプレイリストの案を作る（保存しない。保存は playlists.create と addItem。LLM の枠・混雑は 429 `LLM_BUSY`・合う動画が無ければ 422 `NO_MATCH`）POST /recreation/ai-playlists/draft */
+      draftWithAi: (input: DraftRecreationAiPlaylistInput) =>
+        tx.request<RecreationAiPlaylistDraft>("POST", "/recreation/ai-playlists/draft", input),
     },
     /** 本人のお気に入り（動画・プリント・キット） */
     favorites: {

@@ -25,6 +25,7 @@ import type {
   StaffInsurance,
   StaffJobRole,
   StaffMember,
+  StaffPrivate,
   StaffQualification,
   StaffSpecialStatus,
   StaffSubsidy,
@@ -36,6 +37,7 @@ import type {
   UpdateStaffInput,
   UpdateStaffQualificationInput,
   UpdateStaffSubsidyInput,
+  UpsertStaffPrivateInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import type { SdkTransport } from "../transport.js";
@@ -122,6 +124,12 @@ export function createStaffNamespace(tx: SdkTransport) {
         tx.request<StaffEmployment | null>("GET", `/staff/${pathParam(staffId, "staffId")}/employment`),
       upsert: (staffId: string, input: CreateStaffEmploymentInput) =>
         tx.request<StaffEmployment>("PUT", `/staff/${pathParam(staffId, "staffId")}/employment`, input),
+    },
+    private: {
+      get: (staffId: string) =>
+        tx.request<StaffPrivate | null>("GET", `/staff/${pathParam(staffId, "staffId")}/private`),
+      upsert: (staffId: string, input: UpsertStaffPrivateInput) =>
+        tx.request<StaffPrivate>("PUT", `/staff/${pathParam(staffId, "staffId")}/private`, input),
     },
     insurance: {
       get: (staffId: string) =>

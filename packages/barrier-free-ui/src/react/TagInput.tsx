@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { X } from "lucide-react";
 
 export function TagInput({
@@ -9,6 +9,8 @@ export function TagInput({
   value: controlled,
   onChange,
   presets,
+  presetLimit,
+  presetsWhen = "always",
   placeholder = "入力して Enter",
   ariaLabel,
   disabled = false,
@@ -19,6 +21,10 @@ export function TagInput({
   onChange?: (tags: string[]) => void;
   /** ワンタップ追加できる候補。未追加のものだけ「+ 候補」として表示される。 */
   presets?: string[];
+  /** 候補を一度に出す数（省くと全部）。打った字で絞り、〔候補をすべて見る〕で全部を開ける */
+  presetLimit?: number;
+  /** 候補を出す時（"always" = いつも〔既定〕・"focus" = その欄に入っている間だけ） */
+  presetsWhen?: "always" | "focus";
   placeholder?: string;
   ariaLabel?: string;
   disabled?: boolean;
@@ -27,6 +33,7 @@ export function TagInput({
   const [internal, setInternal] = useState<string[]>(defaultValue);
   const tags = isControlled ? controlled : internal;
   const [draft, setDraft] = useState("");
+  const [showAll, setShowAll] = useState(false);
 
   function commit(next: string[]) {
     if (!isControlled) setInternal(next);
@@ -51,10 +58,15 @@ export function TagInput({
     }
   }
 
-  const availablePresets = (presets ?? []).filter((p) => !tags.includes(p));
+  const keepFocus = presetsWhen === "focus" ? (e: MouseEvent<HTMLButtonElement>) => e.preventDefault() : undefined;
+  const notAdded = (presets ?? []).filter((p) => !tags.includes(p));
+  const query = draft.trim();
+  const matched = presetLimit !== undefined && query !== "" ? notAdded.filter((p) => p.includes(query)) : notAdded;
+  const limited = presetLimit !== undefined && !showAll && query === "" && matched.length > presetLimit;
+  const availablePresets = limited ? matched.slice(0, presetLimit) : matched;
 
   return (
-    <div className="bf-taginput-wrap">
+    <div className="bf-taginput-wrap" data-presets-when={presetsWhen === "focus" ? "focus" : undefined}>
       <div className="bf-taginput">
         {name && tags.map((t) => <input key={t} type="hidden" name={name} value={t} />)}
         {tags.map((t) => (
@@ -89,11 +101,22 @@ export function TagInput({
               key={p}
               className="bf-taginput__preset"
               disabled={disabled}
+              onMouseDown={keepFocus}
               onClick={() => add(p)}
             >
               ＋ {p}
             </button>
           ))}
+          {limited ? (
+            <button type="button" className="bf-taginput__preset bf-taginput__preset--more" aria-expanded={false} onMouseDown={keepFocus} onClick={() => setShowAll(true)}>
+              候補をすべて見る（{matched.length}）
+            </button>
+          ) : null}
+          {presetLimit !== undefined && showAll && query === "" && matched.length > presetLimit ? (
+            <button type="button" className="bf-taginput__preset bf-taginput__preset--more" aria-expanded onMouseDown={keepFocus} onClick={() => setShowAll(false)}>
+              候補を閉じる
+            </button>
+          ) : null}
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import type {
   AssessmentAdl,
   AssessmentClient,
   AssessmentDetail,
+  AssessmentEvaluationFacilities,
   AssessmentOcrAnalyzeInput,
   AssessmentOcrAnalyzeResult,
   AssessmentScore,
@@ -34,6 +35,7 @@ import type {
   UploadUrlResponse,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
+import { buildQueryString } from "../serialize.js";
 import type { SdkTransport } from "../transport.js";
 
 export function createAssessmentNamespace(tx: SdkTransport) {
@@ -41,6 +43,11 @@ export function createAssessmentNamespace(tx: SdkTransport) {
     clients: {
       /** GET /assessment/clients — 見える範囲の利用者と、それぞれの最新のアセスメント実施日（未実施は null） */
       list: () => tx.request<AssessmentClient[]>("GET", "/assessment/clients"),
+    },
+    evaluationFacilities: {
+      /** GET /assessment/clients/:client_id/evaluation-facilities — 評価・LIFE の記録が在る事業所の ID と、事業所の印の無い記録が在るか */
+      get: (clientId: string) =>
+        tx.request<AssessmentEvaluationFacilities>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/evaluation-facilities`),
     },
     assessments: {
       list: (clientId: string) =>
@@ -61,8 +68,9 @@ export function createAssessmentNamespace(tx: SdkTransport) {
         tx.request<AssessmentAdl>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/assessments/${pathParam(id, "id")}/adl`),
     },
     basicChecklists: {
-      list: (clientId: string) =>
-        tx.request<BasicChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/basic-checklists`),
+      /** GET /assessment/clients/:client_id/basic-checklists — 一覧（?facility_id= で事業所の印で絞る・none なら印の無い行だけ） */
+      list: (clientId: string, query?: { facility_id?: string }) =>
+        tx.request<BasicChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/basic-checklists${buildQueryString(query)}`),
       get: (clientId: string, id: string) =>
         tx.request<BasicChecklist>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/basic-checklists/${pathParam(id, "id")}`),
       create: (clientId: string, input: CreateBasicChecklistInput) =>
@@ -71,8 +79,9 @@ export function createAssessmentNamespace(tx: SdkTransport) {
         tx.request<BasicChecklist>("PATCH", `/assessment/clients/${pathParam(clientId, "clientId")}/basic-checklists/${pathParam(id, "id")}`, input),
     },
     interestChecklists: {
-      list: (clientId: string) =>
-        tx.request<InterestChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/interest-checklists`),
+      /** GET /assessment/clients/:client_id/interest-checklists — 一覧（?facility_id= で事業所の印で絞る・none なら印の無い行だけ） */
+      list: (clientId: string, query?: { facility_id?: string }) =>
+        tx.request<InterestChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/interest-checklists${buildQueryString(query)}`),
       get: (clientId: string, id: string) =>
         tx.request<InterestChecklist>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/interest-checklists/${pathParam(id, "id")}`),
       create: (clientId: string, input: CreateInterestChecklistInput) =>
@@ -81,8 +90,9 @@ export function createAssessmentNamespace(tx: SdkTransport) {
         tx.request<InterestChecklist>("PATCH", `/assessment/clients/${pathParam(clientId, "clientId")}/interest-checklists/${pathParam(id, "id")}`, input),
     },
     lifeFunctionChecklists: {
-      list: (clientId: string) =>
-        tx.request<LifeFunctionChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/life-function-checklists`),
+      /** GET /assessment/clients/:client_id/life-function-checklists — 一覧（?facility_id= で事業所の印で絞る・none なら印の無い行だけ） */
+      list: (clientId: string, query?: { facility_id?: string }) =>
+        tx.request<LifeFunctionChecklist[]>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/life-function-checklists${buildQueryString(query)}`),
       get: (clientId: string, id: string) =>
         tx.request<LifeFunctionChecklist>("GET", `/assessment/clients/${pathParam(clientId, "clientId")}/life-function-checklists/${pathParam(id, "id")}`),
       create: (clientId: string, input: CreateLifeFunctionChecklistInput) =>

@@ -11,6 +11,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useFillTarget } from "./fill-target";
 import { clipBounds } from "./clip-bounds";
 
 /** disabled: 出したまま選べなくする（使えない理由は呼ぶ側が欄の外に書く） */
@@ -130,6 +131,18 @@ export function BigSelect({
     setQuery("");
   }
 
+  useFillTarget(rootRef, {
+    kind: "select",
+    read: () => value,
+    options: () => options,
+    set: (v) => {
+      const o = options.find((x) => x.value === v);
+      if (!o || o.disabled || disabled) return false;
+      choose(v);
+      return true;
+    },
+  });
+
   function onTriggerKey(e: KeyboardEvent<HTMLButtonElement>) {
     if (open && (e.key === "Escape" || e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter")) {
       onListKey(e);
@@ -164,6 +177,7 @@ export function BigSelect({
   return (
     <div
       className="bf-select"
+      data-bf-fill="select"
       data-placement={layout.up ? "up" : placement}
       data-align={layout.end ? "end" : undefined}
       ref={rootRef}

@@ -40,6 +40,7 @@ import type {
   CreatedClientCarePlan,
   DayservicePlanDraft,
   DayservicePlanWithDetails,
+  DeleteCareplanRowOptions,
   DraftNursingIntakeInput,
   EquipmentPlan,
   GenerateCareplanDraftInput,
@@ -50,6 +51,7 @@ import type {
   KyotakuHomeCounts,
   KyotakuIntake,
   KyotakuIntakeRegistration,
+  KyotakuMonitoringBundle,
   KyotakuOriginDocumentLink,
   KyotakuPlanPhrase,
   ListClientProgressNotesQuery,
@@ -141,9 +143,9 @@ export function createCareplanNamespace(tx: SdkTransport) {
         /** PATCH /care-plan/plans/:id/needs/:needId — 第2表の 1 行を直す（渡したキーだけ・空文字で消す） */
         update: (id: string, needId: string, input: UpdateCareplanNeedInput) =>
           tx.request<CareplanNeed>("PATCH", `/care-plan/plans/${pathParam(id, "id")}/needs/${pathParam(needId, "needId")}`, input),
-        /** DELETE /care-plan/plans/:id/needs/:needId — 第2表の 1 行を消す（下書きの計画だけ） */
-        delete: (id: string, needId: string) =>
-          tx.request<null>("DELETE", `/care-plan/plans/${pathParam(id, "id")}/needs/${pathParam(needId, "needId")}`),
+        /** DELETE /care-plan/plans/:id/needs/:needId — 第2表の 1 行を消す（下書きの計画だけ。options.updatedAt = 読んだときの行の版・違えば 409） */
+        delete: (id: string, needId: string, options?: DeleteCareplanRowOptions) =>
+          tx.request<null>("DELETE", `/care-plan/plans/${pathParam(id, "id")}/needs/${pathParam(needId, "needId")}${buildQueryString(options ?? {})}`),
       },
       schedules: {
         list: (id: string) =>
@@ -155,8 +157,8 @@ export function createCareplanNamespace(tx: SdkTransport) {
         update: (id: string, scheduleId: string, input: UpdateCareplanScheduleInput) =>
           tx.request<CareplanSchedule>("PATCH", `/care-plan/plans/${pathParam(id, "id")}/schedules/${pathParam(scheduleId, "scheduleId")}`, input),
         /** DELETE /care-plan/plans/:id/schedules/:scheduleId — 第3表の 1 行を消す（下書きの計画だけ） */
-        delete: (id: string, scheduleId: string) =>
-          tx.request<null>("DELETE", `/care-plan/plans/${pathParam(id, "id")}/schedules/${pathParam(scheduleId, "scheduleId")}`),
+        delete: (id: string, scheduleId: string, options?: DeleteCareplanRowOptions) =>
+          tx.request<null>("DELETE", `/care-plan/plans/${pathParam(id, "id")}/schedules/${pathParam(scheduleId, "scheduleId")}${buildQueryString(options ?? {})}`),
       },
       conferences: {
         /** GET /care-plan/plans/:id/conferences — サービス担当者会議の要点（第4表）の一覧（開催日の新しい順） */
@@ -211,6 +213,13 @@ export function createCareplanNamespace(tx: SdkTransport) {
       get: (params?: { view?: "mine" | "all" }) => {
         const query = params?.view ? `?view=${encodeURIComponent(params.view)}` : "";
         return tx.request<KyotakuHomeCounts>("GET", `/kyotaku-plan/home${query}`);
+      },
+    },
+    monitoringBundle: {
+      /** GET /kyotaku-plan/clients/:client_id/monitoring-bundle — 利用者のモニタリングの束（回の一覧・選んだ回〔?pick_id=・省けば実施日の新しい回〕の紙の値・対象にできるケアプラン） */
+      get: (clientId: string, params?: { pick_id?: string }) => {
+        const query = params?.pick_id ? `?pick_id=${encodeURIComponent(params.pick_id)}` : "";
+        return tx.request<KyotakuMonitoringBundle>("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/monitoring-bundle${query}`);
       },
     },
     clientProgressNotes: {
@@ -305,6 +314,11 @@ export function createCareplanNamespace(tx: SdkTransport) {
       pdf: (id: string): Promise<Blob> =>
         tx.requestBlob("GET", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}/pdf`),
     },
+    clientPrint: {
+      /** GET /kyotaku-plan/clients/:clientId/print?items=kind:id,… — 選んだ表を 1 本の PDF に（表の番号の順・出力の記録は表ごと） */
+      pdf: (clientId: string, items: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/print?items=${encodeURIComponent(items)}`),
+    },
     formSettings: {
       /** GET /kyotaku-plan/form-settings/:facility_id — 事業所の帳票の設定（無ければ既定） */
       get: (facilityId: string) =>
@@ -349,11 +363,9 @@ export function createCareplanNamespace(tx: SdkTransport) {
       delete: (id: string) => tx.request<null>("DELETE", `/kyotaku-plan/phrases/${pathParam(id, "id")}`),
     },
     clientServicePlans: {
-      /** GET /care-plan/clients/:client_id/plans — 利用者の事業所の計画書の版・元のケアプラン・見直しのきっかけ（?date= 省略時は今日） */
-      list: (clientId: string, params?: { date?: string }) => {
-        const query = params?.date ? `?date=${encodeURIComponent(params.date)}` : "";
-        return tx.request<CarePlanClientServicePlanList>("GET", `/care-plan/clients/${pathParam(clientId, "clientId")}/plans${query}`);
-      },
+      /** GET /care-plan/clients/:client_id/plans — 利用者の事業所の計画書の版・元のケアプラン・見直しのきっかけ（?date= 省略時は今日・?facility_id= で事業所の印で絞る・none なら印の無い行だけ） */
+      list: (clientId: string, params?: { date?: string; facility_id?: string }) =>
+        tx.request<CarePlanClientServicePlanList>("GET", `/care-plan/clients/${pathParam(clientId, "clientId")}/plans${buildQueryString(params)}`),
       /** GET /care-plan/clients/:client_id/new-plan — 作る前の材料の候補と既定（最新が確定なら次の版・下書きなら 409） */
       preview: (clientId: string, params: { plan_type: "tsusho" | "kunren"; base_care_plan_id?: string }) => {
         const q = new URLSearchParams({ plan_type: params.plan_type });

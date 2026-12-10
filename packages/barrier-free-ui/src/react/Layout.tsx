@@ -4,15 +4,22 @@ export function SectionCard({
   title,
   description,
   actions,
+  layout = "stack",
+  aside,
+  variant = "boxed",
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  layout?: "stack" | "aside" | "split";
+  /** `layout="aside"` の左の細い列 */
+  aside?: ReactNode;
+  variant?: "boxed" | "plain";
   children: ReactNode;
 }) {
   return (
-    <section className="bf-section-card">
+    <section className={`bf-section-card${variant === "plain" ? " bf-section-card--plain" : ""}`}>
       <div className="bf-section-card__head">
         <div className="bf-section-card__heading">
           <h3 className="bf-section-card__title">{title}</h3>
@@ -20,9 +27,35 @@ export function SectionCard({
         </div>
         {actions && <div className="bf-section-card__actions">{actions}</div>}
       </div>
-      <div className="bf-section-card__body">{children}</div>
+      {layout === "stack" ? (
+        <div className="bf-section-card__body">{children}</div>
+      ) : (
+        <div className="bf-section-card__body bf-section-card__body--cols">
+          <div className="bf-section-card__cols" data-layout={layout}>
+            {layout === "aside" ? (
+              <>
+                <div className="bf-section-card__aside">{aside}</div>
+                <div className="bf-section-card__main">{children}</div>
+              </>
+            ) : (
+              children
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
+}
+
+export function SectionStack({
+  children,
+  divided = false,
+}: {
+  children: ReactNode;
+  /** 区画の間に薄い罫を 1 本引く（余白だけで分かれにくいとき・箱で囲まない区画を並べるとき向け） */
+  divided?: boolean;
+}) {
+  return <div className={`bf-section-stack${divided ? " bf-section-stack--divided" : ""}`}>{children}</div>;
 }
 
 export function PageHeader({
@@ -75,8 +108,8 @@ export function Divider() {
   return <hr className="bf-divider" />;
 }
 
-export function InfoList({ children }: { children: ReactNode }) {
-  return <dl className="bf-infolist">{children}</dl>;
+export function InfoList({ children, editable = false }: { children: ReactNode; editable?: boolean }) {
+  return <dl className={editable ? "bf-infolist bf-infolist--editable" : "bf-infolist"}>{children}</dl>;
 }
 
 export function InfoItem({

@@ -3,15 +3,20 @@ import { partialForUpdate } from "./partial-for-update";
 import { normalizeKanaName } from "./kana";
 
 export const staffStatusOptions = [
-  { value: "active", label: "在籍" },
-  { value: "inactive", label: "休職中" },
-  { value: "retired", label: "退職済み" },
+  { value: "active", label: "在籍", shortLabel: "在職" },
+  { value: "inactive", label: "休職中", shortLabel: "休職" },
+  { value: "retired", label: "退職済み", shortLabel: "退職" },
 ] as const;
 
+/** 在職状況の値 → 札の字（shortLabel）。知らない値は undefined */
+export const staffStatusShortLabels: Readonly<Record<string, string>> = Object.fromEntries(
+  staffStatusOptions.map((o) => [o.value, o.shortLabel]),
+);
+
 export const staffGenderOptions = [
-  { value: "male", label: "男" },
-  { value: "female", label: "女" },
-  { value: "other", label: "その他" },
+  { value: "male", label: "男", longLabel: "男性" },
+  { value: "female", label: "女", longLabel: "女性" },
+  { value: "other", label: "その他", longLabel: "その他" },
 ] as const;
 
 export const staffEmploymentTypeOptions = [
@@ -59,6 +64,35 @@ export const updateStaffSchema = partialForUpdate(
   createStaffSchema.omit({ employee_prefix: true }),
 );
 
+export const STAFF_PRIVATE_KEYS = [
+  "birth_date",
+  "phone",
+  "personal_email",
+  "postal_code",
+  "prefecture",
+  "city",
+  "address_line",
+  "has_spouse",
+  "dependent_count",
+  "external_payroll_staff_id",
+] as const;
+export type StaffPrivateKey = (typeof STAFF_PRIVATE_KEYS)[number];
+
+/** PUT /staff/:staff_id/private（全置換・省いた欄は空にする） */
+export const upsertStaffPrivateSchema = z.object({
+  birth_date: z.string().date().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  personal_email: z.string().email().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  prefecture: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+  address_line: z.string().nullable().optional(),
+  has_spouse: z.boolean().default(false),
+  dependent_count: z.number().int().min(0).default(0),
+  external_payroll_staff_id: z.string().nullable().optional(),
+});
+export type UpsertStaffPrivateInput = z.infer<typeof upsertStaffPrivateSchema>;
+
 export const STAFF_REQUIRED_FIELDS = [
   { key: "family_name", label: "氏名（姓）" },
   { key: "given_name", label: "氏名（名）" },
@@ -102,7 +136,10 @@ export const createQualificationSchema = z.object({
   memo: z.string().optional(),
 });
 
-export const updateQualificationSchema = createQualificationSchema.partial();
+export const updateQualificationSchema = createQualificationSchema.partial().extend({
+  acquired_date: z.string().date().nullable().optional(),
+  expiry_date: z.string().date().nullable().optional(),
+});
 
 export const createAssignmentSchema = z.object({
   facility_id: z.string().uuid().optional().nullable(),
@@ -133,7 +170,9 @@ export const createFamilyMemberSchema = z.object({
   memo: z.string().optional(),
 });
 
-export const updateFamilyMemberSchema = partialForUpdate(createFamilyMemberSchema);
+export const updateFamilyMemberSchema = partialForUpdate(createFamilyMemberSchema).extend({
+  birth_date: z.string().date().nullable().optional(),
+});
 
 export const createEmergencyContactSchema = z.object({
   name: z.string().min(1, "氏名は必須です"),

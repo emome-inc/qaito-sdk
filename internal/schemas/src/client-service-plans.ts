@@ -1,3 +1,4 @@
+import { KYOTAKU_SERVICE_TYPE_CODES, NURSING_SERVICE_TYPE_CODES, SOGO_TSUSHO_SERVICE_TYPE_CODES, TSUSHO_KAIGO_SERVICE_TYPE_CODES } from "./shared-options";
 import { z } from "zod";
 import { iryoConditionFieldsSchema, iryoConditionRequiresConsent } from "./api/insurance";
 
@@ -51,7 +52,14 @@ export type SameBuildingClass = (typeof sameBuildingClassValues)[number];
 /** 減算率（千分率）。none は 0。マスタの率の行（4111 = 100 / 4112 = 150）と同じ値 */
 export const SAME_BUILDING_CLASS_PERMILLE: Readonly<Record<SameBuildingClass, number>> = { none: 0, rate10: 100, rate15: 150 };
 
-const SAME_BUILDING_READING_SERVICE_TYPES: ReadonlySet<string> = new Set(["15", "78", "A5", "A6", "16", "66", "43", "46", "13", "63"]);
+const SAME_BUILDING_READING_SERVICE_TYPES: ReadonlySet<string> = new Set([
+  ...TSUSHO_KAIGO_SERVICE_TYPE_CODES,
+  ...SOGO_TSUSHO_SERVICE_TYPE_CODES,
+  "16",
+  "66",
+  ...KYOTAKU_SERVICE_TYPE_CODES,
+  ...NURSING_SERVICE_TYPE_CODES,
+]);
 const SAME_BUILDING_NOT_READING_SERVICE_TYPES: ReadonlySet<string> = new Set(["11", "A2", "14", "64", "17", "67"]);
 
 export function contractReadsSameBuilding(serviceTypeCode: string | null | undefined): boolean {

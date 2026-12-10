@@ -2,6 +2,7 @@
 
 import {
   isValidElement,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -80,6 +81,36 @@ function sumMinWidth<T>(cols: readonly Column<T>[], selectWidth: string | null):
   const parts = cols.flatMap((c) => (c.minWidth ? [c.minWidth] : []));
   if (parts.length === 0) return null;
   return [...(selectWidth ? [selectWidth] : []), ...parts].join(" + ");
+}
+
+function readSavedWidths(persistKey: string, colKeys: readonly string[]): Record<string, number> | null {
+  try {
+    const k = `bf-table-w:${persistKey}`;
+    const raw = window.localStorage.getItem(k);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+    if (Array.isArray(parsed)) {
+      if (parsed.length !== colKeys.length || !parsed.every(ok)) {
+        window.localStorage.removeItem(k);
+        return null;
+      }
+      const migrated = Object.fromEntries(colKeys.map((key, i) => [key, parsed[i] as number]));
+      window.localStorage.setItem(k, JSON.stringify(migrated));
+      return migrated;
+    }
+    if (parsed && typeof parsed === "object") {
+      const out: Record<string, number> = {};
+      for (const key of colKeys) {
+        const v = (parsed as Record<string, unknown>)[key];
+        if (ok(v)) out[key] = v;
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function DataTable<T>({
@@ -199,23 +230,30 @@ export function DataTable<T>({
   };
   const cols: Column<T>[] = selectableActive ? [selectCol, ...columns] : columns;
 
-  const [userWidths, setUserWidths] = useState<number[] | null>(() => {
-    if (!resizePersistKey || typeof window === "undefined") return null;
-    try {
-      const raw = window.localStorage.getItem(`bf-table-w:${resizePersistKey}`);
-      if (!raw) return null;
-      const arr = JSON.parse(raw) as number[];
-      return Array.isArray(arr) && arr.length === cols.length ? arr : null;
-    } catch {
-      return null;
+  const [userWidths, setUserWidths] = useState<number[] | null>(null);
+  const colKeys = cols.map((c) => c.key);
+  const colKeysSig = colKeys.join("\u0000");
+  const persistable = !!resizePersistKey && new Set(colKeys).size === colKeys.length;
+
+  useLayoutEffect(() => {
+    if (!persistable) return;
+    const saved = readSavedWidths(resizePersistKey!, colKeys);
+    if (!saved) {
+      setUserWidths(null);
+      return;
     }
-  });
+    const ths = tableRef.current?.querySelectorAll("thead th");
+    const measured = ths && ths.length === colKeys.length ? [...ths].map((t) => (t as HTMLElement).getBoundingClientRect().width) : null;
+    const next = colKeys.map((k, i) => saved[k] ?? measured?.[i] ?? null);
+    setUserWidths(next.every((w): w is number => typeof w === "number") ? next : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistable, resizePersistKey, colKeysSig]);
 
   function persistWidths(next: number[] | null) {
-    if (!resizePersistKey) return;
+    if (!persistable) return;
     try {
       const k = `bf-table-w:${resizePersistKey}`;
-      if (next) window.localStorage.setItem(k, JSON.stringify(next));
+      if (next) window.localStorage.setItem(k, JSON.stringify(Object.fromEntries(colKeys.map((key, i) => [key, next[i]]))));
       else window.localStorage.removeItem(k);
     } catch {
     }

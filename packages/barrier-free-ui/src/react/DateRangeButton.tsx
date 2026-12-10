@@ -53,7 +53,7 @@ export function dateRangePresets(today: string): { label: string; start: string;
  */
 export function DateRangeButton({
   start, end, onChange, startName, endName, minYear, maxYear, today,
-  submitOnApply = false, disabled = false,
+  submitOnApply = false, disabled = false, emptyLabel, presets: presetsProp,
 }: DateRangeValue & {
   onChange?: (value: DateRangeValue) => void;
   startName?: string;
@@ -64,6 +64,10 @@ export function DateRangeButton({
   today?: string;
   submitOnApply?: boolean;
   disabled?: boolean;
+  /** 開始も終了も無いときにボタンに出す言葉（絞っていない一覧の「すべての期間」など。省くと「未指定〜未指定」） */
+  emptyLabel?: string;
+  /** 左に出す既定の期間。省くと `dateRangePresets(today)`（日・週の単位）。長い期間で見る画面が差し替える */
+  presets?: readonly { label: string; start: string; end: string }[];
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -82,7 +86,8 @@ export function DateRangeButton({
   const long = (date: string) => date ? `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日` : "未選択";
   const invalid = !draft.start || !draft.end || draft.start > draft.end;
   const base = today ?? localToday();
-  const presets = dateRangePresets(base);
+  const presets = presetsProp ?? dateRangePresets(base);
+  const empty = emptyLabel && !range.start && !range.end ? emptyLabel : null;
   const minDate = minYear ? `${minYear}-01-01` : null;
   const maxDate = maxYear ? `${maxYear}-12-31` : null;
   const outOfRange = (date: string) => (minDate !== null && date < minDate) || (maxDate !== null && date > maxDate);
@@ -116,8 +121,8 @@ export function DateRangeButton({
     <div ref={root} className="bf-date-range">
       {startName && <input type="hidden" name={startName} value={range.start} disabled={disabled} />}
       {endName && <input type="hidden" name={endName} value={range.end} disabled={disabled} />}
-      <Button variant="secondary" disabled={disabled} aria-label={`期間 ${range.start}から${range.end}`} aria-haspopup="dialog" aria-expanded={open} onClick={openPicker}>
-        <CalendarDays size={18} aria-hidden="true" />{short(range.start)}〜{short(range.end)}
+      <Button variant="secondary" disabled={disabled} aria-label={`期間 ${empty ?? `${range.start}から${range.end}`}`} aria-haspopup="dialog" aria-expanded={open} onClick={openPicker}>
+        <CalendarDays size={18} aria-hidden="true" />{empty ?? `${short(range.start)}〜${short(range.end)}`}
       </Button>
       <Dialog open={open} title="期間を選択" size="lg" placement="bottom" onClose={() => setOpen(false)} body={
         <div className="bf-date-range__picker">

@@ -25,7 +25,12 @@ import type { SdkTransport } from "../transport.js";
 export function createFacilityNamespace(tx: SdkTransport) {
   return {
     facilities: {
-      list: () => tx.request<Facility[]>("GET", "/facility/facilities"),
+      /**
+       * 事業所一覧。`within_caller_scope: true` で呼んだ人の事業所の範囲だけ・名前順（休止中も含む）。
+       * `keep_facility_id` は範囲の外の事業所を 1 つ残す（今の発令先を選びに残すため）。
+       */
+      list: (params?: { within_caller_scope?: boolean; keep_facility_id?: string }) =>
+        tx.request<Facility[]>("GET", `/facility/facilities${buildQueryString(params)}`),
       search: (query: string) =>
         tx.request<Facility[]>("GET", `/facility/facilities?q=${encodeURIComponent(query)}`),
       get: (id: string) => tx.request<Facility>("GET", `/facility/facilities/${pathParam(id, "id")}`),

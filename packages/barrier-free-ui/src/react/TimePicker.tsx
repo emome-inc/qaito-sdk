@@ -28,6 +28,7 @@ export function nextMinuteForHour(hour: string, minute: string): string {
 export function TimePicker({
   name,
   defaultValue,
+  value,
   minuteStep = 5,
   clearable = false,
   disabled = false,
@@ -35,6 +36,8 @@ export function TimePicker({
 }: {
   name?: string;
   defaultValue?: string;
+  /** 外が持つ値（HH:MM・空は未設定）。渡すと、外で変わったとき（下書きの反映・やり直し）に 2 つの選びを合わせ直す */
+  value?: string;
   minuteStep?: number;
   /**
    * 「指定なし」を選べるようにする（選ぶと空 = 未設定に戻る）。
@@ -52,9 +55,18 @@ export function TimePicker({
    */
   onChange?: (value: string) => void;
 }) {
-  const init = parse(defaultValue);
+  const init = parse(value ?? defaultValue);
   const [h, setH] = useState(init.h);
   const [m, setM] = useState(init.m);
+  const [seenValue, setSeenValue] = useState(value);
+  if (value !== undefined && value !== seenValue) {
+    setSeenValue(value);
+    if (value !== composeTimeValue(h, m)) {
+      const next = parse(value);
+      setH(next.h);
+      setM(next.m);
+    }
+  }
 
   const hours: SelectOption[] = useMemo(
     () => [

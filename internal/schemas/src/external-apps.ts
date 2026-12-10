@@ -261,9 +261,9 @@ export const BUILTIN_EXTERNAL_APPS = {
     optIn: true,
     activationScopes: {
       admin: ["phone:read", "phone:write", "phone:delete", "phone-recording:read", "phone-recording:write", "phone-recording:delete"],
-      member: ["phone:read", "phone:write"],
+      member: ["phone:read", "phone:write", "phone-recording:read", "phone-recording:write"],
     },
-    moduleUses: { phone: ["read", "write"] },
+    moduleUses: { phone: ["read", "write"], "phone-recording": ["read", "write"] },
   },
   reception: {
     name: "Qaito 受付",
@@ -337,6 +337,7 @@ export const BUILTIN_EXTERNAL_APPS = {
 } as const satisfies Record<string, BuiltinExternalAppDef>;
 
 export type BuiltinExternalAppKey = keyof typeof BUILTIN_EXTERNAL_APPS;
+export type ClientAppKey = BuiltinExternalAppKey | "web";
 
 /** 組み込みキーの一覧（組織作成・後付け・migration はこれを回す）。 */
 export const BUILTIN_EXTERNAL_APP_KEY_LIST = Object.keys(BUILTIN_EXTERNAL_APPS) as BuiltinExternalAppKey[];
@@ -555,13 +556,38 @@ export function mobileStoreUrl(key: BuiltinExternalAppKey, os: MobilePushOs): st
   return mobile.iosAppStoreId ? `https://apps.apple.com/app/id${mobile.iosAppStoreId}` : null;
 }
 
+export const PORTAL_DESKTOP_KEY = "portal" as const;
+export const PORTAL_DESKTOP: BuiltinExternalAppDesktopDef = {
+  name: "Qaito",
+  appId: "ai.qaito.portal.desktop",
+  downloadBuckets: ["chat-assets", "media-logs", "client-documents", "library-assets", "meeting", "message-attachments", "park", "claims-exports", "llm-temp"],
+  msiUpgradeCodes: {
+    prod: "378EBBF9-5E88-5DF5-BED0-35A5E058A405",
+    nonprod: "53588B92-29B6-58C4-BE04-5232261B32FA",
+    local: "201FE7C0-D4AD-5907-ADE5-F5A76331359D",
+  },
+};
+
+/** デスクトップの殻のキー（組み込みアプリの殻 + ポータルの殻）。置き場の `{key}/`・ファイル名の `qaito-{key}-…` に使う */
+export type DesktopShellKey = BuiltinExternalAppKey | typeof PORTAL_DESKTOP_KEY;
+
+export function isDesktopShellKey(value: unknown): value is DesktopShellKey {
+  return value === PORTAL_DESKTOP_KEY || isBuiltinExternalAppKey(value);
+}
+
+/** 殻のキーの `desktop` 項（ポータルは `PORTAL_DESKTOP`）。無ければ null */
+export function desktopDefFor(key: DesktopShellKey): BuiltinExternalAppDesktopDef | null {
+  if (key === PORTAL_DESKTOP_KEY) return PORTAL_DESKTOP;
+  return (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).desktop ?? null;
+}
+
 /** デスクトップ版の OS（ダウンロードの置き場のファイル名の区切り）。 */
 export const DESKTOP_OS_LIST = ["mac", "windows"] as const;
 export type DesktopOs = (typeof DESKTOP_OS_LIST)[number];
 
 export const DESKTOP_DOWNLOAD_SUBDOMAIN = "download";
 
-export function desktopLatestFileName(key: BuiltinExternalAppKey, os: DesktopOs): string {
+export function desktopLatestFileName(key: DesktopShellKey, os: DesktopOs): string {
   return os === "mac" ? `qaito-${key}-mac.dmg` : `qaito-${key}-windows.msi`;
 }
 
@@ -569,9 +595,8 @@ export function desktopLatestFileName(key: BuiltinExternalAppKey, os: DesktopOs)
  * デスクトップ版のダウンロードの URL（`mobileStoreUrl` と対）。版が上がっても変わらない「最新」を指す。
  * `desktop` 項の無いアプリ・手元（`*.localhost`。置き場が無い）は null（タイルを出さない）。
  */
-export function desktopDownloadUrl(key: BuiltinExternalAppKey, os: DesktopOs, appDomain: string): string | null {
-  const desktop = (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).desktop;
-  if (!desktop || !appDomain || isLocalAppDomain(appDomain)) return null;
+export function desktopDownloadUrl(key: DesktopShellKey, os: DesktopOs, appDomain: string): string | null {
+  if (!desktopDefFor(key) || !appDomain || isLocalAppDomain(appDomain)) return null;
   return `https://${DESKTOP_DOWNLOAD_SUBDOMAIN}.${appDomain}/${key}/latest/${desktopLatestFileName(key, os)}`;
 }
 
@@ -580,9 +605,8 @@ export function desktopDownloadUrl(key: BuiltinExternalAppKey, os: DesktopOs, ap
  * 「最新」と同じ `{key}/latest/` に置く・.github/workflows/desktop.yml）。殻はここだけから更新を取る。
  * `desktop` 項の無いアプリ・手元（置き場が無い）は null（更新を見ない）。
  */
-export function desktopUpdateFeedUrl(key: BuiltinExternalAppKey, appDomain: string): string | null {
-  const desktop = (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).desktop;
-  if (!desktop || !appDomain || isLocalAppDomain(appDomain)) return null;
+export function desktopUpdateFeedUrl(key: DesktopShellKey, appDomain: string): string | null {
+  if (!desktopDefFor(key) || !appDomain || isLocalAppDomain(appDomain)) return null;
   return `https://${DESKTOP_DOWNLOAD_SUBDOMAIN}.${appDomain}/${key}/latest/`;
 }
 

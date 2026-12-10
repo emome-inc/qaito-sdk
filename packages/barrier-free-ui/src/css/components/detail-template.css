@@ -1,0 +1,190 @@
+
+.bf-detail-template {
+  --bf-detail-surface: color-mix(in oklab, var(--bf-primary) 3%, var(--bf-surface));
+  --bf-detail-rule: color-mix(in oklab, var(--bf-fg) 22%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-section-gap);
+}
+
+.bf-detail-template__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bf-space-4);
+}
+.bf-detail-template__who {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-4);
+  min-width: 0;
+}
+.bf-detail-template__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-8);
+}
+
+.bf-detail-template__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-4);
+}
+
+.bf-detail-section {
+  --bf-detail-box: var(--bf-bg);
+  --bf-detail-head: color-mix(in oklab, var(--bf-primary) 11%, var(--bf-bg));
+  min-width: 0;
+  padding: calc(var(--bf-space-3) + var(--bf-space-1) / 2) var(--bf-space-4) var(--bf-space-1);
+  background: var(--bf-detail-surface, var(--bf-surface));
+}
+.bf-detail-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-2) var(--bf-space-4);
+  margin: 0 0 var(--bf-space-1);
+  padding-bottom: var(--bf-space-2);
+  border-bottom: var(--bf-border-w-strong) solid color-mix(in oklab, var(--bf-primary) 35%, var(--bf-border));
+}
+.bf-detail-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+}
+.bf-detail-section__actions :is(a, button) {
+  min-height: var(--bf-tap-min);
+}
+.bf-detail-section__title {
+  margin: 0;
+  font-size: calc((var(--bf-font-base) + var(--bf-font-lg)) / 2);
+  font-weight: var(--bf-weight-semibold, 600);
+  line-height: var(--bf-leading-tight);
+  color: var(--bf-fg);
+}
+.bf-detail-section__marker {
+  display: inline-block;
+  margin-inline-start: var(--bf-space-2);
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-normal);
+  color: color-mix(in oklab, var(--bf-fg) 72%, var(--bf-bg));
+}
+
+.bf-detail-section .bf-detail-empty {
+  padding: var(--bf-space-2);
+  background: var(--bf-detail-box);
+  border: var(--bf-border-w) solid var(--bf-border);
+}
+.bf-detail-section .bf-empty {
+  align-items: flex-start;
+  gap: var(--bf-space-1);
+  padding: var(--bf-space-2);
+  text-align: start;
+  background: var(--bf-detail-box);
+  border: var(--bf-border-w) solid var(--bf-border);
+}
+.bf-detail-section .bf-empty__title {
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-normal);
+  color: color-mix(in oklab, var(--bf-fg) 72%, var(--bf-bg));
+}
+.bf-detail-section > :last-child:not(.bf-detail-fields) {
+  margin-bottom: var(--bf-space-3);
+}
+.bf-detail-sub > :last-child {
+  margin-bottom: 0;
+}
+
+.bf-detail-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bf-detail-fields__row {
+  display: grid;
+  grid-template-columns: minmax(8.5em, 11em) minmax(0, 1fr);
+  gap: var(--bf-space-4);
+  align-items: baseline;
+  padding: var(--bf-space-2) 0;
+  border-bottom: var(--bf-border-w) solid var(--bf-detail-rule, var(--bf-border));
+}
+.bf-detail-fields__row:last-child {
+  border-bottom: 0;
+}
+.bf-detail-fields__label {
+  font-size: var(--bf-font-sm);
+  color: color-mix(in oklab, var(--bf-fg) 72%, var(--bf-bg));
+}
+.bf-detail-fields__value {
+  margin: 0;
+  font-size: var(--bf-font-base);
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 39.99rem) {
+  .bf-detail-fields__row {
+    grid-template-columns: 1fr;
+    gap: var(--bf-space-1);
+  }
+}
+
+.bf-detail-sub {
+  display: grid;
+  gap: var(--bf-space-2);
+  margin-top: var(--bf-space-4);
+}
+.bf-detail-sub__title {
+  margin: 0;
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-semibold, 600);
+}
+
+.bf-detail-pair {
+  container-type: inline-size;
+  min-width: 0;
+}
+.bf-detail-pair__grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(min(100%, 24rem), calc((100% - var(--bf-space-4)) / 2)), 1fr)
+  );
+  gap: var(--bf-space-4);
+  align-items: start;
+}
+
+.bf-detail-empty {
+  margin: 0;
+  font-size: var(--bf-font-sm);
+  color: color-mix(in oklab, var(--bf-fg) 72%, var(--bf-bg));
+}
+
+.bf-table.bf-detail-table {
+  table-layout: auto;
+}
+.bf-detail-section .bf-table-wrap:has(> .bf-table) {
+  background: var(--bf-detail-box);
+  border: var(--bf-border-w) solid var(--bf-border);
+}
+.bf-detail-section .bf-table thead th {
+  background: var(--bf-detail-head);
+}
+
+.dark .bf-detail-section {
+  --bf-detail-box: color-mix(in oklab, var(--bf-fg) 7%, var(--bf-surface));
+  --bf-detail-head: color-mix(in oklab, var(--bf-primary) 16%, var(--bf-detail-box));
+}
+
+.bf-detail-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-4);
+  min-width: 0;
+}

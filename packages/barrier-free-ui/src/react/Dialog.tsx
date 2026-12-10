@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 /** ダイアログ幅。sm=24rem / md=32rem（既定）/ lg=48rem（入力フォーム）/ xl=64rem */
 export type DialogSize = "sm" | "md" | "lg" | "xl";
@@ -17,6 +17,7 @@ export function Dialog({
   scroll = "body",
   height,
   placement = "center",
+  origin,
 }: {
   open: boolean;
   title: ReactNode;
@@ -54,8 +55,28 @@ export function Dialog({
   height?: string;
   /** Narrow screens can present this dialog as a bottom sheet. */
   placement?: "center" | "bottom";
+  origin?: HTMLElement | null;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [closing, setClosing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open && origin) setClosing(true);
+  }
+  useEffect(() => {
+    if (!closing) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setTimeout(() => setClosing(false), reduce ? 0 : 170);
+    return () => window.clearTimeout(t);
+  }, [closing]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !origin || !(open || closing)) return;
+    const o = origin.getBoundingClientRect();
+    const p = panel.getBoundingClientRect();
+    panel.style.transformOrigin = `${o.left + o.width / 2 - p.left}px ${o.top + o.height / 2 - p.top}px`;
+  }, [open, closing, origin]);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -78,12 +99,14 @@ export function Dialog({
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   return (
     <div
       className="bf-dialog__backdrop"
       data-placement={placement}
+      data-zoom={origin ? "" : undefined}
+      data-closing={closing && !open ? "" : undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

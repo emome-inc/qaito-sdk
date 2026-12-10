@@ -107,3 +107,17 @@
   .bf-dialog__backdrop[data-placement="bottom"] .bf-dialog { width: 100%; max-width: 100%; max-height: 88dvh; border-radius: calc(var(--bf-radius-md) * 2) calc(var(--bf-radius-md) * 2) 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .bf-dialog__backdrop[data-placement="bottom"] .bf-dialog::before { content: ""; display: block; width: var(--bf-control-h-sm); height: var(--bf-space-1); margin: var(--bf-space-2) auto 0; border-radius: var(--bf-radius-control); background: var(--bf-control-border); flex-shrink: 0; }
 }
+
+.bf-dialog__backdrop[data-zoom] { animation: bf-fade-in 200ms ease-out backwards; }
+.bf-dialog__backdrop[data-zoom] .bf-dialog { animation: bf-dialog-zoom-in 200ms ease-out backwards; }
+.bf-dialog__backdrop[data-zoom][data-closing] { animation: bf-dialog-fade-out 170ms ease-in forwards; pointer-events: none; }
+.bf-dialog__backdrop[data-zoom][data-closing] .bf-dialog { animation: bf-dialog-zoom-out 170ms ease-in forwards; }
+@keyframes bf-dialog-zoom-in { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes bf-dialog-zoom-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.2); } }
+@keyframes bf-dialog-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .bf-dialog__backdrop[data-zoom],
+  .bf-dialog__backdrop[data-zoom] .bf-dialog,
+  .bf-dialog__backdrop[data-zoom][data-closing],
+  .bf-dialog__backdrop[data-zoom][data-closing] .bf-dialog { animation: none; }
+}

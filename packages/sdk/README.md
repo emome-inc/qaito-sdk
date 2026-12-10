@@ -487,6 +487,18 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.9 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.6 です）。
+
+- **Qaito Piazza の公開のチャンネルが「参加した人だけ」になりました**: `message.channels.addMember` で `userId` を省くと自分で参加・`removeMember` に自分の ID を渡すと抜けます。お気に入りの口 `message.channels.setFavorite` を足しました（参加しているチャンネルだけ。入っていないと 403 `NOT_JOINED`）
+- **利用者の事業所の所属の口を足しました**: `client.clients.memberships`・`addMembership`・`endMembership`・`membershipSearch`・`facilityTabSources`・`withoutCareManager`
+- **事業所で絞る引数を足しました**: アセスメントの各チェックリストの一覧・計画書の一覧（`care-plan`）・機能訓練の記録の一覧・顧客管理のタイムラインと推移に `facility_id`（`none` なら事業所の印の無い行だけ）。`assessment.evaluationFacilities.get`・`client.customer.clients.getActualTrend` を足しました
+- **居宅の口を足しました**: `kyotakuPlan.monitoringBundle.get`（モニタリングの束）・`kyotakuPlan.clientPrint.pdf`（選んだ表を 1 本の PDF に）。計画書の第2表・週間の行の削除に `updatedAt`（違えば 409）を渡せます
+- **パーソナル AI エージェント（Peer）の口を足しました**: `placeMember`（`me`・`ask`・`decideAsk`・操作モード `startScreenRun` ほか）・`organization.personalAgentSettings`・`accessControl.groups.personalAgent`
+- 職員の個人の情報の口 `staff.private.get`・`upsert` を足しました
+- `@qaito/barrier-free-ui` 0.1.6: 画面の骨格（`ListTemplate`・`DetailTemplate`・`HeaderShell`・`HeaderTabs`・`FolderTabs`・`RailNav`・`PeekPanel`・`ViewSwitch`）・`DateInput`・`FlagTab`・`SectionStack`・`FieldGrid`・AI の職員の部品（`Assistant` ほか）・権限の足りない入口（`GatedEntry`・`PermissionNeededDialog`）を足しました
+
 ## 0.3.8 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.5 のままです）。

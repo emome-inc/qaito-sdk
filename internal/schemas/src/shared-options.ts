@@ -71,3 +71,37 @@ export const NURSING_SERVICE_TYPE_CODES = ["13", "63"] as const;
 export function isNursingServiceType(code: string | null | undefined): boolean {
   return NURSING_SERVICE_TYPE_CODES.some((value) => value === code);
 }
+
+export const KYOTAKU_SERVICE_TYPE_CODES = ["43", "46"] as const;
+export function isKyotakuServiceType(code: string | null | undefined): boolean {
+  return KYOTAKU_SERVICE_TYPE_CODES.some((value) => value === code);
+}
+
+/** 通所介護（15）・地域密着型通所介護（78）。総合事業の通所型（A5・A6）は含まない */
+export const TSUSHO_KAIGO_SERVICE_TYPE_CODES = ["15", "78"] as const;
+export function isTsushoKaigoServiceType(code: string | null | undefined): boolean {
+  return TSUSHO_KAIGO_SERVICE_TYPE_CODES.some((value) => value === code);
+}
+
+/** 総合事業の通所型（独自 A5・通所型 A6） */
+export const SOGO_TSUSHO_SERVICE_TYPE_CODES = ["A5", "A6"] as const;
+
+export const SERVICE_TYPE_FAMILIES: readonly (readonly string[])[] = [
+  [...TSUSHO_KAIGO_SERVICE_TYPE_CODES, ...SOGO_TSUSHO_SERVICE_TYPE_CODES],
+  [...NURSING_SERVICE_TYPE_CODES],
+  ["11", "A2"],
+  [...KYOTAKU_SERVICE_TYPE_CODES],
+  ["16", "66"],
+  ["14", "64"],
+  ["17", "67"],
+];
+
+/** コード → 同じ組の種類（知らない・無いなら undefined） */
+export function serviceTypeFamilyOf(code: string | null | undefined): readonly string[] | undefined {
+  return code ? SERVICE_TYPE_FAMILIES.find((f) => f.includes(code)) : undefined;
+}
+
+/** 通所系（通所介護・地域密着・総合事業の通所型）か */
+export function isTsushoFamilyServiceType(code: string | null | undefined): boolean {
+  return isTsushoKaigoServiceType(code) || SOGO_TSUSHO_SERVICE_TYPE_CODES.some((value) => value === code);
+}

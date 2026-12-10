@@ -70,3 +70,11 @@
   color: var(--bf-primary);
   border-color: var(--bf-primary);
 }
+.bf-taginput__preset--more {
+  border-style: solid;
+  color: var(--bf-primary);
+  font-weight: var(--bf-weight-semibold);
+}
+.bf-taginput-wrap[data-presets-when="focus"]:not(:focus-within) .bf-taginput__presets {
+  display: none;
+}

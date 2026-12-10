@@ -46,7 +46,7 @@ export function OtpInput({
   }
 
   return (
-    <div className="bf-otp" role="group" aria-label={ariaLabel}>
+    <div className="bf-otp" role="group" aria-label={ariaLabel} data-bf-secret="">
       {name && <input type="hidden" name={name} value={digits.join("")} />}
       {digits.map((d, i) => (
         <input

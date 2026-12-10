@@ -1,4 +1,5 @@
-import { createElement, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { createElement, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { appFavicon, type AppFavicon } from "./favicon";
 import {
   Link2,
   Video,
@@ -7,6 +8,7 @@ import {
   FileAudio,
   Presentation,
   AudioLines,
+  Bot,
   Globe,
   AppWindow,
   Accessibility,
@@ -121,6 +123,7 @@ export const MODULE_ICON_MAP: Record<string, LucideIcon> = {
   FileAudio,
   Presentation,
   AudioLines,
+  Bot,
   Clapperboard,
   Mic,
   KeyRound,
@@ -340,10 +343,25 @@ export function AppTile({
   return href
     ? createElement("a", { ...anchor, href, className: classes.join(" "), title: name }, children)
     :
-      createElement("span", { className: classes.join(" "), title: name }, children);
+      createElement("span", { ...(anchor as HTMLAttributes<HTMLSpanElement>), className: classes.join(" "), title: name }, children);
 }
 
 /** AppTile を折り返しながら並べる格子（表示だけの一覧向け） */
 export function AppTileGrid({ children }: { children: ReactNode }) {
   return createElement("div", { className: "bf-app-tile-grid" }, children);
+}
+
+export { appFavicon, appIconSvg, iconShapes, lucideIconNode, type AppFavicon } from "./favicon";
+
+/** アプリのタブの絵（DB の icon_name から）。ロゴ → 棚と同じ絵 → null（呼ぶ側は Qaito の絵のまま）。`./favicon` を参照 */
+export function appFaviconFor({
+  logoUrl,
+  iconName,
+  color,
+}: {
+  logoUrl: string | null | undefined;
+  iconName: string | null | undefined;
+  color: string | null | undefined;
+}): AppFavicon | null {
+  return appFavicon({ logoUrl, icon: getModuleIcon(iconName), color });
 }

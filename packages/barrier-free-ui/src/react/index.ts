@@ -22,7 +22,7 @@ export { BF_MODE_COOKIE, buildColorModeInitScript, parseBfColorMode } from "./co
 export { ColorModeToggle } from "./ColorModeToggle";
 
 export { Button, IconButton, buttonLinkProps, type ButtonVariant, type ButtonSize } from "./Button";
-export { Field, type FieldRenderProps } from "./Field";
+export { Field, type FieldProps, type FieldRenderProps } from "./Field";
 export { Input, Textarea, SearchInput } from "./Input";
 export { TextareaAutosize, type TextareaAutosizeProps } from "./TextareaAutosize";
 export { clipToFit, clipToTextLimit, countTextLength, useTextLimit, type TextLimitMode } from "./use-text-limit";
@@ -38,9 +38,12 @@ export { ChoiceButtons, type ChoiceOption } from "./ChoiceButtons";
 export { ToggleSwitch } from "./ToggleSwitch";
 export { Stepper } from "./Stepper";
 export { BigSelect, type SelectOption } from "./BigSelect";
+export { useFillTarget, fillTargetOf, type FillTarget } from "./fill-target";
 export { DateRangeButton, dateRangePresets, type DateRangeValue } from "./DateRangeButton";
 export { DatePicker } from "./DatePicker";
 export { DateField, dateFieldLabel } from "./DateField";
+export { DateInput, dateInputNextValue, dateInputProblem } from "./DateInput";
+export { readDateInput, dateInputLabel, dateInputText, type DateInputRead } from "./date-input-parse";
 export { TimeField, timeFieldLabel, parseTimeInput } from "./TimeField";
 export { YearMonthSelect, YearMonthNav, shiftYearMonth, yearMonthLabel } from "./YearMonthSelect";
 export { PhotoCapture, type PhotoCaptureResult } from "./PhotoCapture";
@@ -78,7 +81,7 @@ export { MenuButton, type MenuButtonItem } from "./MenuButton";
 export { Avatar, RecordCard, RecordGroup, RecordList } from "./RecordCard";
 export { DataTable, type Column } from "./DataTable";
 export { RowAction, RowActions, type RowActionKind } from "./RowAction";
-export { StickyActionBar } from "./StickyActionBar";
+export { StickyActionBar, FlagTab, type FlagTabTone } from "./StickyActionBar";
 export { StatGrid, Stat, type StatTone } from "./Stat";
 export { CopyField } from "./CopyField";
 export { ChangeRow } from "./ChangeRow";
@@ -135,7 +138,7 @@ export {
   type ChartShape,
 } from "./chart";
 
-export { SectionCard, PageHeader, Divider, InfoList, InfoItem, SettingRow } from "./Layout";
+export { SectionCard, SectionStack, PageHeader, Divider, InfoList, InfoItem, SettingRow } from "./Layout";
 export { Tabs, type TabDef } from "./Tabs";
 export { Pagination } from "./Pagination";
 export { useListState } from "./useListState";
@@ -150,6 +153,10 @@ export {
   ListResultRow,
   type ActiveFilter,
 } from "./ListFilters";
+export { ListTemplate, type ListTemplateProps } from "./ListTemplate";
+export { ListUnavailable, type ListUnavailableProps } from "./ListUnavailable";
+export { DetailTemplate, DetailFields, DetailField, DetailPair, DetailColumn, DetailSection, DetailSub, DetailEmpty, DetailTable, DETAIL_NONE, type DetailTemplateProps } from "./DetailTemplate";
+export { FieldGrid } from "./FieldGrid";
 export { PickList, PickRow, FilteredPicks, PICK_FILTER_THRESHOLD } from "./PickList";
 export { ModuleHome, type HomeTile } from "./ModuleHome";
 export { AppTopbar, Breadcrumb, Clock, TopbarBrand, type Crumb } from "./AppTopbar";
@@ -193,6 +200,34 @@ export {
 export { OperationToggle, OPERATION_ICONS, type PermissionOperation } from "./OperationToggle";
 export { IconStack, type IconStackItem } from "./IconStack";
 export { SummaryStrip, type SummaryStripItem } from "./SummaryStrip";
+export {
+  HeaderShell,
+  SubjectBox,
+  SubjectBoxActionLabel,
+  type HeaderShellProps,
+  type HeaderShellTab,
+  type HeaderShellSubject,
+  type HeaderShellWorkspace,
+  type HeaderShellLinkProps,
+} from "./HeaderShell";
+export {
+  HeaderTabs,
+  headerTabsFromSections,
+  type HeaderTab,
+  type HeaderTabLink,
+  type HeaderTabsProps,
+  type HeaderTabsLinkProps,
+} from "./HeaderTabs";
+export { PeekPanel, type PeekPanelProps } from "./PeekPanel";
+export { FolderTabs, type FolderTab, type FolderTabsProps, type FolderTabsLinkProps } from "./FolderTabs";
+export { ViewSwitch, SwitchBar, type ViewSwitchTone, type ViewSwitchItem, type ViewSwitchProps, type ViewSwitchLinkProps } from "./ViewSwitch";
+export {
+  RailNav,
+  railItemsFromSections,
+  type RailNavItem,
+  type RailNavProps,
+  type RailNavLinkProps,
+} from "./RailNav";
 
 export { Dialog, type DialogSize } from "./Dialog";
 export { FullscreenDialog, type FullscreenDialogWidth } from "./FullscreenDialog";
@@ -201,6 +236,15 @@ export { Tooltip } from "./Tooltip";
 export { HoverHint } from "./HoverHint";
 export { InfoHint } from "./InfoHint";
 export { GatedHint, type GatedHintProps, type GatedHintTone } from "./GatedHint";
+export { NoPermission, type NoPermissionProps, type NoPermissionSize } from "./NoPermission";
+export {
+  GatedEntry,
+  PermissionNeededDialog,
+  PermissionRequest,
+  type GatedEntryProps,
+  type PermissionNeededDialogProps,
+  type PermissionRequestProps,
+} from "./PermissionRequest";
 export {
   useBubblePlacement,
   computeBubblePlacement,
@@ -211,3 +255,25 @@ export {
 export { CompactLinkList } from "./CompactLinkList";
 
 export { ResponsiveCalendar } from "./ResponsiveCalendar";
+export {
+  Assistant,
+  AssistantBubble,
+  AssistantFace,
+  ASSISTANT_STATE_LABELS,
+  type AssistantAction,
+  type AssistantBubbleProps,
+  type AssistantFaces,
+  type AssistantMenuItem,
+  type AssistantTask,
+  type AssistantWorkStep,
+  AssistantWorkDialog,
+  AssistantLogDialog,
+  AssistantWorkingGlow,
+  type AssistantLogEntry,
+  type AssistantProps,
+  type AssistantState,
+} from "./Assistant";
+export { useAssistantTouch, type AssistantTouchKind } from "./AssistantTouch";
+export { useAssistantCursor, cursorAnchor, ASSISTANT_CURSOR_MOVE_MS, type AssistantCursor, type AssistantCursorMode } from "./AssistantCursor";
+export { ASSISTANT_CLEAR_WIDTH, assistantBottomOffset, useAssistantClearance } from "./assistant-clearance";
+export { ASSISTANT_ACTION_GUARD_MS } from "./assistant-confirm";

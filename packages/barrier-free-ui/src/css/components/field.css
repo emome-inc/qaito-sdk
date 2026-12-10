@@ -42,3 +42,90 @@
   -webkit-mask: var(--bf-icon-alert) center / contain no-repeat;
   mask: var(--bf-icon-alert) center / contain no-repeat;
 }
+
+.bf-field.bf-field--row {
+  display: grid;
+}
+.bf-field--row .bf-field__label {
+  font-size: var(--bf-font-sm);
+  font-weight: var(--bf-weight-medium, 500);
+}
+.bf-field--row .bf-field__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+.bf-field--row .bf-field__inputs > * {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.bf-field--row :is(.bf-dateinput, .bf-input, .bf-textarea, .bf-select__trigger, .bf-datefield__chip, .bf-timefield__input) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.bf-field--row .bf-field__inputs > .bf-dateinput {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.bf-field--row .bf-field__inputs:has(> .bf-dateinput) {
+  flex-wrap: nowrap;
+}
+@media (min-width: 40rem) {
+  .bf-field--row :is(.bf-input, .bf-select__trigger, .bf-datefield__chip, .bf-timefield__input) {
+    margin-block: calc((var(--bf-infoitem-line) - var(--bf-control-h)) / 2);
+  }
+  .bf-infolist.bf-infolist--editable > .bf-infoitem {
+    min-height: calc(var(--bf-control-h) + 2 * var(--bf-space-1));
+    padding-block: var(--bf-space-1);
+    align-items: center;
+  }
+  .bf-infolist.bf-infolist--editable .bf-field--row :is(.bf-input, .bf-select__trigger, .bf-datefield__chip, .bf-timefield__input) {
+    margin-block: 0;
+  }
+}
+.bf-field--row .bf-field__inputs > .bf-field__hint {
+  flex: 0 1 auto;
+  margin: 0;
+}
+.bf-field--row .bf-dateinput__read:not([data-problem]) {
+  display: none;
+}
+.bf-field--row .bf-field__inputs:has(> .bf-dateinput) > .bf-field__hint {
+  flex: none;
+  white-space: nowrap;
+}
+.bf-field--row .bf-choice__btn {
+  flex: 0 1 auto;
+  padding-block: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.bf-field--row .bf-switch {
+  display: inline-flex;
+  width: auto;
+  justify-content: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: inherit;
+}
+.bf-field--row .bf-field__inputs > .bf-switch,
+.bf-field--row .bf-field__inputs > .bf-choice,
+.bf-field--row .bf-field__inputs > .bf-multiselect,
+.bf-field--row .bf-field__inputs > .bf-info-hint {
+  flex: 0 1 auto;
+}
+.bf-field--row .bf-field__inputs > input[type="time"] {
+  flex: 0 1 9rem;
+}
+.bf-field--row .bf-multiselect {
+  gap: var(--bf-space-1);
+}
+.bf-field--row .bf-multiselect .bf-multiselect__opt,
+.bf-field--row .bf-multiselect[data-indicator] .bf-multiselect__opt {
+  min-width: 44px;
+  padding-inline: var(--bf-space-1);
+  justify-content: center;
+}

@@ -5,9 +5,9 @@ import { normalizePersonName } from "./person-name";
 import { planCreationKindValues } from "./client-service-plans";
 
 export const genderOptions = [
-  { value: "male", label: "男" },
-  { value: "female", label: "女" },
-  { value: "other", label: "その他" },
+  { value: "male", label: "男", longLabel: "男性" },
+  { value: "female", label: "女", longLabel: "女性" },
+  { value: "other", label: "その他", longLabel: "その他" },
 ] as const;
 
 export const clientStatusOptions = [
@@ -193,6 +193,24 @@ export const listClientsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
+
+export const quickRegisterClientSchema = z
+  .object({
+    familyName: z.string().overwrite(normalizePersonName).min(1, "姓を入力してください"),
+    givenName: z.string().overwrite(normalizePersonName).min(1, "名を入力してください"),
+    familyNameKana: z.string().trim().min(1, "姓のふりがなを入力してください"),
+    givenNameKana: z.string().trim().min(1, "名のふりがなを入力してください"),
+    birthDate: z.string().date("生年月日を入れてください"),
+    gender: z.string().refine((v) => genderOptions.some((o) => o.value === v), "性別を選んでください"),
+    facilityId: z.string().uuid("所属の事業所を選んでください"),
+    insuredNumber: z.string().trim().optional(),
+    insurerNumber: z.string().trim().optional(),
+  })
+  .refine((v) => Boolean(v.insurerNumber) === Boolean(v.insuredNumber), {
+    message: "保険者番号と被保険者番号は両方入力してください（片方だけでは保存できません）",
+    path: ["insuredNumber"],
+  });
+export type QuickRegisterClientInput = z.infer<typeof quickRegisterClientSchema>;
 
 export const insuranceNumberPairSchema = z
   .object({

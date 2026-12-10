@@ -73,6 +73,15 @@ export const createIryoClientConditionApiSchema = iryoConditionFieldsSchema.refi
 ).refine(r => r.oneWayMinutes == null || r.kind === "tokubetsu_chiiki_home", {path: ["oneWayMinutes"]});
 export const updateIryoClientConditionApiSchema = partialForUpdate(iryoConditionFieldsSchema.omit({ facilityId: true, kind: true }));
 
+/** 死亡場所（recordClientDeathSchema の deceasedPlace の値と表示名・顧客管理の本人の「亡くなった日」の節） */
+export const deceasedPlaceOptions = [
+  { value: "home", label: "自宅" },
+  { value: "facility", label: "施設等" },
+  { value: "hospital", label: "病院" },
+  { value: "clinic", label: "診療所" },
+  { value: "other", label: "その他" },
+] as const;
+
 export const recordClientDeathSchema = z.object({
   deceasedAt: z.string().date(), deceasedTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).nullish(),
   deceasedPlace: z.enum(["home", "facility", "hospital", "clinic", "other"]),

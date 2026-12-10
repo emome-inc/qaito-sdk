@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { careLevelSchema, dementiaLevelValues, physicalDisabilityLevelValues } from "./care-certifications";
 
 const text = (max = 2000) => z.string().max(max);
 const date = z.string().date();
@@ -66,6 +67,7 @@ export const YOBO_CREATION_KINDS = ["initial", "referral", "continuing"] as cons
 export const YOBO_CERTIFICATION_STATES = ["certified", "applying"] as const;
 export const YOBO_SUPPORT_LEVELS = ["support1", "support2", "jigyo_taisho"] as const;
 export const YOBO_PLAN_STATUSES = ["draft", "done"] as const;
+export const YOBO_PLAN_STATUS_LABELS: Record<(typeof YOBO_PLAN_STATUSES)[number], string> = { draft: "下書き", done: "確定" };
 
 const yoboPlanFields = {
   facilityId: z.string().uuid().optional(),
@@ -97,7 +99,7 @@ const yoboPlanFields = {
   /** 総合的な方針（生活不活発病の改善・予防のポイント） */
   overallPolicy: text().optional(),
   checklistCounts: yoboChecklistCountsSchema.optional(),
-  /** 介護予防支援事業者の意見（委託の場合の地域包括支援センターの確認） */
+  /** 地域包括支援センターの意見（介護予防支援を委託したときの、委託元の地域包括支援センターの確認） */
   officeOpinion: text().optional(),
   confirmedOn: date.optional(),
   /** 計画への同意（日・署名した人） */
@@ -139,7 +141,7 @@ const yoboEvaluationFields = {
   plannerName: text(200).optional(),
   goals: z.array(yoboEvaluationGoalSchema).max(20).optional(),
   overallPolicy: text().optional(),
-  /** 介護予防支援事業者の意見 */
+  /** 介護予防支援事業者意見 */
   officeOpinion: text().optional(),
   planDecision: z.enum(YOBO_PLAN_DECISIONS).optional(),
   nextCategory: z.enum(YOBO_NEXT_CATEGORIES).optional(),
@@ -196,6 +198,12 @@ const yoboBasicInfoFields = {
   currentPlace: z.enum(YOBO_CURRENT_PLACES).optional(),
   /** 障害等の認定（身障・療育・精神・難病 等） */
   disabilityCertification: text(500).optional(),
+  /** 障害高齢者の日常生活自立度（番号は介護認定と同じ・作るときに今の認定から写す・0765） */
+  physicalDisabilityLevel: z.enum(physicalDisabilityLevelValues).optional(),
+  /** 認知症高齢者の日常生活自立度（番号は介護認定と同じ・0765） */
+  dementiaDailyLivingLevel: z.enum(dementiaLevelValues).optional(),
+  /** 前回の介護度（作るときに 1 つ前の認定から写す・0765） */
+  previousCareLevel: careLevelSchema.optional(),
   housing: text().optional(),
   economy: text().optional(),
   visitorName: text(200).optional(),

@@ -20,6 +20,14 @@ export const instructionTypeValues = [
   "tenteki",
 ] as const;
 export const instructionDocumentStatusValues = ["requested", "received"] as const;
+/** 指示書の種類の表示名（顧客管理の医療の区画の「医師の指示」） */
+export const INSTRUCTION_TYPE_LABELS: Record<(typeof instructionTypeValues)[number], string> = {
+  futsu: "訪問看護指示書（普通）",
+  tokubetsu: "訪問看護指示書（特別）",
+  seishinka: "訪問看護指示書（精神科）",
+  seishinka_tokubetsu: "訪問看護指示書（精神科特別）",
+  tenteki: "訪問看護指示書（点滴注射）",
+};
 
 /** 寝たきり度（障害高齢者の日常生活自立度）。様式16 の○の選択 */
 export const bedriddenValues = ["J1", "J2", "A1", "A2", "B1", "B2", "C1", "C2"] as const;
@@ -222,6 +230,8 @@ export const updateDiagnosisSchema = partialForUpdate(
 export type UpdateDiagnosisInput = z.infer<typeof updateDiagnosisSchema>;
 
 export const episodeKindValues = ["nyuin", "nyusho"] as const;
+/** 入退院（所）の区分の表示名 */
+export const EPISODE_KIND_LABELS: Record<(typeof episodeKindValues)[number], string> = { nyuin: "入院", nyusho: "入所" };
 
 export const createHospitalizationSchema = z.object({
   clientId: uuid("clientId"),

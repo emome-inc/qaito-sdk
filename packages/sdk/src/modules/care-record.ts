@@ -235,6 +235,7 @@ export function createTrainingNamespace(tx: SdkTransport) {
     records: {
       list: (params?: {
         clientId?: string;
+        facilityId?: string;
         goalDomain?: "body_function" | "activity" | "participation";
         from?: string;
         to?: string;
@@ -243,6 +244,7 @@ export function createTrainingNamespace(tx: SdkTransport) {
       }) => {
         const qs = new URLSearchParams();
         if (params?.clientId) qs.set("clientId", params.clientId);
+        if (params?.facilityId) qs.set("facilityId", params.facilityId);
         if (params?.goalDomain) qs.set("goalDomain", params.goalDomain);
         if (params?.from) qs.set("from", params.from);
         if (params?.to) qs.set("to", params.to);

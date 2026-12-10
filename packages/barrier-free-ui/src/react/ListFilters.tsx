@@ -107,7 +107,7 @@ export function ListCountRow({
   scopeLabel?: string;
 }) {
   return (
-    <div className="bf-list-count-row">
+    <div className="bf-list-count-row" data-bf-shown={shown} data-bf-total={total}>
       <FilterChips filters={filters} onRemove={onRemove} />
       <ListTotal shown={shown} total={total} scopeLabel={scopeLabel} />
     </div>

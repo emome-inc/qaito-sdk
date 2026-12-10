@@ -1,5 +1,12 @@
 import type { SystemMemberAuthor } from "./system-members";
 import { z } from "zod";
+import {
+  INLINE_VIEWABLE_CONTENT_TYPES,
+  isBlockedFileName,
+  isInlineViewableContentType as isFileInlineViewable,
+  storedContentTypeFor,
+  uploadMaxBytesFor,
+} from "./file-policy";
 
 export const channelTypeValues = ["public", "private", "dm", "group_dm"] as const;
 export type ChannelType = (typeof channelTypeValues)[number];
@@ -63,6 +70,7 @@ export const messageEventTypeValues = [
   "channel_archived",
   /** チャンネルの削除（届いたら一覧から外す。以後そのチャンネルのイベントは来ない） */
   "channel_deleted",
+  "favorite_updated",
 ] as const;
 export type MessageEventType = (typeof messageEventTypeValues)[number];
 
@@ -107,61 +115,19 @@ export const CHANNEL_TOPIC_MAX_LENGTH = 250;
 /** 1 投稿あたりの添付上限（現行 Slack クローン踏襲の初期値） */
 export const MESSAGE_ATTACHMENT_MAX_COUNT = 10;
 
-export const MESSAGE_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
-
-export const MESSAGE_ATTACHMENT_CONTENT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "application/pdf",
-  "video/mp4",
-  "video/webm",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/webm",
-  "text/plain",
-  "text/csv",
-  "application/zip",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-] as const;
-const MESSAGE_ATTACHMENT_CONTENT_TYPE_SET = new Set<string>(MESSAGE_ATTACHMENT_CONTENT_TYPES);
-
-export function isAllowedAttachmentContentType(contentType: string): boolean {
-  return MESSAGE_ATTACHMENT_CONTENT_TYPE_SET.has(contentType);
-}
-
-export function isWithinAttachmentSizeLimit(sizeBytes: number): boolean {
-  return sizeBytes > 0 && sizeBytes <= MESSAGE_ATTACHMENT_MAX_BYTES;
+export function isWithinAttachmentSizeLimit(sizeBytes: number, contentType: string | null | undefined): boolean {
+  return sizeBytes > 0 && sizeBytes <= uploadMaxBytesFor(storedContentTypeFor(contentType));
 }
 
 /**
  * 画面の中で開いて見てよい添付 MIME（`Content-Disposition: inline` を出してよいもの）。
- * 画像・PDF・動画・音声だけ。テキスト・CSV・Office・zip は inline で配らない
- * （ブラウザに HTML 等として解釈させない / 中身は api 経由で文字として返す）。
- * SVG・HTML は添付の許可リストに無く、ここにも入れない。
+ * 画像・PDF・動画・音声だけ（`./file-policy` の `INLINE_VIEWABLE_CONTENT_TYPES`）。テキスト・CSV・Office・zip・
+ * 知らない形式は inline で配らない（中身は api 経由で文字として返す）。SVG・HTML は入れない。
  */
-export const MESSAGE_ATTACHMENT_INLINE_CONTENT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "application/pdf",
-  "video/mp4",
-  "video/webm",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/webm",
-] as const;
-const MESSAGE_ATTACHMENT_INLINE_CONTENT_TYPE_SET = new Set<string>(MESSAGE_ATTACHMENT_INLINE_CONTENT_TYPES);
+export const MESSAGE_ATTACHMENT_INLINE_CONTENT_TYPES = INLINE_VIEWABLE_CONTENT_TYPES;
 
 export function isInlineViewableContentType(contentType: string): boolean {
-  return MESSAGE_ATTACHMENT_INLINE_CONTENT_TYPE_SET.has(contentType);
+  return isFileInlineViewable(contentType);
 }
 
 /** 中身を文字として返してよい添付 MIME（api が S3 から先頭だけ読んで文字列で返す） */
@@ -419,14 +385,14 @@ export type SearchQueryInput = z.infer<typeof searchQuerySchema>;
 export const attachmentUploadUrlSchema = z
   .object({
     fileName: pgText(z.string().min(1).max(255)),
-    contentType: z.string().min(1).max(255),
+    contentType: z.string().max(255),
     sizeBytes: z.number().int().positive(),
   })
-  .refine((v) => isAllowedAttachmentContentType(v.contentType), {
-    message: "許可されていないファイル形式です",
-    path: ["contentType"],
+  .refine((v) => !isBlockedFileName(v.fileName), {
+    message: "この種類のファイルは送れません",
+    path: ["fileName"],
   })
-  .refine((v) => isWithinAttachmentSizeLimit(v.sizeBytes), {
+  .refine((v) => isWithinAttachmentSizeLimit(v.sizeBytes, v.contentType), {
     message: "ファイルサイズが上限を超えています",
     path: ["sizeBytes"],
   });
@@ -581,6 +547,13 @@ export const setChannelNicknameSchema = z.object({
 });
 export type SetChannelNicknameInput = z.infer<typeof setChannelNicknameSchema>;
 
+/**
+ * true = 付ける・false = 外す。付けたチャンネルは、チャンネル列のその節の中で上に来る（お気に入りだけの節は作らない）。
+ * 並びは pure の `sectionsForFacility` / `withUnreadSection` が決める
+ */
+export const setChannelFavoriteSchema = z.object({ favorite: z.boolean() });
+export type SetChannelFavoriteInput = z.infer<typeof setChannelFavoriteSchema>;
+
 /** 自分がミュートしている人（その人が起こした通知はアクティビティにも push にも出さない。投稿は見える） */
 export type MessageMutedUserView = { userId: string; name: string | null; mutedAt: string };
 
@@ -637,6 +610,7 @@ export type MessageChannelView = {
 /** チャンネル一覧の 1 行（自分から見た参加・未読） */
 export type MessageChannelListItem = MessageChannelView & {
   isMember: boolean;
+  canSelfJoin: boolean;
   unreadCount: number;
   /** チャンネル本流の最後の投稿の時刻（投稿が無ければ null） */
   lastMessageAt: string | null;
@@ -646,6 +620,9 @@ export type MessageChannelListItem = MessageChannelView & {
   notifyLevel: MessageNotifyLevel;
   /** グループ DM に自分が付けた呼び名（本人にだけ見える）。付けていない・グループ DM 以外は null */
   nickname: string | null;
+  /** 自分のお気に入り（本人にだけ見える印）。付けたチャンネルは、その節の中で上に来る */
+  isFavorite: boolean;
+  mentionCount: number;
   /** アーカイブした人の名前（アーカイブ済みのときだけ・分からなければ null） */
   archivedByName: string | null;
 };
@@ -660,7 +637,7 @@ export function toMessageAuthorKind(v: unknown): MessageAuthorKind {
   return v === "qaito" || v === "system" ? v : "user";
 }
 
-export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception", "job_report"] as const;
+export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception", "job_report", "place_member"] as const;
 export type MessageSystemSource = (typeof MESSAGE_SYSTEM_SOURCES)[number];
 
 /**
@@ -673,6 +650,18 @@ export function toMessageSystemSource(v: unknown): MessageSystemSource | null {
   return (MESSAGE_SYSTEM_SOURCES as readonly unknown[]).includes(key) ? (key as MessageSystemSource) : null;
 }
 
+/**
+ * 返りの出どころ（REST・画面の view）を作る 1 本。ストアに出ている古い Piazza の殻（1.1.1 まで）は、殻に焼き込んだ表で
+ * 名前・顔・印を引くので、知らない出どころ（place_member）は名前が空・人の顔になる。古い殻が知っている出どころに寄せ、
+ * 本当の出どころは `systemOrigin` で返す（新しい殻・Web の Piazza はこちらを先に見る）。DB の source・検索・重複の止め・AI の文脈は
+ * 寄せない（DB の値のまま）。寄せ先は古い殻での見え方がリリースの知らせと同じ「CoCo・CoCo の顔・お知らせ」になる物
+ */
+const LEGACY_WIRE_SOURCE: Partial<Record<MessageSystemSource, MessageSystemSource>> = { place_member: "release_note" };
+export function toWireSystemSource(v: unknown): { systemSource: MessageSystemSource | null; systemOrigin: MessageSystemSource | null } {
+  const origin = toMessageSystemSource(v);
+  return { systemSource: origin === null ? null : (LEGACY_WIRE_SOURCE[origin] ?? origin), systemOrigin: origin };
+}
+
 export const postSystemNoticeSchema = z.object({
   channelId: z.string().uuid(),
   content: pgText(z.string().trim().min(1).max(MESSAGE_CONTENT_MAX_LENGTH)),
@@ -682,12 +671,22 @@ export const postSystemNoticeSchema = z.object({
 });
 export type PostSystemNoticeInput = z.infer<typeof postSystemNoticeSchema>;
 
-export const QAITO_WORD = "CoCo";
+export const postAsMemberSchema = z.object({
+  channelId: z.string().uuid(),
+  /** スレッドの返信なら親（同じチャンネルの本流の投稿） */
+  parentId: z.string().uuid().nullable().optional(),
+  content: pgText(z.string().trim().min(1).max(MESSAGE_CONTENT_MAX_LENGTH)),
+  requestId: z.string().uuid(),
+});
+export type PostAsMemberInput = z.infer<typeof postAsMemberSchema>;
+
+export const QAITO_WORD = "Peer";
 /**
- * 前の呼ぶ言葉（`@qaito`）。当たる言葉として残す（過去の投稿の強調が消えない・癖で打っても答える）。
+ * 前の呼ぶ言葉（`@qaito`）。当たる言葉として残す（過去の投稿の強調が消えない・打っても答える）。
  * 候補の一覧には出さない（出すのは `QAITO_WORD` だけ）。
  */
 export const QAITO_LEGACY_WORDS = ["qaito"] as const;
+export const QAITO_RETIRED_WORDS = ["CoCo"] as const;
 /** 質問文の上限（`@CoCo`・`@qaito` を除いた本文を切る） */
 export const QAITO_QUESTION_MAX_LENGTH = 2000;
 /** 文脈（直前の投稿の引用）の上限 */
@@ -774,8 +773,11 @@ export type MessageAuthorFields = {
   authorKind: MessageAuthorKind;
   /** Qaito の投稿で、答えを頼んだ人（誰の権限で調べたか）。退職・Qaito 以外は null */
   askedBy: MessageAuthor | null;
-  /** 自動の通知（`authorKind: "system"`）の出どころ。見た目（名前・顔・印）を分ける。system 以外は null（省くと電話受付として描く） */
+  /** 自動の通知（`authorKind: "system"`）の出どころ。見た目（名前・顔・印）を分ける。system 以外は null（省くと電話受付として描く）。
+   * 古い殻が知らない出どころは知っている物に寄せてある（`toWireSystemSource`）。本当の出どころは `systemOrigin` */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（寄せる前・DB の値）。新しい殻・Web は `systemSource` より先に見る。前の版の返り・system 以外は null か無し */
+  systemOrigin?: MessageSystemSource | null;
 };
 
 /** 投稿そのもの（作成・編集・削除の応答） */
@@ -793,8 +795,10 @@ export type MessageRowView = {
   deletedAt: string | null;
   createdAt: string;
   authorKind: MessageAuthorKind;
-  /** 自動の通知の出どころ（system 以外は null） */
+  /** 自動の通知の出どころ（system 以外は null・古い殻向けに寄せてある〔toWireSystemSource〕） */
   systemSource: MessageSystemSource | null;
+  /** 本当の出どころ（寄せる前・DB の値）。system 以外は null */
+  systemOrigin?: MessageSystemSource | null;
   /** Qaito の投稿が答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の投稿の根拠（Qaito 以外は null） */

@@ -163,7 +163,7 @@ export type DailyCheck = (typeof dailyCheckValues)[number];
 
 export const DAILY_CHECKS_MAX_CLIENTS = 200;
 
-export const bulkSkipReasonValues = ["not_attending", "elsewhere", "inactive", "multi_program"] as const;
+export const bulkSkipReasonValues = ["not_attending", "elsewhere", "inactive", "multi_program", "CLIENT_NOT_MEMBER"] as const;
 export type BulkSkipReason = (typeof bulkSkipReasonValues)[number];
 export type BulkSkippedPerson = { clientId: string; reason: BulkSkipReason };
 

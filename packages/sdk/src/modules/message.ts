@@ -27,6 +27,7 @@ import type {
   MessageAuthorListItem,
   MessageBulkChannelResult,
   MessageChannel,
+  MessageChannelFavoriteResult,
   MessageChannelMember,
   MessageChannelNicknameResult,
   MessageChannelNotifyLevelResult,
@@ -62,6 +63,7 @@ import type {
   MessageUserPrefs,
   MoveMessageChannelPlaceInput,
   SearchMessagesQuery,
+  SetMessageChannelFavoriteInput,
   SetMessageChannelNicknameInput,
   SetMessageChannelNotifyLevelInput,
   SetMessageFacilityOrderInput,
@@ -112,10 +114,10 @@ export function createMessageNamespace(tx: SdkTransport) {
         /** 参加者（Piazza の管理者と、DM・グループ DM の参加者だけ）GET /message/channels/:channelId/members */
         list: (channelId: string) =>
           tx.request<MessageChannelMember[]>("GET", `/message/channels/${pathParam(channelId, "channelId")}/members`),
-        /** 人を足す（Piazza の管理者だけ。公開は置き場の全員が参加していて、足すのは外した人を戻す操作。自分で参加する操作は無い。DM・事業所の全員のチャンネルは不可）POST /message/channels/:channelId/members */
+        /** 参加する（userId を省く・自分。公開だけ）・人を足す（ほかの人は Piazza の管理者だけ。管理者に外された人は自分では入り直せない。DM・事業所の全員のチャンネルは不可）POST /message/channels/:channelId/members */
         add: (channelId: string, userId?: string) =>
           tx.request<null>("POST", `/message/channels/${pathParam(channelId, "channelId")}/members`, userId ? { userId } : {}),
-        /** 人を外す（Piazza の管理者だけ。自分で退出する操作は無い。DM・事業所の全員のチャンネル・全体連絡は不可。公開から外した人も、開けば読み書きできる）DELETE /message/channels/:channelId/members/:userId */
+        /** 抜ける（userId が自分・公開だけ・入り直せる）・人を外す（ほかの人は Piazza の管理者だけ。DM・事業所の全員のチャンネル・全体連絡は不可。公開から外した人も、開けば読み書きできる）DELETE /message/channels/:channelId/members/:userId */
         remove: (channelId: string, userId: string) =>
           tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/members/${pathParam(userId, "userId")}`),
       },
@@ -139,6 +141,9 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** グループ DM に自分だけの呼び名を付ける・外す（nickname: null）PUT /message/channels/:id/nickname */
       setNickname: (id: string, input: SetMessageChannelNicknameInput) =>
         tx.request<MessageChannelNicknameResult>("PUT", `/message/channels/${pathParam(id, "id")}/nickname`, input),
+      /** チャンネルを自分のお気に入りにする・外す（favorite: false）。付けるのは参加しているチャンネルだけ（公開に入っていないと 403 NOT_JOINED）PUT /message/channels/:id/favorite */
+      setFavorite: (id: string, input: SetMessageChannelFavoriteInput) =>
+        tx.request<MessageChannelFavoriteResult>("PUT", `/message/channels/${pathParam(id, "id")}/favorite`, input),
     },
     /** 事業所の列（自分の事業所の範囲の事業所） */
     facilities: {

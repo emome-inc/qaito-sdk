@@ -56,6 +56,7 @@ import { createTalkNamespace, createDevicesNamespace } from "./platform/device.j
 import { createStorageNamespace } from "./platform/storage.js";
 import { createAccessControlNamespace } from "./platform/access-control.js";
 import { createAuditNamespace } from "./platform/audit.js";
+import { createPlaceMemberNamespace } from "./platform/place-member.js";
 import { createPublicationNamespace } from "./platform/publication.js";
 import { createOrganizationNamespace } from "./platform/organization.js";
 import { createMapNamespace } from "./platform/map.js";
@@ -582,6 +583,7 @@ export class QaitoClient {
   publication = createPublicationNamespace(this.tx);
 
   audit = createAuditNamespace(this.tx);
+  placeMember = createPlaceMemberNamespace(this.tx);
 
   organization = createOrganizationNamespace(this.tx);
 

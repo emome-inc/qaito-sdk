@@ -25,6 +25,8 @@ export type MenuButtonItem = {
   disabled?: boolean;
   /** 消す等の取り返しのつかない操作（赤字。区切り線の下に置く） */
   danger?: boolean;
+  /** 今いる所（行き先のメニューで、今の画面の項目。面を塗り aria-current を付ける） */
+  current?: boolean;
 };
 
 export function MenuButton({
@@ -39,6 +41,7 @@ export function MenuButton({
   ariaLabel,
   align = "start",
   triggerClassName,
+  buttonClassName,
   count,
 }: {
   label: ReactNode;
@@ -61,6 +64,8 @@ export function MenuButton({
   align?: "start" | "end";
   /** `iconOnly` の押す面に足すクラス（写真の右上に重ねる台 `bf-mediacard__corner-btn` 等） */
   triggerClassName?: string;
+  /** 文字のボタン（`iconOnly` でない）に足すクラス（ヘッダーの型の項目のまとまり 等） */
+  buttonClassName?: string;
   /**
    * 押す相手の右上に重ねる件数（通知のベル = 対応待ちの件数）。0・未指定は出さない。
    * 数字は飾りなので読み上げない ── 件数は `ariaLabel` に入れる（例「対応待ち 3件」）
@@ -156,7 +161,7 @@ export function MenuButton({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={toggle}
-          className={countMark ? "bf-menubutton--counted" : undefined}
+          className={[countMark ? "bf-menubutton--counted" : "", buttonClassName ?? ""].filter(Boolean).join(" ") || undefined}
           style={block ? { width: "100%" } : undefined}
         >
           {icon && <span style={{ display: "inline-flex", marginInlineEnd: "var(--bf-space-2)" }} aria-hidden="true">{icon}</span>}
@@ -192,8 +197,9 @@ export function MenuButton({
             <button
               key={i}
               type="button"
-              className={["bf-menuitem", it.separatorBefore ? "bf-menuitem--sep" : "", it.danger ? "bf-menuitem--danger" : ""].filter(Boolean).join(" ")}
+              className={["bf-menuitem", it.separatorBefore ? "bf-menuitem--sep" : "", it.danger ? "bf-menuitem--danger" : "", it.current ? "bf-menuitem--current" : ""].filter(Boolean).join(" ")}
               role="menuitem"
+              aria-current={it.current ? "page" : undefined}
               disabled={it.disabled}
               onClick={() => {
                 setOpen(false);
