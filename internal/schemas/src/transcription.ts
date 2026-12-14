@@ -13,6 +13,7 @@ export type TranscriptEntry = {
 };
 
 export const TRANSCRIPTION_JOB_KINDS = {
+  driveAudio: { jobPrefix: "qaito-drive-audio-", outputPrefix: "drive-transcripts/", maxSpeakers: 5 },
   /** アセスメントの面談の録音。話者分離（最大 5 人） */
   assessmentRecording: {
     jobPrefix: "qaito-assessment-recording-",

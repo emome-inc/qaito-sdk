@@ -196,7 +196,10 @@ a.bf-breadcrumb__item:hover {
   }
 }
 
+.bf-topbar__phone-only { display: none; }
+
 @media (max-width: 39.99rem) {
+  .bf-topbar__phone-only { display: inline-flex; align-items: center; }
   .bf-topbar {
     gap: var(--bf-space-2);
     padding-inline: var(--bf-space-3);

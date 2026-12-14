@@ -67,27 +67,89 @@ export const peerScreenSchema = z
   .strict();
 export type PeerScreen = z.infer<typeof peerScreenSchema>;
 
-/** ask の本文で web が送る台帳（全部・固定の順）と今いる画面 */
 export const peerScreensInputSchema = z
   .object({
-    ledger: z.array(peerScreenSchema).min(1).max(PEER_SCREENS_MAX),
-    /** 本人が入れる鍵（web が表示権と scope で組む）。api は自分の再判定（openablePeerScreenKeys）との両方で落とす */
-    openable: z.array(peerScreenKeySchema).max(PEER_SCREENS_MAX),
+    /** @deprecated 受けても使わない（api が自分の宣言を持つ） */
+    ledger: z.array(peerScreenSchema).min(1).max(PEER_SCREENS_MAX).optional(),
+    /** @deprecated 受けても使わない（api が本人の権限で決める） */
+    openable: z.array(peerScreenKeySchema).max(PEER_SCREENS_MAX).optional(),
     /** 今いる画面の鍵（台帳に在る物。無ければ省く） */
     current: peerScreenKeySchema.optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
-    if (JSON.stringify(v.ledger).length > PEER_SCREENS_JSON_MAX) ctx.addIssue({ code: "custom", message: "ledger too large" });
-    const seen = new Set<string>();
-    for (const s of v.ledger) {
-      if (seen.has(s.key)) ctx.addIssue({ code: "custom", message: "duplicate key" });
-      seen.add(s.key);
-    }
-    if (v.current !== undefined && !seen.has(v.current)) ctx.addIssue({ code: "custom", message: "current not in ledger" });
-    if (v.openable.some((k) => !seen.has(k))) ctx.addIssue({ code: "custom", message: "openable not in ledger" });
+    if (v.ledger !== undefined && JSON.stringify(v.ledger).length > PEER_SCREENS_JSON_MAX) ctx.addIssue({ code: "custom", message: "ledger too large" });
   });
 export type PeerScreensInput = z.infer<typeof peerScreensInputSchema>;
+
+/** 引数のうち query に写せる物（穴に入れる物は route.slots） */
+export const PEER_ROUTE_QUERY_ARGS = ["facility", "q", "date", "month", "tab", "section", "clientId", "staffId", "id"] as const;
+export type PeerRouteQueryArg = (typeof PEER_ROUTE_QUERY_ARGS)[number];
+
+const queryName = z.string().regex(/^[a-z_][a-zA-Z0-9_-]{0,39}$/);
+const routeValue = z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
+
+/** コンソールで環境・組織によって出す項目（ナビの requires と同じ・出ない人には返さない） */
+export const PEER_CONSOLE_FEATURES = ["publication", "globalSettings"] as const;
+export type PeerConsoleFeature = (typeof PEER_CONSOLE_FEATURES)[number];
+
+/** 道（"/" 始まり・"//" でない・"\" も制御文字も無い） */
+export function isSafePeerPath(path: string): boolean {
+  return path.startsWith("/") && !path.startsWith("//") && !/[\\\u0000-\u001f\u007f]/.test(path);
+}
+
+/**
+ * 道の組み方。例:
+ * - ナビの一覧 `{ path: "/clients", query: { facility: "list_facility" } }`
+ * - 1 人の区画 `{ path: "/clients/[id]?tab=insurance", slots: { id: "clientId" }, query: { section: "section" }, current: { tab: ["insurance"] } }`
+ * - 区画の既定 `current: { tab: ["basic", null] }`（null = その query が無い）
+ * - 事業所が要る画面 `{ path: "/clients/[id]?tab=contracts", slots: { id: "clientId" }, facilityQuery: "at" }`
+ */
+export const peerScreenRouteSchema = z
+  .object({
+    /** Next の道（ルートグループは除く・穴は `[name]`）。決まった query は `?a=b&c=d` で後ろに書いてよい */
+    path: z.string().min(1).max(300).refine(isSafePeerPath),
+    /** 穴 → 引数（clientId / staffId / id / date / month）。穴は全部ここか fixed で埋める */
+    slots: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.enum(PEER_SCREEN_IDS)).optional(),
+    /** 穴に決まった値（値ごとに 1 画面） */
+    fixed: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), routeValue).optional(),
+    /** 引数 → query の名前（facility = current のとき今選んでいる事業所の ID を入れる・all と無しは付けない） */
+    query: z.partialRecord(z.enum(PEER_ROUTE_QUERY_ARGS), queryName).optional(),
+    /** 今選んでいる事業所の ID を必ず入れる query（無ければ開かない・事業所のタブなど） */
+    facilityQuery: queryName.optional(),
+    /** tab / section の台帳の値 → 道に入れる値（違うときだけ・next-actions → nextActions） */
+    values: z.record(slug, routeValue).optional(),
+    /**
+     * 今いる画面の当て方（currentKey）: 道が path の形（穴は値で埋まった形）で、ここに書いた query がどれかの値のとき。
+     * null = その query が無い・"*" = 何か値が在る（`?at=<事業所>` の有る無しで分かれる画面）。無ければ道の形と path の決まった
+     * query だけで当てる。false = 当てない（入口だけ・同じ道の別の宣言がある）
+     */
+    current: z.union([z.literal(false), z.record(queryName, z.array(z.union([routeValue, z.literal("*")]).nullable()).min(1).max(20))]).optional(),
+  })
+  .strict();
+export type PeerScreenRoute = z.infer<typeof peerScreenRouteSchema>;
+
+/** 宣言の 1 画面 = 台帳の 1 画面 + 道の組み方。route: null は組み込みの外部アプリの入口（行き先はランチャーの URL） */
+export const peerScreenDeclSchema = peerScreenSchema
+  .extend({
+    route: peerScreenRouteSchema.nullable(),
+    /** コンソールの出し分け（無ければ常に出す） */
+    consoleFeature: z.enum(PEER_CONSOLE_FEATURES).optional(),
+  })
+  .strict();
+export type PeerScreenDecl = z.infer<typeof peerScreenDeclSchema>;
+
+export type PeerAppScreenDecls = {
+  readonly app: string | null;
+  readonly pages: string;
+  readonly screens: readonly PeerScreenDecl[];
+  readonly redirects: readonly string[];
+  readonly todo: readonly string[];
+  readonly excluded?: readonly { readonly route: string; readonly reason: string }[];
+};
+
+/** `GET /place-member/screens` の返り。version = 宣言の中身のハッシュ（デプロイで変わる）。screens = 本人が入れる画面だけ（宣言の順） */
+export type PeerScreensList = { readonly version: string; readonly screens: readonly PeerScreenDecl[] };
 
 /** open_screen の引数（全部の画面に共通の小さな形・画面ごとに台帳で確かめる） */
 export const peerOpenParamsSchema = z

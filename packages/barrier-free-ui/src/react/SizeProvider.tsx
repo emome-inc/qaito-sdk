@@ -112,6 +112,11 @@ export function SizeProvider({
   );
 }
 
+/** SizeProvider の中なら今の大きさと切り替え、外なら null（アカウントの箱が文字の大きさの行を出すかを決める） */
+export function useOptionalBfSize(): SizeContextValue | null {
+  return useContext(SizeContext);
+}
+
 export function useBfSize(): SizeContextValue {
   const ctx = useContext(SizeContext);
   if (!ctx) {

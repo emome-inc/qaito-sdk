@@ -264,6 +264,7 @@ export const ACCOUNT_MENU_ENTRIES: readonly AccountMenuEntry[] = [
 export const ACCOUNT_MENU_LABELS = {
   signout: "サインアウト",
   colorMode: "画面の明るさ",
+  textSize: "文字の大きさ",
   launcher: "アプリ一覧",
   launcherLoading: "読み込み中…",
   pillars: "ポータル・管理コンソール",

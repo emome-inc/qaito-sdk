@@ -127,12 +127,6 @@ export type BuiltinExternalAppDef = {
   readonly description: string;
   readonly iconName: string;
   readonly themeToken: string;
-  /** 本番のホスト名の先頭（`{subdomain}.{appDomain}`）。 */
-  readonly subdomain: string;
-  /** ローカル開発の origin（`appDomain` が `localhost` / `*.localhost` のとき）。 */
-  readonly localOrigin: (appDomain: string) => string;
-  /** OAuth の callback のパス（origin からの相対）。 */
-  readonly callbackPaths: readonly string[];
   /** origin の外にある redirect URI（dev の loopback 等）。モバイルの戻り先は `mobile` 項から導くのでここに書かない。 */
   readonly extraRedirectUris?: {
     readonly local: readonly string[];
@@ -150,9 +144,16 @@ export type BuiltinExternalAppDef = {
    */
   readonly activationScopes?: { readonly admin: readonly string[]; readonly member: readonly string[] };
   readonly moduleUses?: Readonly<Record<string, readonly ("read" | "write")[]>>;
-  readonly mobile?: BuiltinExternalAppMobileDef;
   readonly desktop?: BuiltinExternalAppDesktopDef;
   readonly usesWideLogo?: boolean;
+  readonly allowEmptyScopes?: boolean;
+  /** 本番のホスト名の先頭（`{subdomain}.{appDomain}`）。 */
+  readonly subdomain: string;
+  /** ローカル開発の origin（`appDomain` が `localhost` / `*.localhost` のとき）。 */
+  readonly localOrigin: (appDomain: string) => string;
+  /** OAuth の callback のパス（origin からの相対）。 */
+  readonly callbackPaths: readonly string[];
+  readonly mobile?: BuiltinExternalAppMobileDef;
 };
 
 export type BuiltinExternalAppMobileDef = {
@@ -166,6 +167,8 @@ export type BuiltinExternalAppMobileDef = {
   readonly scheme: string;
   /** App Links / Universal Links のパス（`https://{subdomain}.{appDomain}` からの相対。Web の callback とは別）。OAuth の戻り先にも使う。 */
   readonly appLinksPath: string;
+  /** App Links / Universal Links を使わないときは false。省略 = 使う。 */
+  readonly useAppLinks?: boolean;
   /** この製品に届く通知の種別。 */
   readonly notificationTypes: readonly string[];
   /** EAS のプロジェクト ID（`eas init` の発行値）。空なら EAS のビルドで止まる。 */
@@ -334,6 +337,32 @@ export const BUILTIN_EXTERNAL_APPS = {
     },
     moduleUses: { hosting: ["read", "write"] },
   },
+  voicememo: {
+    name: "Qaito Voice",
+    description: "職員の録音アプリ。録音はマイドライブに保存されます。",
+    iconName: "AudioWaveform",
+    themeToken: "oklch(0.528 0.096 248.8)",
+    subdomain: "voicememo",
+    localOrigin: (appDomain) => `http://voicememo.${appDomain}:3009`,
+    callbackPaths: ["/api/auth/callback"],
+    keyPurpose: "voicememo_oauth",
+    allowEmptyScopes: true,
+    memberAppSet: { name: "Qaito Voice", description: "Qaito Voice だけ" },
+    mobile: {
+      name: "Qaito Voice",
+      androidPackage: "ai.qaito.voicememo",
+      iosBundleId: "ai.qaito.voicememo",
+      scheme: "ai.qaito.voicememo",
+      useAppLinks: false,
+      appLinksPath: "/oauth/callback",
+      notificationTypes: [],
+      easProjectId: "",
+      androidSha256CertFingerprints: [],
+      appleTeamId: "Z4B4BL7D8C",
+      iosAppStoreId: "",
+      minSupportedVersion: { android: "1.0.0", ios: "1.0.0" },
+    },
+  },
 } as const satisfies Record<string, BuiltinExternalAppDef>;
 
 export type BuiltinExternalAppKey = keyof typeof BUILTIN_EXTERNAL_APPS;
@@ -395,17 +424,22 @@ export const BUILTIN_OAUTH_KEY_PURPOSES = BUILTIN_EXTERNAL_APP_KEY_LIST.map(
   (k) => BUILTIN_EXTERNAL_APPS[k].keyPurpose,
 );
 
+/** 鍵の用途から、権限が 0 の人にもトークンを出すアプリか（台帳の `allowEmptyScopes`）。台帳に無い用途（DCR・SDK 連携の鍵など）は false。 */
+export function builtinOAuthAllowsEmptyScopes(keyPurpose: string | null | undefined): boolean {
+  if (typeof keyPurpose !== "string") return false;
+  const def = Object.values(BUILTIN_EXTERNAL_APPS).find((d) => d.keyPurpose === keyPurpose) as BuiltinExternalAppDef | undefined;
+  return def?.allowEmptyScopes === true;
+}
+
 export function isBuiltinExternalAppKey(value: unknown): value is BuiltinExternalAppKey {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(BUILTIN_EXTERNAL_APPS, value);
 }
 
-/** 組み込みアプリのホスト名の先頭（`chat` / `piazza` / `eecall` / `vision` / `park`）。 */
+/** 組み込みアプリのホスト名の先頭。 */
 export type BuiltinExternalAppSubdomain = (typeof BUILTIN_EXTERNAL_APPS)[BuiltinExternalAppKey]["subdomain"];
 
 /** 組み込みアプリのホスト名の先頭の一覧。web はこれを予約し、組織 ID に使わせない。 */
-export const BUILTIN_EXTERNAL_APP_SUBDOMAINS: readonly BuiltinExternalAppSubdomain[] = BUILTIN_EXTERNAL_APP_KEY_LIST.map(
-  (k) => BUILTIN_EXTERNAL_APPS[k].subdomain,
-);
+export const BUILTIN_EXTERNAL_APP_SUBDOMAINS: readonly BuiltinExternalAppSubdomain[] = BUILTIN_EXTERNAL_APP_KEY_LIST.map((k) => BUILTIN_EXTERNAL_APPS[k].subdomain);
 
 /** ホスト名の先頭が組み込みアプリのものなら、そのキー。違えば null。 */
 export function builtinExternalAppKeyForSubdomain(subdomain: string | null | undefined): BuiltinExternalAppKey | null {
@@ -433,7 +467,10 @@ export function builtinExternalAppMobileRedirects(
   const def: BuiltinExternalAppDef = BUILTIN_EXTERNAL_APPS[key];
   if (!def.mobile) return null;
   return {
-    appLink: isLocalAppDomain(appDomain) ? null : `https://${def.subdomain}.${appDomain}${def.mobile.appLinksPath}`,
+    appLink:
+      isLocalAppDomain(appDomain) || def.mobile.useAppLinks === false
+        ? null
+        : `https://${def.subdomain}.${appDomain}${def.mobile.appLinksPath}`,
     scheme: `${def.mobile.scheme}:${def.mobile.appLinksPath}`,
   };
 }
@@ -460,23 +497,28 @@ export function builtinExternalAppMobileRedirectUri(
 
 export function builtinExternalAppRedirectUris(key: BuiltinExternalAppKey, appDomain: string): string[] {
   const def: BuiltinExternalAppDef = BUILTIN_EXTERNAL_APPS[key];
+  const mobile = builtinExternalAppMobileRedirects(key, appDomain);
+  const mobileUris = mobile ? [...(mobile.appLink ? [mobile.appLink] : []), mobile.scheme] : [];
   const origin = builtinExternalAppOrigin(key, appDomain);
   const extra = def.extraRedirectUris
     ? isLocalAppDomain(appDomain)
       ? def.extraRedirectUris.local
       : def.extraRedirectUris.deployed(origin)
     : [];
-  const mobile = builtinExternalAppMobileRedirects(key, appDomain);
-  const mobileUris = mobile ? [...(mobile.appLink ? [mobile.appLink] : []), mobile.scheme] : [];
   return [...def.callbackPaths.map((p) => `${origin}${p}`), ...mobileUris, ...extra];
 }
 
 export const MOBILE_PUSH_OSES = ["android", "ios"] as const;
 export type MobilePushOs = (typeof MOBILE_PUSH_OSES)[number];
 
-/** `mobile` 項を持つアプリ × OS。PushStack が Platform Application を作る単位で、api の ARN の表の行。 */
+/**
+ * `mobile` 項を持ち、通知を受ける（`notificationTypes` が空でない）アプリ × OS。PushStack が Platform Application を作る単位で、
+ * api の ARN の表の行。通知を送らないアプリ（Qaito Voice）は Platform Application を作らない。
+ */
 export function mobilePushTargets(): { readonly key: BuiltinExternalAppKey; readonly os: MobilePushOs }[] {
-  return BUILTIN_EXTERNAL_APP_KEY_LIST.filter((key) => (BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).mobile).flatMap(
+  return BUILTIN_EXTERNAL_APP_KEY_LIST.filter(
+    (key) => ((BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).mobile?.notificationTypes.length ?? 0) > 0,
+  ).flatMap(
     (key) => MOBILE_PUSH_OSES.map((os) => ({ key, os })),
   );
 }

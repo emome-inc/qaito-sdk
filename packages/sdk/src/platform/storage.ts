@@ -4,6 +4,7 @@ import type {
   StorageDownloadUrlResult,
   StorageEmptyTrashResult,
   StorageListFilesParams,
+  StorageListTrashParams,
   StorageMarkOpenedResult,
   StorageQuota,
   StorageReadFileResult,
@@ -18,6 +19,7 @@ import type {
   StorageUploadUrlInput,
   StorageUploadUrlResult,
   UserFile,
+  UserFileTranscript,
   UserFolder,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
@@ -26,6 +28,14 @@ import type { SdkTransport } from "../transport.js";
 export function createStorageNamespace(tx: SdkTransport) {
   return {
     files: {
+      transcript: {
+        request: (id: string) =>
+          tx.request<UserFileTranscript | null>("POST", `/storage/files/${pathParam(id, "id")}/transcript`),
+        get: (id: string) =>
+          tx.request<UserFileTranscript | null>("GET", `/storage/files/${pathParam(id, "id")}/transcript`),
+        delete: (id: string) =>
+          tx.request<null>("DELETE", `/storage/files/${pathParam(id, "id")}/transcript`),
+      },
       list: (params?: StorageListFilesParams) => {
         const qs = new URLSearchParams();
         if (params?.folder_id) qs.set("folder_id", params.folder_id);
@@ -77,8 +87,13 @@ export function createStorageNamespace(tx: SdkTransport) {
         tx.request<StorageRestoreFolderResult>("POST", `/storage/folders/${pathParam(id, "id")}/restore`),
     },
     trash: {
-      /** 直接ゴミ箱に入れたフォルダとファイル（入れた日時の新しい順） */
-      list: () => tx.request<StorageTrash>("GET", "/storage/trash"),
+      /** 直接ゴミ箱に入れたフォルダとファイル（入れた日時の新しい順）。kind で種別を絞る（audio のときはファイルだけ） */
+      list: (params?: StorageListTrashParams) => {
+        const qs = new URLSearchParams();
+        if (params?.kind) qs.set("kind", params.kind);
+        const q = qs.toString();
+        return tx.request<StorageTrash>("GET", `/storage/trash${q ? `?${q}` : ""}`);
+      },
       /** 完全に削除（取り消せない。日常の記録へ共有中は 409 FILE_SHARED） */
       purgeFile: (id: string) => tx.request<null>("DELETE", `/storage/trash/files/${pathParam(id, "id")}`),
       /** 完全に削除（取り消せない。配下に共有中があれば 409 FILE_SHARED） */

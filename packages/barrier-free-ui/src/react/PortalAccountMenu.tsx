@@ -3,7 +3,9 @@
 import type { ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import { ModuleIcon } from "../icons";
-import { AvatarMenu, type AvatarMenuItem, type AvatarMenuProps } from "./AvatarMenu";
+import { useOptionalBfSize } from "./SizeProvider";
+import { SizeToggle } from "./SizeToggle";
+import { AvatarMenu, AvatarMenuSetting, type AvatarMenuItem, type AvatarMenuProps } from "./AvatarMenu";
 
 export type PortalAccountMenuEntry = {
   key: string;
@@ -23,8 +25,10 @@ export type PortalAccountMenuProps = {
   extraItems?: readonly AvatarMenuItem[];
   onSignout: () => void;
   signoutLabel?: string;
-  /** 名前の下・行の上の表示の設定（画面の明るさなど） */
+  /** 名前の下・行の上の表示の設定（画面の明るさなど）。文字の大きさはこの箱がいつもその下に足す */
   settings?: ReactNode;
+  /** 文字の大きさの行の名前 */
+  sizeLabel?: string;
   renderLink?: AvatarMenuProps["renderLink"];
   /** 顔の代わりの押す面（`AvatarMenu` の `trigger`） */
   trigger?: AvatarMenuProps["trigger"];
@@ -41,10 +45,12 @@ export function PortalAccountMenu({
   onSignout,
   signoutLabel = "サインアウト",
   settings,
+  sizeLabel = "文字の大きさ",
   renderLink,
   trigger,
   placement,
 }: PortalAccountMenuProps) {
+  const hasSize = useOptionalBfSize() !== null;
   const items: AvatarMenuItem[] = [
     ...entries.map((e) => ({
       label: e.label,
@@ -67,7 +73,18 @@ export function PortalAccountMenu({
       avatarUrl={avatarUrl}
       sub={sub}
       items={items}
-      settings={settings}
+      settings={
+        settings != null || hasSize ? (
+          <>
+            {settings}
+            {hasSize ? (
+              <AvatarMenuSetting label={sizeLabel}>
+                <SizeToggle />
+              </AvatarMenuSetting>
+            ) : null}
+          </>
+        ) : undefined
+      }
       renderLink={renderLink}
       {...(trigger ? { trigger } : {})}
       {...(placement ? { placement } : {})}

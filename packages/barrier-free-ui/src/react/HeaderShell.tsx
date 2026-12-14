@@ -133,7 +133,7 @@ function WorkspaceBar({ ws }: { ws: HeaderShellWorkspace }) {
                     {t.icon}
                   </span>
                 ) : null}
-                {t.label}
+                <span className="bf-viewswitch__text">{t.label}</span>
               </>
             ),
             shortLabel: t.shortLabel ? (
@@ -143,7 +143,7 @@ function WorkspaceBar({ ws }: { ws: HeaderShellWorkspace }) {
                     {t.icon}
                   </span>
                 ) : null}
-                {t.shortLabel}
+                <span className="bf-viewswitch__text">{t.shortLabel}</span>
               </>
             ) : undefined,
           }))}
@@ -160,9 +160,8 @@ export type HeaderShellProps = {
   /** 左端のアプリの名前（ロゴ等） */
   brand: ReactNode;
   brandHref?: string;
-  /** 右端の共通の操作（文字サイズ・アプリの棚・アカウント等） */
   actions?: ReactNode;
-  menuHead?: ReactNode;
+  peerSlot?: ReactNode;
   /** 2 本目のバーの中身。`undefined` なら 2 本目を出さない */
   bar?: ReactNode;
   /** 2 本目のバーの器への参照（入れ子の画面が portal で中身を差し込むとき） */
@@ -187,7 +186,7 @@ export function HeaderShell({
   brand,
   brandHref = "#",
   actions,
-  menuHead,
+  peerSlot,
   bar,
   barRef,
   side,
@@ -266,6 +265,7 @@ export function HeaderShell({
     if (typeof sideRef === "function") sideRef(el);
     else if (sideRef) (sideRef as { current: HTMLDivElement | null }).current = el;
   };
+  const singleTab = !!workspace && workspace.tabs.length <= 1;
   if (workspace) {
     const tab = workspace.tabs.find((t) => t.key === workspace.activeTab);
     bar = <WorkspaceBar ws={workspace} />;
@@ -328,7 +328,6 @@ export function HeaderShell({
         if (menuOpen && (e.target as HTMLElement | null)?.closest?.("a[href]")) setMenuOpen(false);
       }}
     >
-      {menuHead !== undefined ? <div className="bf-headershell__menuhead">{menuHead}</div> : null}
       {side}
     </div>
   ) : null;
@@ -351,10 +350,18 @@ export function HeaderShell({
     </main>
   );
   return (
-    <div className="bf-appshell bf-headershell" ref={rootRef} data-bar={barPlacement} data-side={hasSide ? "" : undefined}>
+    <div
+      className="bf-appshell bf-headershell"
+      ref={rootRef}
+      data-bar={barPlacement}
+      data-side={hasSide ? "" : undefined}
+      data-single-tab={singleTab ? "" : undefined}
+    >
       {}
       <AppTopbar brand={brand} brandHref={brandHref}>
-        {actions}
+        {}
+        <span className="bf-headershell__actions">{actions}</span>
+        {peerSlot != null ? <span className="bf-headershell__peer">{peerSlot}</span> : null}
         {menuButton}
       </AppTopbar>
       {barPlacement === "above-rail" ? barEl : null}

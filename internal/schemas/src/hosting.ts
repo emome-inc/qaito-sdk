@@ -307,6 +307,7 @@ export const hostingEntranceRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("release"),
     slug: hostingSlugSchema,
+    name: hostingEntranceProjectSchema.shape.name.optional(),
     /** その組織の GitHub の導入先（hosting が保存した値）。コードはこの導入先のトークンで取る */
     installationId: githubInstallationIdSchema,
     /**
@@ -321,6 +322,7 @@ export const hostingEntranceRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("rollback"),
     slug: hostingSlugSchema,
+    name: hostingEntranceProjectSchema.shape.name.optional(),
     /** その組織の GitHub の導入先（hosting が保存した値）。コードはこの導入先のトークンで取る */
     installationId: githubInstallationIdSchema,
     commitSha: commitShaSchema,

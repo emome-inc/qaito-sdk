@@ -25,10 +25,14 @@ export function createPlaceMemberNamespace(tx: SdkTransport) {
     listAskPending: () =>
       tx.request<import("@qaito/schemas/personal-coco").CocoAskPendingResult>("GET", `/place-member/ask/pending`),
     /** 本人が Peer の自己紹介を見たか（人ごと・端末をまたぐ・読むだけ） GET /place-member/coco/intro */
-    getIntro: () => tx.request<{ seen: boolean; seen_at: string | null }>("GET", `/place-member/coco/intro`),
+    getIntro: () =>
+      tx.request<{ seen: boolean; seen_at: string | null; visible: boolean }>("GET", `/place-member/coco/intro`),
     /** Peer の使った量（人 × 日のトークン・機能の内訳・1 人 1 日の上限に届いたか・組織の管理者） GET /place-member/personal-agent/usage */
     getPersonalAgentUsage: (query: import("@qaito/schemas/personal-agent-usage").PersonalAgentUsageQuery) =>
       tx.request<import("@qaito/schemas/personal-agent-usage").PersonalAgentUsage>("GET", `/place-member/personal-agent/usage${buildQueryString(query)}`),
+    /** Peer の画面の台帳のうち、本人が入れる画面の宣言（今の画面の鍵・移る先の URL を組む） GET /place-member/screens */
+    listScreens: () =>
+      tx.request<import("@qaito/schemas/peer-screens").PeerScreensList>("GET", `/place-member/screens`),
     /** Peer の自己紹介を見たにする（何度呼んでも同じ） POST /place-member/coco/intro/seen */
     markIntroSeen: () => tx.request<{ seen: true; seen_at: string }>("POST", `/place-member/coco/intro/seen`),
     /** Peer の操作モードを始める（頼みの文と行ける所から段の並びを決める・AI を呼ぶ・動いている run が在れば replace のときだけ） POST /place-member/screen-runs */

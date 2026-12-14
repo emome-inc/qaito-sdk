@@ -14,6 +14,19 @@ export const STORAGE_AUTO_TTL_DAYS = 30;
 /** ゴミ箱に入れてから自動で完全に削除するまでの日数（storage-cleanup が消す） */
 export const STORAGE_TRASH_TTL_DAYS = 30;
 
+const DAY_MS = 86_400_000;
+
+/**
+ * ゴミ箱に入れた時刻から、完全に削除されるまでの残りの日数（切り上げ・0〜`STORAGE_TRASH_TTL_DAYS`）。
+ * 入れた時刻が無い・読めないときは満の日数（消える側に倒して急かさない）。端末の時計のずれで未来の時刻が来ても満を超えない。
+ */
+export function trashDaysLeft(trashedAt: string | null | undefined, now: number): number {
+  const at = trashedAt ? Date.parse(trashedAt) : Number.NaN;
+  if (!Number.isFinite(at) || !Number.isFinite(now)) return STORAGE_TRASH_TTL_DAYS;
+  const left = Math.ceil((at + STORAGE_TRASH_TTL_DAYS * DAY_MS - now) / DAY_MS);
+  return Math.min(STORAGE_TRASH_TTL_DAYS, Math.max(0, left));
+}
+
 /** 「最近使ったアイテム」の最大件数 */
 export const STORAGE_RECENT_LIMIT = 50;
 
@@ -168,7 +181,7 @@ export type UpdateFileInput = z.infer<typeof updateFileSchema>;
  * GET /storage/files のクエリ
  * folder_id 省略 = root、auto=true = 自動保存ビュー（expires_at IS NOT NULL）。
  */
-export const storageFileKindValues = ["photo", "video", "media", "file"] as const;
+export const storageFileKindValues = ["photo", "video", "media", "audio", "file"] as const;
 export type StorageFileKind = (typeof storageFileKindValues)[number];
 
 /** ファイル 1 つの種別（写真・動画・音声・書類）。撮影・保存の時点で決まる値ではなく、実体の MIME から毎回導く */
@@ -183,6 +196,7 @@ export function contentTypesForKind(kind: StorageFileKind): readonly string[] | 
   if (kind === "photo") return IMAGE_CONTENT_TYPES;
   if (kind === "video") return MEDIA_LOG_VIDEO_CONTENT_TYPES;
   if (kind === "media") return [...IMAGE_CONTENT_TYPES, ...MEDIA_LOG_VIDEO_CONTENT_TYPES];
+  if (kind === "audio") return MEDIA_LOG_AUDIO_CONTENT_TYPES;
   return null;
 }
 
@@ -207,3 +221,40 @@ export const listFilesQuerySchema = z.object({
     .transform((v) => v === "true"),
 });
 export type ListFilesQueryInput = z.infer<typeof listFilesQuerySchema>;
+
+/**
+ * GET /storage/trash のクエリ。`kind` を渡すと種別で絞る（一覧と同じ値）。
+ * `kind=audio` のときはファイルだけを返す（フォルダは返さない・録音アプリのゴミ箱用）。
+ */
+export const listTrashQuerySchema = z.object({
+  kind: z.enum(storageFileKindValues).optional(),
+});
+export type ListTrashQueryInput = z.infer<typeof listTrashQuerySchema>;
+
+export const userFileTranscriptInputSchema = z.object({ id: z.string().uuid() });
+export const userFileTranscriptStatusSchema = z.enum(["queued", "transcribing", "summarizing", "done", "failed"]);
+export const userFileTranscriptFailureSchema = z.enum(["too_long", "source_unavailable", "transcribe_failed", "summary_failed"]);
+export const userFileSummarySchema = z.object({
+  overview: z.string().min(1),
+  key_points: z.array(z.string().min(1)),
+  action_items: z.array(z.string().min(1)).min(1).optional(),
+}).strict();
+export type UserFileSummary = z.infer<typeof userFileSummarySchema>;
+export const userFileTranscriptSchema = z.object({
+  id: z.string().uuid(),
+  user_file_id: z.string().uuid(),
+  status: userFileTranscriptStatusSchema,
+  failure_reason: userFileTranscriptFailureSchema.nullable(),
+  transcript: z.array(z.object({ speaker: z.string().nullable(), text: z.string(), startSec: z.number().nullable(), endSec: z.number().nullable() })).nullable(),
+  transcript_text: z.string().nullable(),
+  summary: userFileSummarySchema.nullable(),
+  duration_sec: z.number().nullable(),
+  requested_at: z.string(),
+  completed_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type UserFileTranscript = z.infer<typeof userFileTranscriptSchema>;
+export const userFileTranscriptListStatusSchema = z.enum(["none", "processing", "done", "failed"]);
+export type UserFileTranscriptListStatus = z.infer<typeof userFileTranscriptListStatusSchema>;
+export const USER_FILE_TRANSCRIPT_MAX_SECONDS = 4 * 60 * 60;

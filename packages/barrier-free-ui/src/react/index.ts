@@ -1,6 +1,6 @@
 
 export { BF_BREAKPOINTS, BF_TIER_QUERY, BF_COARSE_POINTER_QUERY, bfTier, useBfTier, type BfTier } from "./breakpoints";
-export { SizeProvider, SizeCookieProvider, useBfSize, type BfSize } from "./SizeProvider";
+export { SizeProvider, SizeCookieProvider, useBfSize, useOptionalBfSize, type BfSize } from "./SizeProvider";
 export { BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize } from "./size-cookie";
 export { KanaRowFilter } from "./KanaRowFilter";
 export { ToggleChips, type ToggleChipOption } from "./ToggleChips";

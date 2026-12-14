@@ -3557,7 +3557,11 @@ export type RegisterTrialVisitInput = {
  * まだ予定表を作っていない週はどちらにも入らない。`failedWeeks` が空でなければ、
  * 変更は保存済みだが予定表は古いまま（週間予定の「予定表を更新する」で作り直せる）。
  */
-export type ScheduleChangeReflection = { reflectedWeeks: string[]; failedWeeks: string[] };
+export type ScheduleChangeReflection = {
+  reflectedWeeks: string[];
+  failedWeeks: string[];
+  keptDays?: { serviceDate: string; reason: "closed" | "occupied" | "deleted" | "recorded" }[];
+};
 
 export type SavedScheduleChange = { id: string; reflection: ScheduleChangeReflection };
 
@@ -7215,6 +7219,7 @@ export type UserFileSource =
 export type UserFileStatus = "pending" | "ready";
 
 export type UserFile = {
+  transcript_status: "none" | "processing" | "done" | "failed";
   id: string;
   /** null = root（または expires_at NOT NULL の自動保存） */
   folder_id: string | null;
@@ -7233,6 +7238,8 @@ export type UserFile = {
   trashed_at: string | null;
   created_at: string;
   updated_at: string;
+  /** 音声・動画の長さ（秒）。サーバーが実体の見出しから読む。読めない・音声動画ではない・古い行は null */
+  duration_sec: number | null;
 };
 
 export type UserFolder = {
@@ -7253,12 +7260,17 @@ export type StorageListFilesParams = {
   auto?: boolean;
   /** ファイル名部分一致検索（フォルダ横断） */
   q?: string;
-  kind?: "photo" | "video" | "media" | "file";
+  kind?: "photo" | "video" | "media" | "audio" | "file";
   /**
    * true = 最近使ったアイテム（開いた・ダウンロードした・追加した・更新したの新しい順、
    * 最大 50 件。フォルダ・自動保存を横断）。folder_id / auto / q より優先する。
    */
   recent?: boolean;
+};
+
+export type StorageListTrashParams = {
+  /** 種別で絞る（`files.list` の kind と同じ値）。`audio` のときはファイルだけを返す（folders は空） */
+  kind?: "photo" | "video" | "media" | "audio" | "file";
 };
 
 /** ゴミ箱の一覧（直接ゴミ箱に入れたものだけ・入れた日時の新しい順） */
@@ -17153,3 +17165,5 @@ export type IryoVisitPlacesQuery = import("@qaito/schemas/claims").IryoVisitPlac
 export type SaveIryoVisitPlaceInput = import("@qaito/schemas/claims").SaveIryoVisitPlaceInput;
 
 export type SaveIryoStatementInput = import("@qaito/schemas/claims").SaveIryoStatementInput;
+
+export type UserFileTranscript = import("@qaito/schemas/storage").UserFileTranscript;

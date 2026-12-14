@@ -487,6 +487,15 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.10 での変更
+
+今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.7 です）。
+
+- **Peer の画面の台帳を読む口を足しました**: `placeMember.listScreens`（`GET /place-member/screens`。本人が入れる画面の宣言）。`placeMember` の「見たか」の戻り値に `visible` を足しました
+- **Qaito ドライブの録音を扱えるようになりました**: ファイルの種類に `audio`、ゴミ箱の一覧（`storage.trash.list`）に `kind` で絞る引数、録音の長さ `duration_sec`、文字起こしの口（`storage.files.transcript.request`・`get`・`delete`）を足しました
+- **利用予定の週の反映の戻り値に `keptDays` を足しました**（反映しないで残した日と、その理由）
+- `@qaito/barrier-free-ui` 0.1.7: `HeaderShell`（スマホの幅の上の段・`peerSlot`）・`PortalAccountMenu`（文字の大きさの行）・assistant-clearance・`app-topbar` の phone-only を足しました
+
 ## 0.3.9 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.6 です）。

@@ -92,6 +92,7 @@ import {
   type LucideIcon,
   type LucideProps,
   Mic,
+  AudioWaveform,
   KeyRound,
   Coins,
 } from "lucide-react";
@@ -128,6 +129,7 @@ export const MODULE_ICON_MAP: Record<string, LucideIcon> = {
   Mic,
   KeyRound,
   Coins,
+  AudioWaveform,
   Accessibility,
   Activity,
   ArrowRightLeft,
