@@ -18,3 +18,7 @@
 .bf-kana-initial[data-empty] {
   background: transparent;
 }
+
+@media (max-width: 39.99rem) {
+  .bf-table-wrap[data-mobile="list"] .bf-kana-initial { display: none; }
+}

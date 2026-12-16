@@ -571,7 +571,7 @@
 :root:has(.bf-assistant) .bf-appshell__content { padding-bottom: calc(var(--bf-content-pad) + var(--bf-assistant-reserve, 0px)); }
 :root:has(.bf-sticky-actions:not(.bf-sticky-actions--flag)) .bf-appshell__content { padding-bottom: calc(var(--bf-content-pad) + var(--bf-headershell-bottom, 0px)); }
 @media (min-width: 40rem) and (max-width: 63.99rem) {
-  :root:has(.bf-sticky-actions--flag) .bf-appshell__content { padding-bottom: var(--bf-content-pad); }
+  :root:has(.bf-sticky-actions.bf-sticky-actions--flag) .bf-appshell__content { padding-bottom: var(--bf-content-pad); }
 }
 
 @media (max-width: 39.99rem) {

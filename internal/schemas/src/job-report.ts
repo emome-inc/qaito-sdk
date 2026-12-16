@@ -6,6 +6,8 @@ export const JOB_REPORT_TEXT_MAX = 5000;
 export const JOB_REPORT_GOAL_MAX = 1000;
 /** 一言・出勤場所の最大文字数。 */
 export const JOB_REPORT_NOTE_MAX = 1000;
+/** 報告の事業所のほかに投稿する事業所の数の上限（組織の事業所の数より十分大きく） */
+export const JOB_REPORT_POST_FACILITIES_MAX = 50;
 
 /** 時刻（`HH:MM`・24 時間）。 */
 const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時刻は HH:MM の形で入力してください");
@@ -29,6 +31,7 @@ const optionalText = (max: number, label: string) =>
 /** 出勤時の項目。 */
 const startFields = {
   facilityId: z.string().uuid().optional(),
+  postFacilityIds: z.array(z.string().uuid()).max(JOB_REPORT_POST_FACILITIES_MAX).optional(),
   location: requiredText(JOB_REPORT_NOTE_MAX, "出勤場所"),
   /** 業務予定（必須・下書きにカレンダーの予定が入る）。 */
   planText: requiredText(JOB_REPORT_TEXT_MAX, "業務予定"),
@@ -78,6 +81,12 @@ export const jobReportDraftQuerySchema = z.object({ workDate: workDate.optional(
 /** 自分の行動ログの日（`GET /job-report/me/activity?workDate=`）。省くと今日の状態と同じ日。未来の日は口が断る。 */
 export const jobReportMyActivityQuerySchema = z.object({ workDate: workDate.optional() });
 
+/** 報告の事業所のほかに投稿した事業所 1 つ。 */
+export interface JobReportPostFacility {
+  id: string;
+  name: string;
+}
+
 /** 報告 1 件。退勤を出すまで、退勤時の項目は null。 */
 export interface JobReport {
   id: string;
@@ -93,6 +102,8 @@ export interface JobReport {
   /** 報告の事業所（必須）。 */
   facilityId: string;
   facilityName: string;
+  /** 報告の事業所のほかに投稿した事業所（並びは選んだ順・名前つき）。退勤も同じ組に流れる */
+  postFacilities: JobReportPostFacility[];
   /** 出勤場所（入力の 1 行） */
   location: string;
   /** 出勤の時刻（ISO 8601）。 */

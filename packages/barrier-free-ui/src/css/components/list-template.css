@@ -27,6 +27,11 @@
   flex: 1;
   min-width: 0;
 }
+.bf-list-template__mobile > .bf-list-template__row {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
 .bf-list-template__controls {
   margin-inline-start: auto;
   display: flex;

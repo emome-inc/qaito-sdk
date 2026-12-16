@@ -64,6 +64,13 @@
   background: var(--bf-surface-2);
 }
 
+.bf-chips__btn[data-locked] {
+  cursor: default;
+}
+.bf-chips[data-size="md"] .bf-chips__btn[data-locked]:hover .bf-chips__face {
+  background: var(--bf-primary);
+}
+
 .bf-chips[data-size="sm"] .bf-chips__face {
   min-width: calc(2rem * var(--bf-scale, 1));
   min-height: calc(2rem * var(--bf-scale, 1));

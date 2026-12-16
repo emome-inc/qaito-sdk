@@ -111,3 +111,18 @@
     max-width: 100%;
   }
 }
+
+.bf-root .bf-launcher__panel.bf-launcher__panel--sheet {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}

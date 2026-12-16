@@ -60,7 +60,7 @@ export function ListTemplate({ mobileCompact = false, activeFilterCount = 0, hea
     <div className="bf-list-template">
       {header}
       {mobileCompact && hasFilters && (
-        <div className="bf-mobile-only">
+        <div className="bf-mobile-only bf-list-template__mobile">
           <div className="bf-list-template__row">
             <div className="bf-list-template__mobile-search">{search}</div>
             <MobileFilters activeFilterCount={activeFilterCount} canClear={!clear?.disabled} onClear={clear?.onClear}>

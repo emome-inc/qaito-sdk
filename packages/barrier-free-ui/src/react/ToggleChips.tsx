@@ -9,6 +9,12 @@ export type ToggleChipOption = {
   count?: number;
   /** 読み上げの名前（label が短い字のときに足す。例: 「火」→「火曜日で絞り込み」） */
   ariaLabel?: string;
+  /**
+   * 選んだまま外せない札（`multiple` のときに使う。例: マイジョブ報告の投稿先の、報告の事業所）。いつも選んでいる形で出し、
+   * 押しても変わらない（`value` に入っていなくても選んでいる形で出す・onChange では呼び出し側が持つ値を変えない）。
+   * 押せない理由は呼び出し側が札の外に書く
+   */
+  locked?: boolean;
 };
 
 export function ToggleChips({
@@ -43,9 +49,13 @@ export function ToggleChips({
           key={option.value}
           type="button"
           className="bf-chips__btn"
-          aria-pressed={value.includes(option.value)}
+          aria-pressed={option.locked || value.includes(option.value)}
+          aria-disabled={option.locked || undefined}
+          data-locked={option.locked ? "" : undefined}
           aria-label={option.ariaLabel ? `${option.ariaLabel}${option.count !== undefined ? `（${option.count}件）` : ""}` : undefined}
-          onClick={() => toggle(option.value)}
+          onClick={() => {
+            if (!option.locked) toggle(option.value);
+          }}
         >
           <span className="bf-chips__face">
             {option.label}

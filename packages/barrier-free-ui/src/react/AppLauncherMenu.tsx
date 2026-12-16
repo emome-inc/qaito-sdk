@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { LayoutGrid } from "lucide-react";
 import { AppTile } from "../icons";
+import { useBfTier } from "./breakpoints";
+import { FullscreenDialog } from "./FullscreenDialog";
 
 export type AppLauncherTile = {
   key: string;
@@ -32,6 +35,8 @@ export type AppLauncherMenuProps = {
   label?: string;
   loadingLabel?: string;
   pillarsLabel?: string;
+  /** 全面（スマホ）のときの ✕ の読み上げ名 */
+  closeLabel?: string;
 };
 
 export function AppLauncherMenu({
@@ -43,13 +48,17 @@ export function AppLauncherMenu({
   label = "アプリ一覧",
   loadingLabel = "読み込み中…",
   pillarsLabel = "ポータル・管理コンソール",
+  closeLabel = "閉じる",
 }: AppLauncherMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
+  const sheet = useBfTier() === "phone";
+  const [host, setHost] = useState<HTMLElement | null>(null);
 
   function toggle() {
     const next = !open;
+    if (next) setHost((rootRef.current?.closest(".bf-root, [class*='bf-theme-']") as HTMLElement | null) ?? document.body);
     setOpen(next);
     if (next && !opened.current) {
       opened.current = true;
@@ -58,7 +67,7 @@ export function AppLauncherMenu({
   }
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || sheet) return;
     function onDoc(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     }
@@ -71,7 +80,7 @@ export function AppLauncherMenu({
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, sheet]);
 
   const tile = (t: AppLauncherTile, className: string): ReactNode => (
     <AppTile
@@ -92,6 +101,25 @@ export function AppLauncherMenu({
     />
   );
 
+  const panel = (
+    <div className={sheet ? "bf-launcher__panel bf-launcher__panel--sheet" : "bf-launcher__panel"} role="menu" aria-label={label}>
+      {pillars.length > 0 && (
+        <div role="group" aria-label={pillarsLabel} className="bf-launcher__pillars">
+          {pillars.map((t) => tile(t, "bf-launcher__item bf-launcher__pillar"))}
+        </div>
+      )}
+      {sections.map((s) => (
+        <div key={s.key} role="group" aria-label={s.label} style={{ display: "contents" }}>
+          <p aria-hidden="true" className="bf-launcher__title">{s.label}</p>
+          {s.tiles.map((t) => tile(t, "bf-launcher__item"))}
+        </div>
+      ))}
+      {loading && (
+        <p role="status" className="bf-launcher__title">{loadingLabel}</p>
+      )}
+    </div>
+  );
+
   return (
     <div className="bf-launcher" ref={rootRef}>
       <button
@@ -106,24 +134,15 @@ export function AppLauncherMenu({
         <LayoutGrid size={20} aria-hidden="true" />
       </button>
 
-      {open && (
-        <div className="bf-launcher__panel" role="menu" aria-label={label}>
-          {pillars.length > 0 && (
-            <div role="group" aria-label={pillarsLabel} className="bf-launcher__pillars">
-              {pillars.map((t) => tile(t, "bf-launcher__item bf-launcher__pillar"))}
-            </div>
-          )}
-          {sections.map((s) => (
-            <div key={s.key} role="group" aria-label={s.label} style={{ display: "contents" }}>
-              <p aria-hidden="true" className="bf-launcher__title">{s.label}</p>
-              {s.tiles.map((t) => tile(t, "bf-launcher__item"))}
-            </div>
-          ))}
-          {loading && (
-            <p role="status" className="bf-launcher__title">{loadingLabel}</p>
-          )}
-        </div>
-      )}
+      {open && !sheet && panel}
+      {open && sheet && host
+        ? createPortal(
+            <FullscreenDialog open title={label} onClose={() => setOpen(false)} width="full" id="bf-launcher" closeLabel={closeLabel}>
+              {panel}
+            </FullscreenDialog>,
+            host,
+          )
+        : null}
     </div>
   );
 }

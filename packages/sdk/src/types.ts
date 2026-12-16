@@ -5051,7 +5051,8 @@ export type TransportSheet = {
     seatsPerWheelchair: number | null;
     defaultDriverStaffId: string | null;
   }[];
-  drivers: { staffId: string; name: string }[];
+  /** photoVersion = 紐づくアカウントの顔写真（アイコン）の版。無い・職員を読めなければ null（省略は旧サーバ） */
+  drivers: { staffId: string; name: string; photoVersion?: string | null }[];
   /**
    * 行に入っている運転者のうち、`drivers`（その日に運転できる人）にいない人の名前（職員 ID → 名前）。
    * 休み・所属外の人が入った便を名前で出すのに使う。職員を読めなければ「非公開」（省略は旧サーバ）
@@ -16491,6 +16492,8 @@ export type JobReport = {
   /** 報告の事業所（必須） */
   facilityId: string;
   facilityName: string;
+  /** 報告の事業所のほかに投稿した事業所（選んだ順・名前つき）。退勤も同じ組に流れる */
+  postFacilities: { id: string; name: string }[];
   /** 出勤場所（入力の 1 行） */
   location: string;
   /** 出勤の時刻（ISO 8601） */

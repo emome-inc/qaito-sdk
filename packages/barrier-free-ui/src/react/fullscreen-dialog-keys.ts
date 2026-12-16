@@ -12,10 +12,11 @@ export const FOCUSABLE_SELECTOR =
  * - `active` は今フォーカスのあるもの（枠の外・題などの `tabindex="-1"` のときは端から入れ直す）
  */
 export function handleFullscreenDialogKey(
-  e: { key: string; shiftKey: boolean; defaultPrevented?: boolean; preventDefault(): void },
+  e: { key: string; shiftKey: boolean; defaultPrevented?: boolean; isComposing?: boolean; preventDefault(): void },
   ctx: { focusables: readonly FocusTarget[]; active: unknown; onClose: () => void },
 ): void {
   if (e.defaultPrevented) return;
+  if (e.isComposing) return;
   if (e.key === "Escape") {
     ctx.onClose();
     return;
