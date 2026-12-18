@@ -313,6 +313,9 @@ export function createCareplanNamespace(tx: SdkTransport) {
       /** GET /kyotaku-plan/yobo-basic-infos/:id/pdf — 利用者基本情報（予防）の PDF（出力の記録を残す） */
       pdf: (id: string): Promise<Blob> =>
         tx.requestBlob("GET", `/kyotaku-plan/yobo-basic-infos/${pathParam(id, "id")}/pdf`),
+      /** GET /kyotaku-plan/clients/:client_id/yobo-basic-info/pdf — 利用者基本情報（予防）を、その日の台帳から組み立てた PDF（版を使わない・出力の記録を残す） */
+      livePdf: (clientId: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/kyotaku-plan/clients/${pathParam(clientId, "clientId")}/yobo-basic-info/pdf`),
     },
     clientPrint: {
       /** GET /kyotaku-plan/clients/:clientId/print?items=kind:id,… — 選んだ表を 1 本の PDF に（表の番号の順・出力の記録は表ごと） */
@@ -328,9 +331,12 @@ export function createCareplanNamespace(tx: SdkTransport) {
         tx.request<KyotakuFormSettings>("PUT", `/kyotaku-plan/form-settings/${pathParam(facilityId, "facilityId")}`, input),
     },
     intakes: {
-      /** GET /kyotaku-plan/intakes — 相談受付の一覧（?status=） */
-      list: (params?: { status?: string }) => {
-        const query = params?.status ? `?status=${encodeURIComponent(params.status)}` : "";
+      /** GET /kyotaku-plan/intakes — 相談受付の一覧（?status=・?client_id= で契約した利用者の相談だけ） */
+      list: (params?: { status?: string; clientId?: string }) => {
+        const q = new URLSearchParams();
+        if (params?.status) q.set("status", params.status);
+        if (params?.clientId) q.set("client_id", params.clientId);
+        const query = q.toString() ? `?${q.toString()}` : "";
         return tx.request<KyotakuIntake[]>("GET", `/kyotaku-plan/intakes${query}`);
       },
       /** POST /kyotaku-plan/intakes — 相談を書く */

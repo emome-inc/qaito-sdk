@@ -487,6 +487,16 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.3.12 での変更
+
+今までの呼び方はそのまま動きます（`@qaito/barrier-free-ui` は 0.1.8 のままです）。
+
+- **利用票を計画書なしで作れるようになりました**: 月の予定を起こす元（`RiyohyoDraftSource`）に `blank`（行を起こさず月の頭だけ）を足しました。起こした月の出力に `carePlanId`（結んだケアプラン。無ければ `null`）を足しました。まとめて起こす口では `blank` は使えません
+- **介護予防の利用者基本情報を今の台帳から出せるようになりました**: `yoboBasicInfos.livePdf(clientId)`（版を使わず、その日の台帳から組み立てた PDF）を足しました
+- **利用者の情報に暮らしの欄を足しました**: `housing_environment` / `economic_status` / `current_life` / `daily_schedule`（時間・本人・介護者と家族の行）/ `community_relations` / `third_party_consent`（未設定は `null`）/ `third_party_consent_on`
+- 相談受付の一覧を `clientId` で絞れるようになりました
+- **居宅のモニタリングに短期目標ごとの評価を足しました**: 作る・直す入力と出力に `short_goal_evaluations`（短期目標の文・期間・実践の状況・達成の状況の行）を足しました
+
 ## 0.3.11 での変更
 
 今までの呼び方はそのまま動きます（一緒に出す `@qaito/barrier-free-ui` は 0.1.8 です）。

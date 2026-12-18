@@ -49,6 +49,9 @@ export type App = {
   theme_preset: string | null;
 };
 
+/** 1 日の過ごし方の 1 行（時間・本人・介護者と家族） */
+export type ClientDailyScheduleRow = { time?: string; self?: string; caregiver?: string };
+
 export type Client = {
   id: string;
   organization_id: string;
@@ -105,6 +108,13 @@ export type Client = {
   current_services: string | null;
   life_history: string | null;
   consultation_notes: string | null;
+  housing_environment: string | null;
+  economic_status: string | null;
+  current_life: string | null;
+  daily_schedule: ClientDailyScheduleRow[] | null;
+  community_relations: string | null;
+  third_party_consent: boolean | null;
+  third_party_consent_on: string | null;
   memo: string | null;
   face_photo_path: string | null;
   sns_consent: boolean | null;
@@ -276,6 +286,14 @@ export type CreateClientInput = {
   current_services?: string;
   life_history?: string;
   consultation_notes?: string;
+  housing_environment?: string;
+  economic_status?: string;
+  current_life?: string;
+  daily_schedule?: ClientDailyScheduleRow[] | null;
+  community_relations?: string;
+  third_party_consent?: boolean | null;
+  /** YYYY-MM-DD */
+  third_party_consent_on?: string | null;
   memo?: string;
   face_photo_path?: string;
   sns_consent?: boolean;
@@ -7659,7 +7677,7 @@ export type RiyohyoLinkage = {
   };
 };
 
-export type RiyohyoDraftSource = "plan" | "previous" | "contract";
+export type RiyohyoDraftSource = "plan" | "previous" | "contract" | "blank";
 
 /** 利用者 1 人の月の予定を起こす（`POST /care-plan/riyohyo/drafts`） */
 export type DraftRiyohyoMonthInput = {
@@ -7678,6 +7696,8 @@ export type DraftedRiyohyoMonth = {
   clientId: string;
   targetMonth: string;
   source: RiyohyoDraftSource;
+  /** 結んだ今のケアプラン（無ければ null = 計画書なしで作った月） */
+  carePlanId: string | null;
   /** 新しく月を作ったか（false = 下書きで行の無い月に入れた） */
   created: boolean;
   header: {
@@ -7713,7 +7733,8 @@ export type DraftedRiyohyoMonth = {
 /** まとめて起こす（`POST /care-plan/riyohyo/drafts/bulk`・200 人まで） */
 export type DraftRiyohyoMonthsInput = {
   targetMonth: string;
-  source?: RiyohyoDraftSource;
+  /** まとめては空の月（blank）を作らない */
+  source?: Exclude<RiyohyoDraftSource, "blank">;
   clientIds?: string[];
   careManagerId?: string;
 };

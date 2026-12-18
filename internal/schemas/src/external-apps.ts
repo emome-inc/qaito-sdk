@@ -337,29 +337,29 @@ export const BUILTIN_EXTERNAL_APPS = {
     },
     moduleUses: { hosting: ["read", "write"] },
   },
-  voicememo: {
-    name: "Qaito Voice",
+  record: {
+    name: "Qaito Record",
     description: "職員の録音アプリ。録音はマイドライブに保存されます。",
     iconName: "AudioWaveform",
     themeToken: "oklch(0.528 0.096 248.8)",
-    subdomain: "voicememo",
-    localOrigin: (appDomain) => `http://voicememo.${appDomain}:3009`,
+    subdomain: "record",
+    localOrigin: (appDomain) => `http://record.${appDomain}:3009`,
     callbackPaths: ["/api/auth/callback"],
-    keyPurpose: "voicememo_oauth",
+    keyPurpose: "record_oauth",
     allowEmptyScopes: true,
-    memberAppSet: { name: "Qaito Voice", description: "Qaito Voice だけ" },
+    memberAppSet: { name: "Qaito Record", description: "Qaito Record だけ" },
     mobile: {
-      name: "Qaito Voice",
-      androidPackage: "ai.qaito.voicememo",
-      iosBundleId: "ai.qaito.voicememo",
-      scheme: "ai.qaito.voicememo",
+      name: "Qaito Record",
+      androidPackage: "ai.qaito.record",
+      iosBundleId: "ai.qaito.record",
+      scheme: "ai.qaito.record",
       useAppLinks: false,
       appLinksPath: "/oauth/callback",
       notificationTypes: [],
-      easProjectId: "",
+      easProjectId: "baba8d66-9baf-4fae-9899-6c9e5549c22c",
       androidSha256CertFingerprints: [],
       appleTeamId: "Z4B4BL7D8C",
-      iosAppStoreId: "",
+      iosAppStoreId: "6848577574",
       minSupportedVersion: { android: "1.0.0", ios: "1.0.0" },
     },
   },
@@ -513,7 +513,7 @@ export type MobilePushOs = (typeof MOBILE_PUSH_OSES)[number];
 
 /**
  * `mobile` 項を持ち、通知を受ける（`notificationTypes` が空でない）アプリ × OS。PushStack が Platform Application を作る単位で、
- * api の ARN の表の行。通知を送らないアプリ（Qaito Voice）は Platform Application を作らない。
+ * api の ARN の表の行。通知を送らないアプリ（Qaito Record）は Platform Application を作らない。
  */
 export function mobilePushTargets(): { readonly key: BuiltinExternalAppKey; readonly os: MobilePushOs }[] {
   return BUILTIN_EXTERNAL_APP_KEY_LIST.filter(

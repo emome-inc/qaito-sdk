@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { careLevelSchema, dementiaLevelValues, physicalDisabilityLevelValues } from "./care-certifications";
+import { clientDailyScheduleRowSchema } from "./clients";
 
 const text = (max = 2000) => z.string().max(max);
 const date = z.string().date();
@@ -157,12 +158,8 @@ export const YOBO_CONSULT_ROUTES = ["visit", "phone", "other"] as const;
 export const YOBO_CONSULT_KINDS = ["initial", "repeat"] as const;
 export const YOBO_CURRENT_PLACES = ["home", "hospital", "facility"] as const;
 
-/** 1 日の過ごし方の 1 行（時刻・本人・介護者・家族） */
-const yoboDailyScheduleRowSchema = z.object({
-  time: text(20).optional(),
-  self: text(500).optional(),
-  caregiver: text(500).optional(),
-});
+/** 1 日の過ごし方の 1 行（時刻・本人・介護者・家族）。台帳の 1 日の過ごし方と同じ形 */
+const yoboDailyScheduleRowSchema = clientDailyScheduleRowSchema;
 /** 現病歴・既往歴の 1 行 */
 const yoboMedicalHistoryRowSchema = z.object({
   date: text(40).optional(),

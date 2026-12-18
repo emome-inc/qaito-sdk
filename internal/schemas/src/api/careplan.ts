@@ -448,6 +448,7 @@ export const updateKyotakuIntakeApiSchema = z.object({
 /** GET /kyotaku-plan/intakes の絞り込み */
 export const listKyotakuIntakesQuerySchema = z.object({
   status: z.enum(kyotakuIntakeStatusOptions.map((o) => o.value) as [string, ...string[]]).optional(),
+  client_id: z.string().uuid().optional(),
 });
 
 /** POST /kyotaku-plan/intakes/:id/register-client — 契約したら利用者に登録する（client の口・氏名は人が確かめて入れる） */

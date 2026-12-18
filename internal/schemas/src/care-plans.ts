@@ -110,3 +110,8 @@ export const daysOfWeek = [
   { value: "sat", label: "土" },
   { value: "sun", label: "日" },
 ] as const;
+
+export const KYOTAKU_OFFICE_UNRESOLVED = ["kyotakuOfficeNone", "kyotakuOfficeNotAssigned", "kyotakuOfficeAmbiguous"] as const;
+export type KyotakuOfficeUnresolved = (typeof KYOTAKU_OFFICE_UNRESOLVED)[number];
+export const isKyotakuOfficeUnresolved = (d: unknown): d is KyotakuOfficeUnresolved =>
+  typeof d === "string" && (KYOTAKU_OFFICE_UNRESOLVED as readonly string[]).includes(d);

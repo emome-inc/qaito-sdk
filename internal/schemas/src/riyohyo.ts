@@ -117,9 +117,10 @@ export const riyohyoBeppyoSchema = z.object({
 });
 export const riyohyoBeppyoReplaceSchema = z.object({ rows: z.array(riyohyoBeppyoSchema).max(500) });
 
-/** 予定を起こす元。plan = 今のケアプランの第 3 表 / previous = 前月の利用票 / contract = 自社の事業所の契約の利用曜日 */
-export const RIYOHYO_DRAFT_SOURCES = ["plan", "previous", "contract"] as const;
+export const RIYOHYO_DRAFT_SOURCES = ["plan", "previous", "contract", "blank"] as const;
 export type RiyohyoDraftSource = (typeof RIYOHYO_DRAFT_SOURCES)[number];
+/** まとめて起こす元（空の月をまとめて作ることはしない） */
+export const RIYOHYO_BULK_DRAFT_SOURCES = ["plan", "previous", "contract"] as const;
 
 /** まとめて起こす人数の上限（事業所の一括と同じ） */
 export const RIYOHYO_DRAFT_BULK_MAX = 200;
@@ -146,7 +147,7 @@ export type DraftRiyohyoMonthInput = z.input<typeof draftRiyohyoMonthSchema>;
  */
 export const draftRiyohyoMonthsSchema = z.object({
   targetMonth: riyohyoYearMonth,
-  source: z.enum(RIYOHYO_DRAFT_SOURCES).default("plan"),
+  source: z.enum(RIYOHYO_BULK_DRAFT_SOURCES).default("plan"),
   clientIds: z.array(z.string().uuid()).min(1).max(RIYOHYO_DRAFT_BULK_MAX).optional(),
   careManagerId: z.string().uuid().optional(),
   /** 新しく作る月の事業所（省けば作業中の事業所 → 利用者の今の事業所） */

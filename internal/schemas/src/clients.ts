@@ -39,6 +39,15 @@ export type ClientStatus = (typeof clientStatusValues)[number];
  *
  * Wave 最終で旧フィールドを除去予定。
  */
+export const clientDailyScheduleRowSchema = z.object({
+  time: z.string().max(20).optional(),
+  self: z.string().max(500).optional(),
+  caregiver: z.string().max(500).optional(),
+});
+export type ClientDailyScheduleRow = z.infer<typeof clientDailyScheduleRowSchema>;
+/** 1 日の過ごし方の行の上限 */
+export const CLIENT_DAILY_SCHEDULE_MAX_ROWS = 30;
+
 export const createClientSchema = z.object({
 
   client_number: z.string().optional(),
@@ -94,6 +103,13 @@ export const createClientSchema = z.object({
   consultation_notes: z.string().optional(),
   living_with_family: z.boolean().optional(),
   sns_consent: z.boolean().optional(),
+  housing_environment: z.string().optional(),
+  economic_status: z.string().optional(),
+  current_life: z.string().optional(),
+  daily_schedule: z.array(clientDailyScheduleRowSchema).max(CLIENT_DAILY_SCHEDULE_MAX_ROWS).optional().nullable(),
+  community_relations: z.string().optional(),
+  third_party_consent: z.boolean().optional().nullable(),
+  third_party_consent_on: z.string().date().optional().nullable(),
   memo: z.string().optional(),
 });
 
