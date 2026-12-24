@@ -13,7 +13,7 @@
  * いまの用途＝ダイアログを開く、では要らないので持たせない ── 使うときに足す）。
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, type ButtonSize, type ButtonVariant } from "./Button";
 
 export type MenuButtonItem = {
@@ -28,6 +28,39 @@ export type MenuButtonItem = {
   /** 今いる所（行き先のメニューで、今の画面の項目。面を塗り aria-current を付ける） */
   current?: boolean;
 };
+
+/** 画面に固定して出すパネルの大きさ（画面より長いときはパネルの中でスクロールする）。`ContextMenu` と共有 */
+export const MENU_PANEL_SIZE: CSSProperties = {
+  minWidth: "min(12rem, calc(100vw - 16px))",
+  width: "max-content",
+  maxWidth: "min(22rem, calc(100vw - 16px))",
+  maxHeight: "calc(100dvh - 16px)",
+  boxSizing: "border-box",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+};
+
+/** メニューの項目の並び。`ContextMenu`（右クリック）と同じ見た目にするため分けてある（index からは出さない） */
+export function MenuItemList({ items, onPick }: { items: MenuButtonItem[]; onPick: (item: MenuButtonItem) => void }) {
+  return items.map((it, i) => (
+    <button
+      key={i}
+      type="button"
+      className={["bf-menuitem", it.separatorBefore ? "bf-menuitem--sep" : "", it.danger ? "bf-menuitem--danger" : "", it.current ? "bf-menuitem--current" : ""].filter(Boolean).join(" ")}
+      role="menuitem"
+      aria-current={it.current ? "page" : undefined}
+      disabled={it.disabled}
+      onClick={() => onPick(it)}
+    >
+      {it.icon && (
+        <span className="bf-menuitem__icon" aria-hidden="true">
+          {it.icon}
+        </span>
+      )}
+      <span className="bf-menuitem__label">{it.label}</span>
+    </button>
+  ));
+}
 
 export function MenuButton({
   label,
@@ -183,37 +216,17 @@ export function MenuButton({
             right: "auto",
             insetInlineStart: pos?.left ?? "auto",
             insetInlineEnd: "auto",
-            minWidth: "min(12rem, calc(100vw - 16px))",
-            width: "max-content",
-            maxWidth: "min(22rem, calc(100vw - 16px))",
-            maxHeight: "calc(100dvh - 16px)",
-            boxSizing: "border-box",
-            overflowY: "auto",
-            overscrollBehavior: "contain",
+            ...MENU_PANEL_SIZE,
             visibility: pos ? "visible" : "hidden",
           }}
         >
-          {items.map((it, i) => (
-            <button
-              key={i}
-              type="button"
-              className={["bf-menuitem", it.separatorBefore ? "bf-menuitem--sep" : "", it.danger ? "bf-menuitem--danger" : "", it.current ? "bf-menuitem--current" : ""].filter(Boolean).join(" ")}
-              role="menuitem"
-              aria-current={it.current ? "page" : undefined}
-              disabled={it.disabled}
-              onClick={() => {
-                setOpen(false);
-                it.onClick();
-              }}
-            >
-              {it.icon && (
-                <span className="bf-menuitem__icon" aria-hidden="true">
-                  {it.icon}
-                </span>
-              )}
-              <span className="bf-menuitem__label">{it.label}</span>
-            </button>
-          ))}
+          <MenuItemList
+            items={items}
+            onPick={(it) => {
+              setOpen(false);
+              it.onClick();
+            }}
+          />
         </div>
       )}
     </div>

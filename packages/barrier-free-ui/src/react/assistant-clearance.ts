@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-/** 右下のキャラクターの幅のめやす（姿と周りの余白・吹き出しは別）。これより右にかかる物だけ避ける */
-export const ASSISTANT_CLEAR_WIDTH = 160;
+/** 右下のキャラクターの幅のめやす（姿 100px と左に並ぶボタン 2 つ・右の端の余白。吹き出しは別）。これより右にかかる物だけ避ける */
+export const ASSISTANT_CLEAR_WIDTH = 240;
 /** 避ける物の上に空ける隙間 */
 const ASSISTANT_CLEAR_GAP = 8;
 /** 画面の下からこの距離までに下の端がある物を「下に張り付いている」と見る */

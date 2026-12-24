@@ -179,6 +179,8 @@ export const riyohyoLinkageQuerySchema = z.object({
   facilityId: z.string().uuid().optional(),
   clientId: z.string().uuid().optional(),
 });
+/** GET /care-plan/riyohyo/planned-days — 事業所の、提供票の予定の日 */
+export const riyohyoPlannedDaysQuerySchema = z.object({ targetMonth: riyohyoYearMonth, facilityId: z.string().uuid() });
 export type RiyohyoLinkageQuery = z.input<typeof riyohyoLinkageQuerySchema>;
 export type RiyohyoMonthBoardQuery = z.input<typeof riyohyoMonthBoardQuerySchema>;
 

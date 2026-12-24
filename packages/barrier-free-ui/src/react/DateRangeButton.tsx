@@ -81,11 +81,11 @@ export function DateRangeButton({
   /** 次に押した日を開始日にするか終了日にするか */
   const [picking, setPicking] = useState<"start" | "end">("start");
   const [month, setMonth] = useState(monthStart(range.end || range.start || localToday()));
-  const sameYear = range.start.slice(0, 4) === range.end.slice(0, 4);
-  const short = (date: string) => date ? (sameYear ? date.slice(5) : date).replace(/-/g, "/") : "未指定";
+  const base = today ?? localToday();
+  const thisYear = [range.start, range.end].every((date) => !date || date.slice(0, 4) === base.slice(0, 4));
+  const short = (date: string) => date ? (thisYear ? date.slice(5) : date).replace(/-/g, "/") : "未指定";
   const long = (date: string) => date ? `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日` : "未選択";
   const invalid = !draft.start || !draft.end || draft.start > draft.end;
-  const base = today ?? localToday();
   const presets = presetsProp ?? dateRangePresets(base);
   const empty = emptyLabel && !range.start && !range.end ? emptyLabel : null;
   const minDate = minYear ? `${minYear}-01-01` : null;

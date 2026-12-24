@@ -116,31 +116,85 @@ export function DetailEmpty({ children }: { children: ReactNode }) {
   return <p className="bf-detail-empty">{children}</p>;
 }
 
-/** 素の表（bf-ui の表のクラス・詰めた形）。Server Component から DataTable に render を渡さずに描ける。caption は読み上げだけ */
-export function DetailTable({ caption, head, rows }: { caption: string; head: readonly string[]; rows: readonly (readonly ReactNode[])[] }) {
+/**
+ * 素の表（bf-ui の表のクラス・詰めた形）。Server Component から DataTable に render を渡さずに描ける。caption は読み上げだけ。
+ * mobile="list" は、スマホの幅で 1 行を 1 つのまとまりにする（1 列目が見出し・ほかの列は「列の名前 値」。CSS は DataTable の一覧の形と同じ）。
+ * tail は、右の端の列をひとまとまりにして分ける（左の数と、そこから出した結果など）: `from` 番目から右の列の地を 1 段変え、左に太めの罫、
+ * 上に 1 段の見出し（`label`）。スマホの幅の形では「label: 列の名前」で出る
+ */
+export function DetailTable({
+  caption,
+  head,
+  rows,
+  mobile,
+  tail,
+}: {
+  caption: string;
+  head: readonly string[];
+  rows: readonly (readonly ReactNode[])[];
+  mobile?: "list";
+  tail?: { label: string; from: number };
+}) {
+  const from = tail?.from ?? head.length;
+  const tint = (j: number) => (j < from ? {} : { "data-tail": j === from ? "start" : "" });
+  const th = (h: string, j: number, rowSpan?: number) => (
+    <th key={j} scope="col" rowSpan={rowSpan} {...tint(j)}>
+      {h}
+    </th>
+  );
   return (
-    <div className="bf-table-wrap">
+    <div className="bf-table-wrap" data-mobile={mobile}>
       <table className="bf-table bf-table--compact bf-detail-table">
         <caption className="bf-sr-only">{caption}</caption>
         <thead>
           <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
-                {h}
+            {head.slice(0, from).map((h, j) => th(h, j, tail ? 2 : undefined))}
+            {tail && (
+              <th scope="colgroup" colSpan={head.length - from} data-group="" data-tail="start">
+                {tail.label}
               </th>
-            ))}
+            )}
           </tr>
+          {tail && <tr>{head.slice(from).map((h, j) => th(h, from + j))}</tr>}
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}>
               {r.map((c, j) => (
-                <td key={j}>{c}</td>
+                <td key={j} {...tint(j)} {...(mobile ? (j === 0 ? { "data-mobile": "primary" } : { "data-mobile": "secondary", "data-mobile-label": tail && j >= from ? `${tail.label}: ${head[j]}` : head[j] }) : {})}>
+                  {c}
+                </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** 表の 1 列目の見出しを押すと、その行の中身が表の下に開く（どの行の分を開くかは画面が持つ）。リンクの字と、開いている印。行のすぐ下に開くなら DetailExpandTable */
+export function DetailRowToggle({
+  open,
+  controls,
+  label,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  /** 開いた中身の id */
+  controls: string;
+  /** 読み上げの名前（見える字を頭に含める） */
+  label: string;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="bf-detail-row-toggle" aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={label} onClick={onToggle}>
+      <span>{children}</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <polyline points="6 9 12 15 18 9" />
+      </svg>
+    </button>
   );
 }

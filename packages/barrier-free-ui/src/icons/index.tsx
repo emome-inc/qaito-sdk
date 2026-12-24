@@ -24,6 +24,7 @@ import {
   Boxes,
   Brain,
   Briefcase,
+  Building,
   Building2,
   Bus,
   Calendar,
@@ -69,6 +70,7 @@ import {
   NotebookPen,
   PersonStanding,
   Receipt,
+  ReceiptJapaneseYen,
   Megaphone,
   Pill,
   Route,
@@ -143,6 +145,7 @@ export const MODULE_ICON_MAP: Record<string, LucideIcon> = {
   Boxes,
   Brain,
   Briefcase,
+  Building,
   Building2,
   Bus,
   Calendar,
@@ -187,6 +190,7 @@ export const MODULE_ICON_MAP: Record<string, LucideIcon> = {
   NotebookPen,
   PersonStanding,
   Receipt,
+  ReceiptJapaneseYen,
   Megaphone,
   Pill,
   Route,
@@ -214,7 +218,7 @@ export const FALLBACK_MODULE_ICON: LucideIcon = LayoutGrid;
 
 /** DB の icon_name 文字列から lucide コンポーネントを解決する。未登録/未設定は LayoutGrid。 */
 export function getModuleIcon(name: string | null | undefined): LucideIcon {
-  return (name && MODULE_ICON_MAP[name]) || FALLBACK_MODULE_ICON;
+  return name && Object.prototype.hasOwnProperty.call(MODULE_ICON_MAP, name) ? MODULE_ICON_MAP[name]! : FALLBACK_MODULE_ICON;
 }
 
 /**
@@ -258,7 +262,7 @@ export function AppIcon({
 }) {
   const onSolid = solid && !logoUrl;
   const onPlate = plate && !solid && !logoUrl;
-  const radius = solid ? "var(--bf-radius-sm)" : "50%";
+  const radius = solid ? "28%" : "50%";
   const classes = ["bf-app-icon"];
   if (logoUrl) classes.push("bf-app-icon--logo");
   if (onPlate) classes.push("bf-app-icon--plate");
@@ -343,7 +347,8 @@ export function AppTile({
     createElement("span", { key: "label", className: "bf-app-tile__label" }, name),
   ];
   return href
-    ? createElement("a", { ...anchor, href, className: classes.join(" "), title: name }, children)
+    ?
+      createElement("a", { ...(iconName ? { "data-app-icon": iconName } : {}), ...anchor, href, className: classes.join(" "), title: name }, children)
     :
       createElement("span", { ...(anchor as HTMLAttributes<HTMLSpanElement>), className: classes.join(" "), title: name }, children);
 }

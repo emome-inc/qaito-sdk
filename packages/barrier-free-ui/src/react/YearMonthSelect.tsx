@@ -91,6 +91,7 @@ export function YearMonthSelect({
 /**
  * 前月・翌月のボタン + 年月の選択。値は常に制御（value / onChange）。
  * allLabel を渡すと「すべての月」（値 ""）を選べる。"" のときは前月・翌月を押せない（選択から月を選ぶと使える）。
+ * monthsBack / monthsAhead を**渡したとき**は、前月・翌月もその範囲の端で止まる（選択の並びと同じ範囲。渡さなければ今までどおり止まらない）。
  */
 export function YearMonthNav({
   value,
@@ -110,9 +111,11 @@ export function YearMonthNav({
   disabled?: boolean;
 }) {
   const hasMonth = YM_RE.test(value);
+  const atFirst = monthsBack !== undefined && hasMonth && shiftYearMonth(value, -1) < shiftYearMonth(thisMonth(), -monthsBack);
+  const atLast = monthsAhead !== undefined && hasMonth && shiftYearMonth(value, 1) > shiftYearMonth(thisMonth(), monthsAhead);
   return (
     <div className="bf-yearmonth-nav" role="group" aria-label={ariaLabel}>
-      <Button variant="ghost" aria-label="前月" onClick={() => onChange(shiftYearMonth(value, -1))} disabled={disabled || !hasMonth}>
+      <Button variant="ghost" aria-label="前月" onClick={() => onChange(shiftYearMonth(value, -1))} disabled={disabled || !hasMonth || atFirst}>
         <ChevronLeft size={18} aria-hidden />
       </Button>
       <div className="bf-yearmonth-nav__select">
@@ -126,7 +129,7 @@ export function YearMonthNav({
           disabled={disabled}
         />
       </div>
-      <Button variant="ghost" aria-label="翌月" onClick={() => onChange(shiftYearMonth(value, 1))} disabled={disabled || !hasMonth}>
+      <Button variant="ghost" aria-label="翌月" onClick={() => onChange(shiftYearMonth(value, 1))} disabled={disabled || !hasMonth || atLast}>
         <ChevronRight size={18} aria-hidden />
       </Button>
     </div>

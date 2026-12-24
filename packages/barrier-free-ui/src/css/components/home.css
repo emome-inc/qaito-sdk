@@ -1,0 +1,249 @@
+
+.bf-home-cover {
+  container: bf-home-cover / inline-size;
+}
+.bf-home-cover__box {
+  display: flex;
+  flex-direction: column;
+  border: var(--bf-border-w) solid var(--bf-border);
+  background: var(--bf-bg);
+  color: var(--bf-fg);
+  overflow: hidden;
+}
+.bf-home-cover__img {
+  display: block;
+  width: 100%;
+  height: 9rem;
+  object-fit: cover;
+  object-position: 100% 60%;
+}
+.bf-home-cover__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  padding: var(--bf-space-4);
+  min-width: 0;
+}
+.bf-home-cover__line {
+  margin: 0;
+  font-size: var(--bf-font-base);
+  overflow-wrap: anywhere;
+}
+.bf-home-cover__title {
+  margin: 0;
+  font-size: var(--bf-font-xl);
+  font-weight: var(--bf-weight-bold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.bf-home-cover__count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--bf-space-2);
+  align-self: flex-start;
+  margin: 0;
+  min-height: var(--bf-tap-min);
+  color: inherit;
+  text-decoration: none;
+}
+.bf-home-cover__value {
+  font-size: var(--bf-font-title);
+  font-weight: var(--bf-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+a.bf-home-cover__count:hover .bf-home-cover__label {
+  text-decoration: underline;
+}
+.bf-home-cover__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bf-home-cover__chips > li {
+  padding: var(--bf-space-1) var(--bf-space-3);
+  border: var(--bf-border-w) solid var(--bf-border);
+  border-radius: var(--bf-radius-pill);
+  background: var(--bf-surface);
+  font-size: var(--bf-font-sm);
+}
+.bf-home-cover[data-wide] {
+  margin: calc(-1 * var(--bf-content-pad, 0px)) calc(-1 * var(--bf-content-pad, 0px)) 0;
+}
+.bf-home-cover[data-wide] .bf-home-cover__box {
+  border: 0;
+}
+.bf-home-cover[data-wide] .bf-home-cover__text {
+  padding-inline: var(--bf-content-pad, var(--bf-space-4));
+}
+.bf-home-cover[data-wide] .bf-home-cover__value {
+  font-size: calc(2.75rem * var(--bf-scale, 1));
+  line-height: 1.2;
+}
+@container bf-home-cover (min-width: 44rem) {
+  .bf-home-cover__box {
+    position: relative;
+    justify-content: center;
+    min-height: calc(15rem * var(--bf-scale, 1));
+  }
+  .bf-home-cover__img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    object-position: 50% 50%;
+  }
+  .bf-home-cover__text {
+    position: relative;
+    max-width: 44%;
+    padding: var(--bf-space-5);
+    color: #1b2a3c;
+  }
+  .bf-home-cover__box[data-scheme="dark"] .bf-home-cover__text {
+    color: #fff;
+  }
+  .bf-home-cover__chips > li {
+    border-color: transparent;
+    background: rgb(255 255 255 / 80%);
+  }
+  .bf-home-cover__box[data-scheme="dark"] .bf-home-cover__chips > li {
+    background: rgb(0 0 0 / 45%);
+  }
+  .bf-home-cover[data-wide] .bf-home-cover__box {
+    min-height: clamp(15rem, 19cqi, 21rem);
+  }
+  .bf-home-cover[data-wide] .bf-home-cover__img {
+    object-position: 50% 62%;
+  }
+}
+
+.bf-home-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-4);
+  align-items: stretch;
+}
+@media (min-width: 64rem) {
+  :root:has(.bf-sticky-actions--flag[data-overlay]) .bf-home-boxes {
+    padding-inline-end: max(0px, calc(2.75rem + var(--bf-space-2) - var(--bf-content-pad, 0px)));
+  }
+}
+.bf-home-box {
+  flex: 1 1 max(min(100%, calc(19rem * var(--bf-scale, 1))), calc((100% - 2 * var(--bf-space-4)) / 3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--bf-space-5);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
+}
+.bf-home-box[data-wide] {
+  flex-basis: 100%;
+}
+.bf-home-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--bf-space-3);
+  min-height: var(--bf-tap-min);
+}
+.bf-home-box__head h2 {
+  margin: 0;
+  font-size: var(--bf-font-lg);
+  font-weight: var(--bf-weight-bold);
+}
+.bf-home-box__head p,
+.bf-home-box__empty {
+  margin: 0;
+  color: var(--bf-muted-fg);
+  font-size: var(--bf-font-sm);
+}
+.bf-home-box__head > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--bf-tap-min);
+  margin-inline-start: auto;
+  font-size: var(--bf-font-sm);
+}
+
+.bf-home-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bf-home-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--bf-space-2);
+  min-height: var(--bf-tap-min);
+  font-size: var(--bf-font-sm);
+}
+.bf-home-rows__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bf-home-rows a {
+  display: inline-block;
+  min-width: var(--bf-tap-min);
+  padding-block: calc((var(--bf-tap-min) - 1.5em) / 2);
+  line-height: 1.5;
+}
+.bf-home-rows__meta {
+  color: var(--bf-muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.bf-home-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(6rem * var(--bf-scale, 1)), 1fr));
+  gap: var(--bf-space-4) var(--bf-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bf-home-flow__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bf-space-1) var(--bf-space-2);
+  min-height: var(--bf-tap-min);
+  color: var(--bf-fg);
+  text-decoration: none;
+}
+.bf-home-flow__label {
+  font-size: var(--bf-font-sm);
+}
+.bf-home-flow__value {
+  font-size: var(--bf-font-lg);
+  font-weight: var(--bf-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.bf-home-flow__bar {
+  flex: 1 0 100%;
+  height: 0.875rem;
+  overflow: hidden;
+  border-radius: var(--bf-radius-pill);
+  background: color-mix(in oklch, var(--bf-primary) 16%, transparent);
+}
+.bf-home-flow__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bf-primary);
+}
+a.bf-home-flow__step:hover .bf-home-flow__label {
+  text-decoration: underline;
+}

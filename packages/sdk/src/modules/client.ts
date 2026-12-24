@@ -16,6 +16,7 @@ import type {
   ClientCertificateSummary,
   ClientDietary,
   ClientDocument,
+  ClientEnvelopeAddressees,
   ClientFacilityTabSources,
   ClientFamily,
   ClientHandoverDigest,
@@ -28,6 +29,8 @@ import type {
   ClientOcrInput,
   ClientOcrResult,
   ClientPersonality,
+  ClientProcessSetting,
+  ClientProcessSettingsQuery,
   ClientRelationship,
   ClientSchedule,
   ClientSensitive,
@@ -89,6 +92,9 @@ import type {
   RecentClient,
   RecordClientDeathInput,
   SaveClientDocumentOcrResultInput,
+  SaveClientFacePhotoInput,
+  SetClientProcessExclusionInput,
+  SetClientProcessSettingsInput,
   UnassignedFacilityClient,
   UpdateAddressExceptionRegistrationInput,
   UpdateBurdenLimitCertificateInput,
@@ -123,7 +129,15 @@ export function createClientNamespace(tx: SdkTransport) {
       record: (clientId: string, input: RecordClientDeathInput) =>
         tx.request<void>("PUT", `/client/clients/${pathParam(clientId, "clientId")}/death`, input),
     },
+    facePhoto: {
+      /** PUT /client/clients/:client_id/face-photo — 顔写真（アイコン）を差し替える。`stagedId` は staging（用途 `client_face_photo`）に置いた画像・null で外す。client:write */
+      save: (clientId: string, input: SaveClientFacePhotoInput) =>
+        tx.request<void>("PUT", `/client/clients/${pathParam(clientId, "clientId")}/face-photo`, input),
+    },
     clients: {
+      /** GET /client/clients/:id/envelope-addressees — 封筒の宛先と差出人（主治医・担当ケアマネ・所属の事業所の住所） */
+      envelopeAddressees: (id: string) =>
+        tx.request<ClientEnvelopeAddressees>("GET", `/client/clients/${pathParam(id, "id")}/envelope-addressees`),
       list: () => tx.request<Client[]>("GET", "/client/clients"),
       search: (query: string) =>
         tx.request<Client[]>("GET", `/client/clients?q=${encodeURIComponent(query)}`),
@@ -301,6 +315,16 @@ export function createClientNamespace(tx: SdkTransport) {
       /** GET /client/handover — 事業所 × 日付の利用者ごとの引き継ぎの要点（注意点・食事形態・直近 3 日の申し送り・医療の注意・今日の要観察） */
       get: (params: ClientHandoverQuery) =>
         tx.request<ClientHandoverDigest>("GET", `/client/handover${buildQueryString(params)}`),
+    },
+    processSettings: {
+      list: (params: ClientProcessSettingsQuery) =>
+        tx.request<ClientProcessSetting[]>("GET", `/client/process-settings${buildQueryString(params)}`),
+      /** PUT /client/process-settings — 1 人 × 1 事業所の「やらない」を置き換える（空で全部「やる」・制度の必須は 400） */
+      set: (input: SetClientProcessSettingsInput) =>
+        tx.request<ClientProcessSetting>("PUT", "/client/process-settings", input),
+      /** PATCH /client/process-settings — 1 人 × 1 事業所 × 1 工程の「やらない」を付け外す（ほかの工程に触らない・制度の必須は 400） */
+      setOne: (input: SetClientProcessExclusionInput) =>
+        tx.request<ClientProcessSetting>("PATCH", "/client/process-settings", input),
     },
   };
 }

@@ -90,6 +90,10 @@
 .bf-iconbutton:hover:not(:disabled) {
   background: var(--bf-hover-bg);
 }
+.bf-iconbutton.bf-iconbutton--static {
+  cursor: default;
+  background: transparent;
+}
 
 .bf-button__busy {
   --bf-button-ring: min(0.75em, calc(var(--bf-button-pad, var(--bf-space-3)) - 2px));

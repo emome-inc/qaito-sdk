@@ -20,6 +20,8 @@ export function FullscreenDialog({
   returnFocusTo,
   titleSlot,
   barAlign = "full",
+  footer,
+  footerStatus,
 }: {
   open: boolean;
   /** 上の帯の題（h2）。長いときは「…」で切る */
@@ -53,6 +55,10 @@ export function FullscreenDialog({
    * そろえる（保存を題の欄のすぐ右に置く。Google カレンダーの予定の詳細と同じ形）。帯の線と地は常に画面いっぱい
    */
   barAlign?: "full" | "content";
+  /** 下の帯の右に置く操作（読んでから押す確かめの窓。キャンセルと主のボタン 1 つ）。中身が流れても動かない */
+  footer?: ReactNode;
+  /** 下の帯の左の一言（「承認 3 / 全 12 件」や実行の結果）。`footer` があるときだけ出る */
+  footerStatus?: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -120,6 +126,16 @@ export function FullscreenDialog({
           {children}
         </div>
       </div>
+      {footer && (
+        <div className="bf-fsdialog__footer">
+          <div className="bf-fsdialog__footer-inner">
+            <div className="bf-fsdialog__footer-status" role="status">
+              {footerStatus}
+            </div>
+            <div className="bf-fsdialog__footer-actions">{footer}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

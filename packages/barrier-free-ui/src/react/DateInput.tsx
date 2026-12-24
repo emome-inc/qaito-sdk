@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useFloatingPanel } from "./floating-panel";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { WEEKDAY_JA, addDays, parseYmd, todayLocal, weekdayOf, ymd } from "./date-ymd";
 import { dateInputLabel, dateInputText, readDateInput } from "./date-input-parse";
@@ -124,27 +125,7 @@ export function DateInput({
     inputRef.current?.setCustomValidity(dateInputProblem(text, { min, max }) ?? "");
   }, [text, min, max]);
 
-  const [up, setUp] = useState(false);
-  const [shiftX, setShiftX] = useState(0);
-  useLayoutEffect(() => {
-    if (!open) {
-      setUp(false);
-      setShiftX(0);
-      return;
-    }
-    const root = rootRef.current;
-    const panel = panelRef.current;
-    if (!root || !panel) return;
-    const rect = root.getBoundingClientRect();
-    const need = panel.offsetHeight + 8;
-    const below = window.innerHeight - rect.bottom;
-    setUp(need > below && rect.top >= need);
-    const margin = 8;
-    const right = rect.left + panel.offsetWidth;
-    let shift = Math.min(0, window.innerWidth - margin - right);
-    if (rect.left + shift < margin) shift = margin - rect.left;
-    setShiftX(shift);
-  }, [open]);
+  useFloatingPanel({ open, anchorRef: rootRef, panelRef, onAway: () => setOpen(false) });
 
   useEffect(() => {
     if (!open) return;
@@ -273,12 +254,11 @@ export function DateInput({
       {open && (
         <div
           ref={panelRef}
-          className="bf-datefield__panel bf-dateinput__panel"
-          data-placement={up ? "up" : undefined}
+          className="bf-datefield__panel bf-dateinput__panel bf-floating"
+          popover="manual"
           role="dialog"
           aria-label={ariaLabel}
           onKeyDown={onPanelKey}
-          style={shiftX ? { insetInlineStart: shiftX } : undefined}
         >
           <div className="bf-datefield__head bf-dateinput__head">
             <select

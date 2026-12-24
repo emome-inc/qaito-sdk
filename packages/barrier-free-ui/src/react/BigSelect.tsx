@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useFillTarget } from "./fill-target";
-import { clipBounds } from "./clip-bounds";
+import { useFloatingPanel } from "./floating-panel";
 
 /** disabled: 出したまま選べなくする（使えない理由は呼ぶ側が欄の外に書く） */
 export type SelectOption = {
@@ -26,12 +26,6 @@ export type SelectOption = {
   /** 2 行目に小さく出す補足（前後の訪問・勤務時間など） */
   note?: string;
 };
-
-/** 開いた一覧の置き方。up = 上に開く / end = 欄の右端に揃える / maxHeight = 余白に収めた高さ（px） */
-type PanelLayout = { up: boolean; end: boolean; maxHeight: number | null };
-const DEFAULT_LAYOUT: PanelLayout = { up: false, end: false, maxHeight: null };
-/** 一覧と欄・箱の端のあいだに空ける分（px） */
-const PANEL_GAP = 8;
 
 /** 選んだ値の欄の状態の印。tooltip があれば重ねたときに吹き出しで補足を出す（id は listId から作る） */
 function badgeOf(badge: NonNullable<SelectOption["badge"]>, id: string) {
@@ -74,10 +68,10 @@ export function BigSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
-  /** 開いているあいだの一覧の置き方（閉じたら既定に戻す） */
-  const [layout, setLayout] = useState<PanelLayout>(DEFAULT_LAYOUT);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
   const selected = options.find((o) => o.value === value);
@@ -89,28 +83,29 @@ export function BigSelect({
     return options.filter((o) => o.label.toLowerCase().includes(q));
   }, [options, query]);
 
+  useFloatingPanel({ open, anchorRef: rootRef, panelRef, prefer: placement, onAway: () => setOpen(false) });
+
   useLayoutEffect(() => {
-    if (!open) {
-      setLayout(DEFAULT_LAYOUT);
-      return;
-    }
-    const root = rootRef.current;
-    const panel = panelRef.current;
-    if (!root || !panel) return;
-    const rect = root.getBoundingClientRect();
-    const bounds = clipBounds(root);
-    const need = panel.offsetHeight;
-    const below = bounds.bottom - rect.bottom - PANEL_GAP;
-    const above = rect.top - bounds.top - PANEL_GAP;
-    const up = placement === "up" || (need > below && above > below);
-    const room = Math.max(up ? above : below, 0);
-    const width = panel.offsetWidth;
-    setLayout({
-      up,
-      end: rect.left + width > bounds.right && rect.right - width >= bounds.left,
-      maxHeight: need > room ? room : null,
-    });
-  }, [open, placement]);
+    if (open) filterRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  /** 閉じる。一覧の中にフォーカスがあったら欄へ戻す（消えるとキーボードで続きを操作できない） */
+  function close() {
+    if (panelRef.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true });
+    setOpen(false);
+  }
+
+  /** 矢印キーで動かした行を、一覧の中で見える所まで送る（外側はスクロールしない） */
+  function moveTo(i: number) {
+    setHighlight(i);
+    const box = panelRef.current?.querySelector<HTMLElement>(".bf-select__options");
+    const row = box?.querySelectorAll<HTMLElement>(".bf-select__option")[i];
+    if (!box || !row) return;
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -127,7 +122,7 @@ export function BigSelect({
     if (options.find((o) => o.value === v)?.disabled) return;
     if (!isControlled) setInternal(v);
     onChange?.(v);
-    setOpen(false);
+    close();
     setQuery("");
   }
 
@@ -157,16 +152,16 @@ export function BigSelect({
   function onListKey(e: KeyboardEvent<HTMLElement>) {
     if (e.key === "Escape") {
       e.preventDefault();
-      setOpen(false);
+      close();
       return;
     }
     const last = filtered.length - 1;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setHighlight((h) => (h >= last ? 0 : h + 1));
+      moveTo(highlight >= last ? 0 : highlight + 1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setHighlight((h) => (h <= 0 ? last : h - 1));
+      moveTo(highlight <= 0 ? last : highlight - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const opt = filtered[highlight];
@@ -178,12 +173,11 @@ export function BigSelect({
     <div
       className="bf-select"
       data-bf-fill="select"
-      data-placement={layout.up ? "up" : placement}
-      data-align={layout.end ? "end" : undefined}
       ref={rootRef}
     >
       {name && <input type="hidden" name={name} value={value} />}
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         className="bf-select__trigger"
@@ -213,15 +207,15 @@ export function BigSelect({
 
       {open && (
         <div
-          className="bf-select__panel"
+          className="bf-select__panel bf-floating"
+          popover="manual"
           ref={panelRef}
-          style={layout.maxHeight !== null ? { maxHeight: layout.maxHeight } : undefined}
           onKeyDown={onListKey}
         >
           {showFilter && (
             <div className="bf-select__filter">
               <input
-                autoFocus
+                ref={filterRef}
                 type="search"
                 className="bf-input"
                 placeholder="絞り込む"

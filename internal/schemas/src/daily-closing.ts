@@ -23,6 +23,7 @@ export type ClosingAutoFieldKey = (typeof CLOSING_AUTO_FIELD_KEYS)[number];
 
 /** 欄のキー（自動の欄のキーか、手入力の欄の `m_` で始まるキー） */
 export const CLOSING_FIELD_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
+export const CLOSING_SALES_FIELD_KEY = "sales";
 /** 手入力の欄のキー（サーバが作る） */
 export const CLOSING_MANUAL_FIELD_KEY_RE = /^m_[a-z0-9]{8,32}$/;
 
@@ -138,11 +139,15 @@ export type UpdateClosingDivisionInput = z.infer<typeof updateClosingDivisionSch
  * 補正と手入力のまとめ書き（部署 × 月）の 1 行。`count: null` はその欄・その日の値を外す。
  * 自動の欄への値は**補正**で理由が要る。手入力の欄は理由が要らない（core が欄の定義で見分ける）。
  */
+export const closingSalesMethodSchema = z.enum(["auto", "unit_price", "manual"]);
+export type ClosingSalesMethod = z.infer<typeof closingSalesMethodSchema>;
+
 export const closingEntryInputSchema = z
   .object({
     fieldKey: z.string().regex(CLOSING_FIELD_KEY_RE),
     date: closingDateSchema,
     count: closingCountSchema.nullable(),
+    salesMethod: closingSalesMethodSchema.optional(),
     reason: z.string().trim().max(CLOSING_OVERRIDE_REASON_MAX).optional(),
   })
   .strict();
@@ -162,6 +167,13 @@ export const saveClosingDayNoteSchema = z
   })
   .strict();
 export type SaveClosingDayNoteInput = z.infer<typeof saveClosingDayNoteSchema>;
+
+export const requestClosingEngineRefreshSchema = z
+  .object({
+    month: closingMonthSchema,
+  })
+  .strict();
+export type RequestClosingEngineRefreshInput = z.infer<typeof requestClosingEngineRefreshSchema>;
 
 /** 締まっていない日の一覧の絞り込み */
 export const closingMissingQuerySchema = z
@@ -342,6 +354,11 @@ export type ClosingField = {
   reference: boolean;
   avgPrice: number;
   role: ClosingFieldRole | null;
+  /**
+   * 部署の予算のうち、この欄に割り当てる割合（%・空なら割り当てない）。部署の中で欄ごとの進捗を見るためだけに使い、
+   * 部署・事業部・全社の予算と進捗率は変えない（元のシステムの「入力欄ごとの進捗」）
+   */
+  budgetShare: number | null;
 };
 
 /** 補正（その欄・その日の値と理由） */
@@ -353,6 +370,15 @@ export type ClosingOverride = {
 
 /** 部署 × 日の 1 行 */
 export type ClosingDay = {
+  /** 日次確定済みなら修正・解除にも理由が必要。 */
+  canConfirm?: boolean;
+  correctedAfterConfirmation?: boolean;
+  salesMethod?: ClosingSalesMethod;
+  confirmedAt?: string | null;
+  unrecordedVisits?: number;
+  estimatedSales?: number | null;
+  confirmedSales?: number | null;
+  salesDifference?: number | null;
   date: string;
   status: ClosingDayStatus;
   /** 欄ごとの値（自動の欄は補正があれば補正、無ければ自動。手入力の欄は入れた値） */
@@ -362,8 +388,6 @@ export type ClosingDay = {
   overrides: Record<string, ClosingOverride>;
   /** 通所の提供時間の区分ごとの人数（参考・通所の部署だけ） */
   bands: Partial<Record<ClosingTimeBand, number>> | null;
-  /** 訪問看護の保険の判定がまだの訪問（どちらの欄にも入れない） */
-  unjudgedVisits: number;
   note: string | null;
   /** 日次予算（千円）・目標件数・売上（締まっていない日は null）・累計 */
   budget: number;
@@ -371,6 +395,100 @@ export type ClosingDay = {
   sales: number | null;
   cumBudget: number;
   cumSales: number | null;
+  /**
+   * 売上の出どころ（請求エンジンの部署で、締まった日だけ）。`engine` = 請求エンジンの金額、
+   * `estimate` = まだ計算していない日の件数 × 単価（概算）、`override` = 手で直した値（✅40）。エンジンの部署でない・締まっていない日は null
+   */
+  salesBasis: ClosingSalesBasis | null;
+  /**
+   * 予定の件数（欄 → 件数・予定を数える自動の欄だけ）。利用予定・訪問予定に載ったもの全部で、実施・予定のまま・欠席・取消を
+   * 含む（その日に何件の予定があったか）。手入力の部署・確定した月・切替前の月は null
+   */
+  planned: Record<string, number> | null;
+  /**
+   * 日の売上を手で直した値（✅40）。`value` が売上に入り、`computed` は直す前の値（エンジンの金額か件数 × 単価）。直していなければ null
+   */
+  salesOverride: { value: number; reason: string | null; computed: number | null } | null;
+  /** 予定のうち欠席・取消になった件数（予定を数える部署だけ。それ以外は null） */
+  cancelled: number | null;
+  /**
+   * 欄ごとの売上（千円・締まった日だけ）。請求エンジンの金額は欄の件数 × 単価の比で分ける（部署の中で見るためのもの）。
+   * 締まっていない日は null
+   */
+  fieldSales: Record<string, number> | null;
+};
+
+/**
+ * 欄ごとの進捗（`budgetShare` のある欄だけ）。予算 = 部署の月間予算 × 割合、予算積算 = 部署の予算積算 × 割合、
+ * 売上 = 欄の売上の集計日までの合計（千円）
+ */
+export type ClosingFieldProgress = {
+  key: string;
+  label: string;
+  share: number;
+  budget: number;
+  budgetToDate: number;
+  salesToDate: number;
+  /** 売上 ÷ 予算積算（%）。予算積算が 0 なら null */
+  rate: number | null;
+};
+
+export type ClosingSalesBasis = "engine" | "estimate" | "override";
+
+/** 請求エンジンの計算の状態（部署 × 月）。`never` = まだ一度も計算していない */
+export type ClosingEngineStatus = "ok" | "failed" | "unsupported" | "pending" | "never";
+
+/** 部署 × 月の請求エンジンの計算（エンジンの部署だけ） */
+export type ClosingEngineState = {
+  /** サーバーが現在日時・月の状態から判定する再計算可否。 */
+  canRefresh?: boolean;
+  status: ClosingEngineStatus;
+  /** 最後に計算した時刻（ISO）。この時刻の JST の日付より前の日が計算済み */
+  computedAt: string | null;
+  /** 再計算を頼んだ時刻（ISO）。computedAt より後なら計算待ち */
+  requestedAt: string | null;
+  /** 計算できなかった理由の固定の符号（エンジンの ruleId 等） */
+  errorCode: string | null;
+  /**
+   * 医療の分（訪問看護の医療保険の訪問・医療のエンジン）の状態。`failed` なら医療の欄は件数 × 単価の概算に戻る。
+   * 医療の欄を持たない部署・まだ計算していなければ null
+   */
+  medicalStatus: "ok" | "failed" | null;
+  medicalErrorCode: string | null;
+  /** 医療の明細のうち総額の出なかった数（保険の資格・料金表が足りない等。その訪問の金額は売上に入っていない） */
+  medicalUnpriced: number | null;
+  medicalPendingYen?: number | null;
+  /** 保存した計算結果で価格が出ず、設定単価で補った訪問・利用の件数。 */
+  estimatedVisitCount?: number;
+};
+
+export type ClosingEntryRevision = {
+  beforeSalesMethod?: ClosingSalesMethod | null;
+  afterSalesMethod?: ClosingSalesMethod | null;
+  id: string;
+  fieldKey: string;
+  date: string;
+  /** 前の値（無かったら null） */
+  beforeCount: number | null;
+  /** 後の値（外したら null） */
+  afterCount: number | null;
+  /** manual = 手入力の欄・override = 自動の欄の補正 */
+  source: "manual" | "override";
+  /** 補正の理由（補正のときだけ） */
+  reason: string | null;
+  /** 直した人の名前（退職などで引けなければ null） */
+  changedByName: string | null;
+  changedAt: string;
+};
+
+export const CLOSING_LANDING_BASES = ["actual", "schedule", "estimate"] as const;
+export type ClosingLandingBasis = (typeof CLOSING_LANDING_BASES)[number];
+
+/** 再計算を頼んだ結果 */
+export type ClosingEngineRefreshRequested = {
+  unitId: string;
+  month: string;
+  requestedAt: string;
 };
 
 /** 月のまとめ（元の `summarize` + 施策 + 補正後最高） */
@@ -380,8 +498,15 @@ export type ClosingMonthSummary = {
   budgetToDate: number;
   /** 進捗率（%） */
   rate: number;
-  /** 着地見込み（継続分を予算のペースで延ばした額 + ショット売上の実績） */
   landing: number;
+  /** 着地の根拠 */
+  landingBasis: ClosingLandingBasis;
+  /** 着地のうち、締まっていない日の予定から見込んだ額（千円） */
+  plannedRemaining: number;
+  /** 実績 ÷ 月間予算（%）。予算が無ければ null */
+  actualRate: number | null;
+  /** 着地 ÷ 月間予算（%）。予算が無ければ null */
+  landingRate: number | null;
   /** 施策の効果（Σ 効果 × 確度） */
   initiativesEffect: number;
   landingWithInitiatives: number;
@@ -391,6 +516,13 @@ export type ClosingMonthSummary = {
   adjustedMaxSales: number | null;
   /** 営業日換算 */
   workingDayEquiv: number;
+  /** 集計日（その月の何日目まで数えたか・0 = まだ） */
+  throughDay: number;
+  /** 締まった日（入力済みの日）の数と月の日数 */
+  enteredDays: number;
+  daysInMonth: number;
+  /** 欄ごとの進捗（割合を決めた欄だけ。無ければ空） */
+  fieldProgress: ClosingFieldProgress[];
 };
 
 export const CLOSING_ACTUAL_BASES = ["billing", "flash", "unavailable", "legacy"] as const;
@@ -415,6 +547,7 @@ export const CLOSING_ACTUAL_SOURCES = ["live", "snapshot"] as const;
 export type ClosingActualSource = (typeof CLOSING_ACTUAL_SOURCES)[number];
 
 export type ClosingMonthActual = {
+  medicalYen?: number | null;
   basis: ClosingActualBasis;
   source: ClosingActualSource;
   /** 速報（Σ日の売上・千円） */
@@ -472,6 +605,10 @@ export type ClosingActualTotal = {
 
 /** 部署 × 月 */
 export type ClosingUnitMonth = {
+  billingConfirmation?: ClosingBillingConfirmation | null;
+  billingOrgWide?: boolean;
+  billingHistory?: ClosingBillingRevision[];
+  billingReadyMonths?: string[];
   unit: ClosingUnit;
   month: string;
   /** 集計日（翌朝 10 時を過ぎた日まで。これより後の日は `upcoming`） */
@@ -486,6 +623,7 @@ export type ClosingUnitMonth = {
   summary: ClosingMonthSummary;
   /** 月の速報と実績（請求）と差。確定した月は確定時の写しから */
   monthActual: ClosingMonthActual;
+  engine: ClosingEngineState | null;
 };
 
 /** 締まっていない日（部署ごと） */
@@ -517,8 +655,11 @@ export type ClosingDayFlash = {
   attendance: number;
   /** 利用人数の欄の単価（円） */
   unitPriceYen: number;
-  /** 暫定売上（円） */
+  /** 売上（円）。`basis = engine` は請求エンジンの金額、`estimate` は利用人数 × 単価 */
   salesYen: number;
+  basis: ClosingSalesBasis;
+  /** 請求エンジンで最後に計算した時刻（ISO）。計算していなければ null */
+  computedAt: string | null;
 };
 
 /** 着地見込みの 1 行（部署） */
@@ -529,6 +670,17 @@ export type ClosingLandingRow = {
   budget: number;
   rate: number;
   landing: number;
+  landingBasis: ClosingLandingBasis;
+  /** 着地のうち、締まっていない日の予定から見込んだ額（千円） */
+  plannedRemaining: number;
+  /** 実績 ÷ 月間予算（%） */
+  actualRate: number | null;
+  /** 着地 ÷ 月間予算（%） */
+  landingRate: number | null;
+  /** 前月の売上（千円・Σ日の売上） */
+  prevMonthSales: number | null;
+  /** 予定の入り方: 着地（実績 ＋ 予定の見込み）÷ 前月の売上（%）。前月の売上が無ければ null */
+  scheduleCoverage: number | null;
   initiativesEffect: number;
   landingWithInitiatives: number;
   diff: number;
@@ -548,6 +700,16 @@ export type ClosingProgress = {
   budgetToDate: number;
   rate: number;
   landing: number;
+  /** 着地のうち、締まっていない日の予定から見込んだ額（千円） */
+  plannedRemaining: number;
+  /** 実績 ÷ 月間予算（%） */
+  actualRate: number | null;
+  /** 着地 ÷ 月間予算（%） */
+  landingRate: number | null;
+  /** 前月の売上（千円） */
+  prevMonthSales: number | null;
+  /** 予定の入り方: 着地 ÷ 前月の売上（%） */
+  scheduleCoverage: number | null;
   initiativesEffect: number;
   landingWithInitiatives: number;
   diff: number;
@@ -914,4 +1076,37 @@ export type ClosingLegacyReconcileResult = {
   within: boolean | null;
   /** autoKeys で対応を渡した欄の、日ごとの件数の差（差のある日だけ） */
   days: ClosingLegacyDayDiff[];
+};
+
+/** 請求確定値の取り込み・取り直し・取り消しで履歴に残す理由。 */
+export const closingBillingChangeSchema = z.object({ reason: z.string().trim().min(1).max(CLOSING_OVERRIDE_REASON_MAX) }).strict();
+export type ClosingBillingChangeInput = z.infer<typeof closingBillingChangeSchema>;
+export type ClosingBillingConfirmation = {
+  status: "requested" | "confirmed" | "blocked" | "revoked";
+  canImport: boolean;
+  ready: { unsubmitted: number; returned: number; held: number; kagoPending: number; invalidAmount: number };
+  statementCount: number;
+  receiptCount: number;
+  requestedAt: string | null;
+  confirmedAt: string | null;
+  checkedAt: string | null;
+  totalYen: number | null;
+  insuranceYen: number | null;
+  kohiYen: number | null;
+  copayYen: number | null;
+  medicalYen: number | null;
+  days: { date: string; yen: number }[];
+};
+
+/** 請求確定値の操作履歴。利用者・明細書の識別子は含めない。 */
+export type ClosingBillingRevision = {
+  id: string;
+  action: "request" | "import" | "revoke";
+  reason: string;
+  changedAt: string;
+  changedByName: string | null;
+  beforeYen: number | null;
+  afterYen: number | null;
+  beforeDays: {date: string; yen: number}[];
+  afterDays: {date: string; yen: number}[];
 };

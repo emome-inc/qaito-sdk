@@ -224,3 +224,57 @@ a.bf-breadcrumb__item:hover {
     display: none;
   }
 }
+
+.bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button) {
+  border-color: transparent;
+  border-radius: calc(0.75rem * var(--bf-scale, 1));
+  background: transparent;
+  color: var(--bf-fg);
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.bf-root .bf-topbar__right {
+  column-gap: var(--bf-space-1);
+}
+.bf-root .bf-topbar__right > :not(.bf-iconbutton, .bf-launcher, .bf-avatarmenu, :empty) {
+  margin-inline: var(--bf-space-2);
+}
+.bf-root .bf-topbar__right > .bf-avatarmenu {
+  margin-inline-start: var(--bf-space-1);
+}
+.bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button) > svg {
+  inline-size: calc(1.375rem * var(--bf-scale, 1));
+  block-size: calc(1.375rem * var(--bf-scale, 1));
+  stroke-width: 1.75;
+  fill: color-mix(in oklch, currentColor 13%, transparent);
+  transition: fill 0.15s ease;
+}
+.bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button):is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in oklch, var(--bf-primary) 10%, transparent);
+  color: var(--bf-primary);
+}
+.bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button):is(:hover, [aria-expanded="true"]) > svg {
+  fill: color-mix(in oklch, currentColor 24%, transparent);
+}
+.bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button, .bf-avatarmenu__button):active {
+  transform: scale(0.94);
+}
+.bf-root .bf-topbar__right .bf-avatarmenu__button {
+  inline-size: calc(2.25rem * var(--bf-scale, 1));
+  block-size: calc(2.25rem * var(--bf-scale, 1));
+  border-color: transparent;
+  transition: box-shadow 0.15s ease, transform 0.1s ease;
+}
+.bf-root .bf-topbar__right .bf-avatarmenu__button:is(:hover, [aria-expanded="true"]) {
+  border-color: transparent;
+  box-shadow: 0 0 0 var(--bf-border-w-strong, 2px) color-mix(in oklch, var(--bf-primary) 30%, transparent);
+}
+@media (hover: none) {
+  .bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button):hover:not([aria-expanded="true"]) {
+    background: transparent;
+    color: var(--bf-fg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button, .bf-avatarmenu__button) { transition: none; }
+  .bf-root .bf-topbar__right :is(.bf-iconbutton, .bf-launcher__button, .bf-avatarmenu__button):active { transform: none; }
+}

@@ -1,12 +1,24 @@
 
 export type BfSize = "sm" | "md" | "lg";
 
+export const BF_DEFAULT_SIZE: BfSize = "sm";
+
 /** 保存に使う名前（Cookie・移行元の localStorage とも同じ） */
 export const BF_SIZE_COOKIE = "qaito_bf_size";
 
 /** Cookie の値などを BfSize に絞る。知らない値は null（既定サイズに任せる） */
 export function parseBfSize(value: unknown): BfSize | null {
   return value === "sm" || value === "md" || value === "lg" ? value : null;
+}
+
+/** ブラウザの Cookie から今の値を読む。同じ名前が複数あれば最後のもの（サーバー側・復元スクリプトと同じ後勝ち） */
+export function readBfSizeCookie(cookie: string): BfSize | null {
+  let found: BfSize | null = null;
+  for (const part of cookie.split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === BF_SIZE_COOKIE) found = parseBfSize(value) ?? found;
+  }
+  return found;
 }
 
 /**

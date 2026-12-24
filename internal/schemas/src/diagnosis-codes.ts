@@ -47,7 +47,7 @@ export const instructionDiagnosesSchema = z.array(instructionDiagnosisInputSchem
 /** 別表7/8 の候補を「あたらない」と外す（理由を残す） */
 export const dismissConditionCandidateSchema = z.object({
   category: z.enum(["besshi7", "besshi8"]),
-  /** 別表7/8 の項目コード（B7-01〜 / B8-01〜） */
+  /** 別表7/8 の項目コード（B7-01〜 / B8-41〜） */
   conditionCode: z.string().min(1).max(8),
   /** 根拠が傷病名か指示書か */
   basisKind: z.enum(["diagnosis", "instruction"]),

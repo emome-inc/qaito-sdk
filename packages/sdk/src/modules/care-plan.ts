@@ -1,7 +1,9 @@
 
 import type {
+  AttachNursingReportPhotoBody,
   CarePlanClientServicePlanList,
   CarePlanConferenceCalendarResult,
+  CarePlanDraftSources,
   CarePlanMaterials,
   CarePlanNewPlanMaterials,
   CarePlanOverview,
@@ -25,14 +27,17 @@ import type {
   CreateHomecarePlanInput,
   CreateKyotakuIntakeInput,
   CreateKyotakuPlanPhraseInput,
+  CreateNursingInformationProvisionInput,
   CreateNursingIntakeInput,
   CreateNursingPlanInput,
+  CreateNursingPressureUlcerPlanInput,
   CreateNursingReportFromSourcesInput,
   CreateNursingReportInput,
   CreateRehabAssessmentInput,
   CreateRehabConferenceInput,
   CreateRehabDoctorInstructionInput,
   CreateRehabPlanInput,
+  CreateSupportPlanInput,
   CreateTrainingPlanDetailInput,
   CreateYoboBasicInfoInput,
   CreateYoboEvaluationInput,
@@ -42,36 +47,58 @@ import type {
   DayservicePlanWithDetails,
   DeleteCareplanRowOptions,
   DraftNursingIntakeInput,
+  DraftNursingPlanInput,
   EquipmentPlan,
+  FormAiEdit,
+  FormAiEditInput,
   GenerateCareplanDraftInput,
   HomecarePlan,
   HomecarePlanStatus,
+  InformationProvisionDraftQuery,
+  InformationProvisionQuery,
+  InformationProvisionTransitionInput,
   KyotakuClientPlanList,
   KyotakuFormSettings,
   KyotakuHomeCounts,
   KyotakuIntake,
   KyotakuIntakeRegistration,
   KyotakuMonitoringBundle,
+  KyotakuMonthJudgements,
   KyotakuOriginDocumentLink,
   KyotakuPlanPhrase,
   ListClientProgressNotesQuery,
   ListEquipmentQuery,
   ListHomecarePlansQuery,
+  ListNursingDocumentCopiesQuery,
   ListNursingPlansQuery,
   ListNursingReportStatusesQuery,
   ListRehabPlansQuery,
+  ListSupportPlansParams,
   ListTrainingPlanDetailsQuery,
   MarkNursingReportSentInput,
+  NursingDocumentCopySummary,
+  NursingInformationMemo,
+  NursingInformationProvision,
   NursingIntakeDraftResult,
   NursingIntakeRecord,
   NursingPlan,
+  NursingPlanAutoFields,
+  NursingPlanAutoFieldsQuery,
+  NursingPlanDraftResult,
   NursingPlanVisitStaffTypes,
   NursingPlanVisitStaffTypesQuery,
+  NursingPressureUlcerDraft,
+  NursingPressureUlcerPlan,
   NursingReport,
+  NursingReportDraft,
+  NursingReportPhoto,
+  NursingReportQuoteSources,
   NursingReportRevision,
   NursingReportStatusRow,
   NursingReportWithAiStatus,
+  PrintableDocument,
   ReceiveExternalKyotakuPlanInput,
+  RegenerateNursingReportDraftInput,
   RegisterKyotakuIntakeClientInput,
   RehabAssessment,
   RehabConference,
@@ -80,7 +107,10 @@ import type {
   ReplaceCarePlanMaterialsInput,
   ReplaceEquipmentPlanItemsInput,
   ReplaceHomecarePatternsInput,
+  ReportPrintQuery,
+  SaveCarePlanDraftSourcesInput,
   SaveKyotakuFormSettingsInput,
+  SupportPlan,
   TrainingPlanDetail,
   TrainingPlanDetailCreateInput,
   TrainingPlanDetailRecord,
@@ -98,13 +128,16 @@ import type {
   UpdateHomecarePlanInput,
   UpdateKyotakuIntakeInput,
   UpdateKyotakuPlanPhraseInput,
+  UpdateNursingInformationProvisionInput,
   UpdateNursingIntakeInput,
   UpdateNursingPlanInput,
+  UpdateNursingPressureUlcerPlanInput,
   UpdateNursingReportInput,
   UpdateRehabAssessmentInput,
   UpdateRehabConferenceInput,
   UpdateRehabDoctorInstructionInput,
   UpdateRehabPlanInput,
+  UpdateSupportPlanInput,
   UpdateTrainingPlanDetailInput,
   UpdateYoboBasicInfoInput,
   UpdateYoboEvaluationInput,
@@ -209,10 +242,21 @@ export function createCareplanNamespace(tx: SdkTransport) {
         tx.request<KyotakuOriginDocumentLink>("GET", `/kyotaku-plan/plans/${pathParam(planId, "planId")}/origin-document`),
     },
     home: {
-      /** GET /kyotaku-plan/home — 居宅介護のホームの「今月やること」の件数（?view=mine|all・既定は mine。読めないソースの件数は返らない） */
-      get: (params?: { view?: "mine" | "all" }) => {
-        const query = params?.view ? `?view=${encodeURIComponent(params.view)}` : "";
-        return tx.request<KyotakuHomeCounts>("GET", `/kyotaku-plan/home${query}`);
+      /** GET /kyotaku-plan/home — 居宅介護のホームの「今月やること」の件数（?view=mine|all・既定は mine・facility_id はモニタリングの数の事業所。読めないソースの件数は返らない） */
+      get: (params?: { view?: "mine" | "all"; facility_id?: string }) => {
+        const q = new URLSearchParams();
+        if (params?.view) q.set("view", params.view);
+        if (params?.facility_id) q.set("facility_id", params.facility_id);
+        const qs = q.toString();
+        return tx.request<KyotakuHomeCounts>("GET", `/kyotaku-plan/home${qs ? `?${qs}` : ""}`);
+      },
+    },
+    processJudgements: {
+      /** GET /kyotaku-plan/process-judgements — 居宅の、利用者 × 月の記録の判定（外せない工程の記録もれ・運営基準減算の候補・連携の加算） */
+      get: (params: { facility_id: string; month: string; client_id?: string }) => {
+        const q: Record<string, string> = { facility_id: params.facility_id, month: params.month };
+        if (params.client_id) q.client_id = params.client_id;
+        return tx.request<KyotakuMonthJudgements>("GET", `/kyotaku-plan/process-judgements?${new URLSearchParams(q)}`);
       },
     },
     monitoringBundle: {
@@ -373,9 +417,10 @@ export function createCareplanNamespace(tx: SdkTransport) {
       list: (clientId: string, params?: { date?: string; facility_id?: string }) =>
         tx.request<CarePlanClientServicePlanList>("GET", `/care-plan/clients/${pathParam(clientId, "clientId")}/plans${buildQueryString(params)}`),
       /** GET /care-plan/clients/:client_id/new-plan — 作る前の材料の候補と既定（最新が確定なら次の版・下書きなら 409） */
-      preview: (clientId: string, params: { plan_type: "tsusho" | "kunren"; base_care_plan_id?: string }) => {
+      preview: (clientId: string, params: { plan_type: "tsusho" | "kunren"; base_care_plan_id?: string; facility_id?: string }) => {
         const q = new URLSearchParams({ plan_type: params.plan_type });
         if (params.base_care_plan_id) q.set("base_care_plan_id", params.base_care_plan_id);
+        if (params.facility_id) q.set("facility_id", params.facility_id);
         return tx.request<CarePlanNewPlanMaterials>("GET", `/care-plan/clients/${pathParam(clientId, "clientId")}/new-plan?${q.toString()}`);
       },
       /** POST /care-plan/clients/:client_id/new-plan — 材料を選んで計画書の下書きを作る（次の版なら確定の最新版を写す） */
@@ -395,6 +440,16 @@ export function createCareplanNamespace(tx: SdkTransport) {
       /** PUT /care-plan/materials/:plan_id — その用途の材料を全部入れ替える（選べる材料に無いものは 400） */
       replace: (planId: string, input: ReplaceCarePlanMaterialsInput) =>
         tx.request<{ count: number }>("PUT", `/care-plan/materials/${pathParam(planId, "planId")}`, input),
+    },
+    draftSources: {
+      /** GET /care-plan/materials/:plan_id/draft-sources — AI の下書きが何を元にしたか（?purpose=plan|evaluation・省略時は plan） */
+      get: (planId: string, params?: { purpose?: "plan" | "evaluation" }) => {
+        const query = params?.purpose ? `?purpose=${encodeURIComponent(params.purpose)}` : "";
+        return tx.request<CarePlanDraftSources>("GET", `/care-plan/materials/${pathParam(planId, "planId")}/draft-sources${query}`);
+      },
+      /** PUT /care-plan/materials/:plan_id/draft-sources — 下書きを採って保存したあとに、下書きの応答の used を残す（読めない行は skipped に数える） */
+      save: (planId: string, input: SaveCarePlanDraftSourcesInput) =>
+        tx.request<{ count: number; skipped: number }>("PUT", `/care-plan/materials/${pathParam(planId, "planId")}/draft-sources`, input),
     },
     ocr: {
       analyze: (input: CareplanOcrAnalyzeInput) =>
@@ -445,6 +500,8 @@ export function createDayservicePlanNamespace(tx: SdkTransport) {
         tx.request<DayservicePlanWithDetails>("PATCH", `/care-plan/dayservice/plans/${pathParam(id, "id")}/status`, { status }),
       generateDraft: (id: string) =>
         tx.request<DayservicePlanDraft>("POST", `/care-plan/dayservice/plans/${pathParam(id, "id")}/draft`),
+      editWithAi: (id: string, input: FormAiEditInput) =>
+        tx.request<FormAiEdit>("POST", `/care-plan/dayservice/plans/${pathParam(id, "id")}/ai-edit`, input),
       revise: (id: string) =>
         tx.request<{ id: string }>("POST", `/care-plan/dayservice/plans/${pathParam(id, "id")}/revise`),
       /**
@@ -458,6 +515,33 @@ export function createDayservicePlanNamespace(tx: SdkTransport) {
         list: (id: string) =>
           tx.request<Record<string, unknown>[]>("GET", `/care-plan/dayservice/plans/${pathParam(id, "id")}/needs`),
       },
+    },
+  };
+}
+
+export function createSupportPlanNamespace(tx: SdkTransport) {
+  return {
+    /** 個別支援計画（casing = camelCase） */
+    plans: {
+      /** 一覧 GET /care-plan/support/plans */
+      list: (params?: ListSupportPlansParams) =>
+        tx.request<SupportPlan[]>("GET", `/care-plan/support/plans${buildQueryString(params)}`),
+      /** 1 件 GET /care-plan/support/plans/:id */
+      get: (id: string) => tx.request<SupportPlan>("GET", `/care-plan/support/plans/${pathParam(id, "id")}`),
+      /** 下書きを作る POST /care-plan/support/plans */
+      create: (input: CreateSupportPlanInput) =>
+        tx.request<{ id: string }>("POST", "/care-plan/support/plans", input),
+      /** 部分更新 PATCH /care-plan/support/plans/:id */
+      update: (id: string, input: UpdateSupportPlanInput) =>
+        tx.request<SupportPlan>("PATCH", `/care-plan/support/plans/${pathParam(id, "id")}`, input),
+      /** 確定する PATCH /care-plan/support/plans/:id/status */
+      updateStatus: (id: string, status: "approved") =>
+        tx.request<{ id: string }>("PATCH", `/care-plan/support/plans/${pathParam(id, "id")}/status`, { status }),
+      /** 確定した最新版を写して次の版を作る POST /care-plan/support/plans/:id/revise */
+      revise: (id: string) =>
+        tx.request<{ id: string }>("POST", `/care-plan/support/plans/${pathParam(id, "id")}/revise`),
+      /** 版を削除する（論理削除）DELETE /care-plan/support/plans/:id */
+      delete: (id: string) => tx.request<null>("DELETE", `/care-plan/support/plans/${pathParam(id, "id")}`),
     },
   };
 }
@@ -504,6 +588,8 @@ export function createTrainingPlanNamespace(tx: SdkTransport) {
         tx.request<TrainingPlanDetail>("PATCH", `/care-plan/training/plans/${pathParam(id, "id")}/status`, { status }),
       generateDraft: (id: string) =>
         tx.request<TrainingPlanDraft>("POST", `/care-plan/training/plans/${pathParam(id, "id")}/draft`),
+      editWithAi: (id: string, input: FormAiEditInput) =>
+        tx.request<FormAiEdit>("POST", `/care-plan/training/plans/${pathParam(id, "id")}/ai-edit`, input),
       revise: (id: string) =>
         tx.request<{ id: string }>("POST", `/care-plan/training/plans/${pathParam(id, "id")}/revise`),
       /**
@@ -585,6 +671,14 @@ export function createEquipmentPlanNamespace(tx: SdkTransport) {
 
 export function createNursingPlanNamespace(tx: SdkTransport) {
   return {
+    planAutoFields: (params: NursingPlanAutoFieldsQuery) =>
+      tx.request<NursingPlanAutoFields>("GET", `/care-plan/nursing/plan-auto-fields${buildQueryString(params)}`),
+    documentCopies: {
+      list: (params: ListNursingDocumentCopiesQuery) =>
+        tx.request<NursingDocumentCopySummary[]>("GET", `/care-plan/nursing/document-copies${buildQueryString(params)}`),
+      downloadPdf: (id: string) =>
+        tx.requestBlob("GET", `/care-plan/nursing/document-copies/${pathParam(id, "id")}/pdf`),
+    },
     plans: {
       /** GET /care-plan/nursing/plans — 計画書一覧 */
       list: (params?: ListNursingPlansQuery) =>
@@ -605,13 +699,98 @@ export function createNursingPlanNamespace(tx: SdkTransport) {
       /** GET /care-plan/nursing/plans/:id/forms/houmon_kango_keikakusho — 訪問看護計画書（別紙様式1）を原本の xlsx で出力（宛先は主治医あて・ケアマネあて・本人あて） */
       downloadForm: (id: string, query?: { to?: "doctor" | "care_manager" | "client" }): Promise<Blob> =>
         tx.requestBlob("GET", `/care-plan/nursing/plans/${pathParam(id, "id")}/forms/houmon_kango_keikakusho${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/plans/:id/forms/seishinka_houmon_kango_keikakusho — 精神科訪問看護計画書（別紙様式3）を原本の xlsx で出力 */
+      downloadPsychiatricForm: (id: string, query?: { to?: "doctor" | "care_manager" }): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/plans/${pathParam(id, "id")}/forms/seishinka_houmon_kango_keikakusho${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/plans/:id/printable — 計画書の PDF の本文（宛先は主治医・ケアマネ・利用者・控え） */
+      printable: (id: string, input?: ReportPrintQuery) =>
+        tx.request<PrintableDocument>("GET", `/care-plan/nursing/plans/${pathParam(id, "id")}/printable${buildQueryString(input)}`),
+      /** GET /care-plan/nursing/plans/:id/pdf — 宛先別の計画書 PDF（出力履歴を残す） */
+      downloadPdf: (id: string, query?: ReportPrintQuery): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/plans/${pathParam(id, "id")}/pdf${buildQueryString(query)}`),
+      /** POST /care-plan/nursing/plans/draft — 保存せず、資料から計画書の文案（目標・課題と支援内容の組。評価は含まない）を返す */
+      draft: (input: DraftNursingPlanInput) =>
+        tx.request<NursingPlanDraftResult>("POST", "/care-plan/nursing/plans/draft", input as unknown as Record<string, unknown>),
     },
     visitStaffTypes: {
       /** GET /care-plan/nursing/visit-staff-types — 計画書の「訪問予定の職種」の初期値（期間の予定・実績の担当の職種） */
       get: (params: NursingPlanVisitStaffTypesQuery) =>
         tx.request<NursingPlanVisitStaffTypes>("GET", `/care-plan/nursing/visit-staff-types${buildQueryString(params)}`),
     },
+    pressureUlcerPlans: {
+      /** GET /care-plan/nursing/pressure-ulcer-plans — 褥瘡計画書の一覧 */
+      list: (query: { clientId: string }) =>
+        tx.request<NursingPressureUlcerPlan[]>("GET", `/care-plan/nursing/pressure-ulcer-plans${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/pressure-ulcer-plans/draft — 褥瘡計画書の初期値（保存しない） */
+      draft: (query: { clientId: string; facilityId: string }) =>
+        tx.request<NursingPressureUlcerDraft>("GET", `/care-plan/nursing/pressure-ulcer-plans/draft${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/pressure-ulcer-plans/:id — 褥瘡計画書の1 件 */
+      get: (id: string) =>
+        tx.request<NursingPressureUlcerPlan>("GET", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}`),
+      /** POST /care-plan/nursing/pressure-ulcer-plans — 褥瘡計画書の下書きで作る */
+      create: (input: CreateNursingPressureUlcerPlanInput) =>
+        tx.request<NursingPressureUlcerPlan>("POST", `/care-plan/nursing/pressure-ulcer-plans`, input as unknown as Record<string, unknown>),
+      /** PATCH /care-plan/nursing/pressure-ulcer-plans/:id — 褥瘡計画書の下書きを直す */
+      update: (id: string, input: UpdateNursingPressureUlcerPlanInput) =>
+        tx.request<NursingPressureUlcerPlan>("PATCH", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}`, input as unknown as Record<string, unknown>),
+      /** POST /care-plan/nursing/pressure-ulcer-plans/:id/confirm — 褥瘡計画書の確定する */
+      confirm: (id: string, input: { expectedUpdatedAt: string }) =>
+        tx.request<NursingPressureUlcerPlan>("POST", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}/confirm`, input),
+      /** POST /care-plan/nursing/pressure-ulcer-plans/:id/unconfirm — 褥瘡計画書の確定を取り消す */
+      unconfirm: (id: string, input: { expectedUpdatedAt: string }) =>
+        tx.request<NursingPressureUlcerPlan>("POST", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}/unconfirm`, input),
+      /** DELETE /care-plan/nursing/pressure-ulcer-plans/:id — 褥瘡計画書の下書きを削除 */
+      delete: (id: string, input: { expectedUpdatedAt: string }) =>
+        tx.request<NursingPressureUlcerPlan>("DELETE", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}${buildQueryString(input)}`),
+      /** GET /care-plan/nursing/pressure-ulcer-plans/:id/printable — 褥瘡計画書のPDF の本文 */
+      printable: (id: string, query?: ReportPrintQuery) =>
+        tx.request<PrintableDocument>("GET", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}/printable${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/pressure-ulcer-plans/:id/pdf — 褥瘡計画書のPDF */
+      downloadPdf: (id: string, query?: ReportPrintQuery): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}/pdf${buildQueryString(query)}`),
+      /** GET /care-plan/nursing/pressure-ulcer-plans/:id/forms/jokuso_kango_keikakusho — 褥瘡計画書の参考様式の xlsx */
+      downloadForm: (id: string, query?: ReportPrintQuery): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/pressure-ulcer-plans/${pathParam(id, "id")}/forms/jokuso_kango_keikakusho${buildQueryString(query)}`),
+    },
+    informationProvisions: {
+      list: (input: InformationProvisionQuery) =>
+        tx.request<NursingInformationProvision[]>("GET", `/care-plan/nursing/information-provisions${buildQueryString(input)}`),
+      get: (id: string) =>
+        tx.request<NursingInformationProvision>("GET", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}`),
+      draft: (input: InformationProvisionDraftQuery) =>
+        tx.request<Record<string, unknown>>("GET", `/care-plan/nursing/information-provisions/draft${buildQueryString(input)}`),
+      suggest: (input: NursingInformationMemo) =>
+        tx.request<Record<string, string>>("POST", `/care-plan/nursing/information-provisions/suggest`, input),
+      create: (input: CreateNursingInformationProvisionInput) =>
+        tx.request<NursingInformationProvision>("POST", `/care-plan/nursing/information-provisions`, input),
+      update: (id: string, input: UpdateNursingInformationProvisionInput) =>
+        tx.request<NursingInformationProvision>("PATCH", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}`, input),
+      provide: (id: string, input: InformationProvisionTransitionInput) =>
+        tx.request<NursingInformationProvision>("POST", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}/provide`, input),
+      unprovide: (id: string, input: InformationProvisionTransitionInput) =>
+        tx.request<NursingInformationProvision>("POST", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}/unprovide`, input),
+      delete: (id: string, input: InformationProvisionTransitionInput) =>
+        tx.request<NursingInformationProvision>("DELETE", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}${buildQueryString(input)}`),
+      printable: (id: string) =>
+        tx.request<PrintableDocument>("GET", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}/printable`),
+      downloadPdf: (id: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}/pdf`),
+      downloadForm: (id: string, formId: string): Promise<Blob> =>
+        tx.requestBlob("GET", `/care-plan/nursing/information-provisions/${pathParam(id, "id")}/forms/${pathParam(formId, "formId")}`),
+    },
     reports: {
+      photos: {
+        list: (id: string) =>
+          tx.request<NursingReportPhoto[]>("GET", `/care-plan/nursing/reports/${pathParam(id, "id")}/photos`),
+        attach: (id: string, input: AttachNursingReportPhotoBody) =>
+          tx.request<{ documentId: string }>("POST", `/care-plan/nursing/reports/${pathParam(id, "id")}/photos`, input),
+        detach: (id: string, position: 1 | 2) =>
+          tx.request<null>("DELETE", `/care-plan/nursing/reports/${pathParam(id, "id")}/photos/${position}`),
+      },
+      quoteSources: (id: string) =>
+        tx.request<NursingReportQuoteSources>("GET", `/care-plan/nursing/reports/${pathParam(id, "id")}/quote-sources`),
+      printable: (id: string, input?: ReportPrintQuery) =>
+        tx.request<PrintableDocument>("GET", `/care-plan/nursing/reports/${pathParam(id, "id")}/printable${buildQueryString(input)}`),
       /** GET /care-plan/nursing/reports — 月次報告書一覧 */
       list: (params?: ListNursingPlansQuery) =>
         tx.request<NursingReport[]>("GET", `/care-plan/nursing/reports${buildQueryString(params)}`),
@@ -619,7 +798,7 @@ export function createNursingPlanNamespace(tx: SdkTransport) {
       listStatuses: (params: ListNursingReportStatusesQuery) =>
         tx.request<NursingReportStatusRow[]>("GET", `/care-plan/nursing/reports/statuses${buildQueryString(params)}`),
       draft: (params: Record<string, unknown>) =>
-        tx.request<Record<string, unknown>>("GET", `/care-plan/nursing/reports/draft${buildQueryString(params)}`),
+        tx.request<NursingReportDraft>("GET", `/care-plan/nursing/reports/draft${buildQueryString(params)}`),
       /** GET /care-plan/nursing/reports/:id */
       get: (id: string) =>
         tx.request<NursingReport>("GET", `/care-plan/nursing/reports/${pathParam(id, "id")}`),
@@ -632,12 +811,12 @@ export function createNursingPlanNamespace(tx: SdkTransport) {
       /** GET /care-plan/nursing/reports/:id/revisions — 訂正前の版の写し（送った版。読むだけ） */
       listRevisions: (id: string) =>
         tx.request<NursingReportRevision[]>("GET", `/care-plan/nursing/reports/${pathParam(id, "id")}/revisions`),
-      /** POST /care-plan/nursing/reports/from-sources — 下書きを作る（材料 + AI の文案・aiFailed つき） */
+      /** POST /care-plan/nursing/reports/from-sources — 下書きを作成（保険の区分・報告書の種類を指定可能。材料 + AI の文案・aiFailed つき） */
       createFromSources: (input: CreateNursingReportFromSourcesInput) =>
         tx.request<NursingReportWithAiStatus>("POST", "/care-plan/nursing/reports/from-sources", input as unknown as Record<string, unknown>),
-      /** POST /care-plan/nursing/reports/:id/regenerate — AI の文案を作り直す（下書きの間だけ・manual の欄は上書きしない） */
-      regenerate: (id: string) =>
-        tx.request<NursingReportWithAiStatus>("POST", `/care-plan/nursing/reports/${pathParam(id, "id")}/regenerate`),
+      /** POST /care-plan/nursing/reports/:id/regenerate — AI の文案を作り直す（下書きの間だけ。input を省くと manual の欄は上書きしない・input.fields で選んだ欄を input.memo を入れて書き直す） */
+      regenerate: (id: string, input?: RegenerateNursingReportDraftInput) =>
+        tx.request<NursingReportWithAiStatus>("POST", `/care-plan/nursing/reports/${pathParam(id, "id")}/regenerate`, (input ?? {}) as unknown as Record<string, unknown>),
       /** PATCH /care-plan/nursing/reports/:id/review — 確認済みにする（下書きだけ） */
       review: (id: string) =>
         tx.request<NursingReport>("PATCH", `/care-plan/nursing/reports/${pathParam(id, "id")}/review`),

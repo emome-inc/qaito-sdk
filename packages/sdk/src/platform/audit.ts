@@ -12,6 +12,9 @@ export function createAuditNamespace(tx: SdkTransport) {
       /** 本人のその業務日（省くと今日・JST）の行動の件数 GET /audit/me/activity-summary */
       activitySummary: (params?: { day?: string }) =>
         tx.request<import("@qaito/schemas/job-report").MyActivitySummary>("GET", `/audit/me/activity-summary${buildQueryString(params)}`),
+      /** 本人の期間の日ごとの行動の件数（62 日まで・今日まで）GET /audit/me/activity-summary/range */
+      activitySummaryRange: (params: { from: string; to: string }) =>
+        tx.request<import("@qaito/schemas/job-report").MyActivitySummaryRange>("GET", `/audit/me/activity-summary/range${buildQueryString(params)}`),
     },
   };
 }

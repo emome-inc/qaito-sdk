@@ -54,6 +54,7 @@ export const createClientSchema = z.object({
   legacy_client_number: z.string().trim().max(50).optional().nullable(),
 
   status: z.enum(clientStatusValues).default("active"),
+  status_since: z.string().date().nullish(),
 
   family_name: z.string({ error: "姓（漢字）は必須です" }).overwrite(normalizePersonName).min(1, "姓（漢字）は必須です"),
   given_name: z.string().overwrite(normalizePersonName).min(1, "名（漢字）は必須です").optional(),
@@ -237,3 +238,6 @@ export const insuranceNumberPairSchema = z
     message: "保険者番号と被保険者番号は両方入力してください（片方だけでは保存できません）",
     path: ["insuredNumber"],
   });
+
+/** 顔写真（アイコン）の指定。`stagedId` = 新しくアップロードしたもの（staging の用途 `client_face_photo`）/ null = 外す */
+export const saveClientFacePhotoSchema = z.object({ stagedId: z.string().guid().nullable() });

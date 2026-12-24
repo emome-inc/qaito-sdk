@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { normalizeKanaName } from "../kana";
+import { OFFICE_NUMBER_MESSAGE, OFFICE_NUMBER_RE } from "../office-number";
 
 /** POST /careplan-link/service-offices — サービス提供事業所の登録。 */
 export const createServiceOfficeApiSchema = z.object({
-  /** 事業所番号（10 桁の数字。DB の CHECK と同じ形） */
-  officeNumber: z.string().trim().regex(/^[0-9]{10}$/, "事業所番号は 10 桁の数字です"),
+  /** 事業所番号（10 桁。DB の CHECK と同じ形） */
+  officeNumber: z.string().trim().toUpperCase().regex(OFFICE_NUMBER_RE, OFFICE_NUMBER_MESSAGE),
   /** サテライト（枝番）。`varchar(2)` */
   satelliteCode: z.string().trim().max(2).nullable().optional(),
   name: z.string().trim().min(1).max(200),
@@ -220,7 +221,7 @@ export type ExportCareplanLinkYoboSetInput = z.infer<typeof exportCareplanLinkYo
 
 /** GET /careplan-link/export/sets/:setKey — 出した組を zip で取り出す（送り先の事業所番号とサービス種類で組を決める） */
 export const downloadCareplanLinkSetQuerySchema = z.object({
-  partnerOfficeNumber: z.string().regex(/^\d{10}$/),
+  partnerOfficeNumber: z.string().regex(OFFICE_NUMBER_RE),
   serviceTypeCode: z.string().regex(/^[0-9A-Z]{2}$/),
 });
 export type DownloadCareplanLinkSetQuery = z.infer<typeof downloadCareplanLinkSetQuerySchema>;

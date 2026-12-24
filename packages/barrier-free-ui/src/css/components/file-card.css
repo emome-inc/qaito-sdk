@@ -45,6 +45,7 @@
   padding: var(--bf-space-1);
   background: var(--bf-surface-2);
   border: var(--bf-border-w) solid var(--bf-border);
+  border-radius: var(--bf-radius-md);
 }
 .bf-filecard__thumb a,
 .bf-filecard__thumb img {

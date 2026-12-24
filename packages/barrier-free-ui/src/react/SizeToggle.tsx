@@ -20,6 +20,7 @@ export function SizeToggle() {
           aria-label={opt.aria}
           aria-pressed={size === opt.value}
           data-active={size === opt.value}
+          data-size={opt.value}
           onClick={() => setSize(opt.value)}
         >
           {opt.label}

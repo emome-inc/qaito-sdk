@@ -13,12 +13,12 @@ import { createNursingVisitRecordSchema, updateNursingVisitRecordSchema } from "
  * 知らない項目は弾く（新規の口に `recordId` を付けて送ると、黙って捨てられて新しい記録を作りにいくため）。
  */
 const timing = provideScheduleVisitSchema.optional();
-const vitalInput = z.record(z.string(), z.unknown()).optional();
-export const saveNursingVisitRecordSchema = z
-  .object({ clientId: z.string().uuid(), vitalId: z.string().uuid().optional(), record: createNursingVisitRecordSchema, vital: vitalInput, timing })
-  .strict();
-export const updateSaveNursingVisitRecordSchema = z
-  .object({ vitalId: z.string().uuid().optional(), record: updateNursingVisitRecordSchema, vital: vitalInput, timing })
-  .strict();
+const measurement = z.object({ vitalId: z.string().uuid().optional(), vital: z.record(z.string(), z.unknown()).optional() }).strict();
+const measurements = z.array(measurement).max(3).optional();
+/** 紙の様式。字数の検査をどの様式の枠で見るか（画面が送る。省けば普通の様式。最後は印刷の前の検査が止める） */
+const paperVariant = z.enum(["general", "psychiatric"]).optional();
+const removeVitalIds = z.array(z.string().uuid()).max(100).optional();
+export const saveNursingVisitRecordSchema = z.object({ clientId: z.string().uuid(), record: createNursingVisitRecordSchema, vitals: measurements, timing, paperVariant }).strict();
+export const updateSaveNursingVisitRecordSchema = z.object({ record: updateNursingVisitRecordSchema, vitals: measurements, removeVitalIds, timing, paperVariant }).strict();
 export type SaveNursingVisitRecordInput = z.input<typeof saveNursingVisitRecordSchema>;
 export type UpdateSaveNursingVisitRecordInput = z.input<typeof updateSaveNursingVisitRecordSchema>;

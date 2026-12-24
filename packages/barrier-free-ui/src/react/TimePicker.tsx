@@ -32,6 +32,7 @@ export function TimePicker({
   minuteStep = 5,
   clearable = false,
   disabled = false,
+  ariaLabel,
   onChange,
 }: {
   name?: string;
@@ -49,6 +50,11 @@ export function TimePicker({
   clearable?: boolean;
   /** 読むだけの面で操作させない（保存できない人に触らせない）。 */
   disabled?: boolean;
+  /**
+   * 何の時刻か（「迎え」「開始」など。欄の見出しと同じ語）。時刻の欄が 2 つ以上ある面では必ず渡す。
+   * 渡さないと、どの欄も「時刻・時・分」と読まれ、聞くだけでは見分けられない。
+   */
+  ariaLabel?: string;
   /**
    * 時刻が変わったときに送る値（hidden input と同じ `HH:MM`・片方だけなら `""`）。
    * 面が 2 つの時刻を比べて確かめる（送迎の迎え・送り等）ときに使う。値の持ち主はこの部品のまま。
@@ -98,7 +104,7 @@ export function TimePicker({
   const composed = composeTimeValue(h, m);
 
   return (
-    <div className="bf-datepicker" role="group" aria-label="時刻">
+    <div className="bf-datepicker" role="group" aria-label={ariaLabel ?? "時刻"}>
       {name && <input type="hidden" name={name} value={composed} />}
       <div className="bf-datepicker__col">
         <BigSelect
@@ -106,7 +112,7 @@ export function TimePicker({
           value={h}
           onChange={changeHour}
           placeholder="時"
-          ariaLabel="時"
+          ariaLabel={ariaLabel ? `${ariaLabel}の時` : "時"}
           disabled={disabled}
         />
       </div>
@@ -117,7 +123,7 @@ export function TimePicker({
           value={m}
           onChange={changeMinute}
           placeholder="分"
-          ariaLabel="分"
+          ariaLabel={ariaLabel ? `${ariaLabel}の分` : "分"}
           disabled={disabled || h === ""}
         />
       </div>

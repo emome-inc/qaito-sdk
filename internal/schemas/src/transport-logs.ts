@@ -13,6 +13,9 @@ export const boardingStatusValues = [
   "boarded",
   "absent",
   "cancelled",
+  "walk",
+  "contracted",
+  "family",
 ] as const;
 
 export type BoardingStatus = (typeof boardingStatusValues)[number];
@@ -32,7 +35,7 @@ export const createTransportLogSchema = z.object({
   /** 乗降日（YYYY-MM-DD）*/
   serviceDate: z.string().date("serviceDate は YYYY-MM-DD 形式です"),
   serviceCategory: z.enum(serviceCategoryValues).default("kaigo_hoken"),
-  serviceTypeCode: z.string().max(2, "serviceTypeCode は 2 文字以内です").default("15"),
+  serviceTypeCode: z.string().max(2, "serviceTypeCode は 2 文字以内です").optional(),
 
   /** 迎え/送り（db カラム名: transport_type）*/
   transportType: z.enum(transportDirectionValues).default("pickup"),
@@ -98,6 +101,7 @@ export const recordTransportLegForDaySchema = z.object({
   serviceDate: z.string().date("serviceDate は YYYY-MM-DD 形式です"),
   transportType: z.enum(transportDirectionValues),
   boarded: z.boolean(),
+  status: z.enum(["walk", "contracted", "family"]).optional(),
   actualTime: z
     .string()
     .regex(/^\d{2}:\d{2}(:\d{2})?$/, "actualTime は HH:MM または HH:MM:SS 形式です")

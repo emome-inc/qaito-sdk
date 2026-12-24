@@ -1,5 +1,6 @@
 
 import type {
+  BulkConfirmUsersInput,
   BulkSetDayserviceExerciseChecksInput,
   BulkSetStatusFlagsInput,
   BulkSetStatusFlagsResult,
@@ -9,9 +10,9 @@ import type {
   CreateDayserviceSeatingChartInput,
   CreateDayserviceSelfPayPurchaseInput,
   CreateDayserviceSelfPayPurchaseWithNewItemInput,
+  DayserviceAdditionMatrix,
   DayserviceBathBoard,
   DayserviceBoardDeleted,
-  DayserviceBoardSetting,
   DayserviceBoardVersion,
   DayserviceContactSheet,
   DayserviceContactSheetSettings,
@@ -38,7 +39,25 @@ import type {
   DayserviceFacilityQuery,
   DayserviceMealBoard,
   DayserviceMedicationBoard,
+  DayserviceMonthCheck,
+  DayserviceMonthCheckQuery,
+  DayserviceMonthProcessJudgements,
+  DayserviceNavScreens,
+  DayserviceNavScreensQuery,
+  DayserviceProcessCheck,
+  DayserviceProcessChecksDay,
+  DayserviceProcessChecksQuery,
+  DayserviceProcessCoverageDays,
+  DayserviceProcessCoverageDaysQuery,
+  DayserviceProcessCoverageQuery,
+  DayserviceProcessCoverageSummary,
+  DayserviceProcessJudgementDayQuery,
+  DayserviceProcessJudgementMonthQuery,
+  DayserviceProcessJudgements,
   DayserviceRecordDay,
+  DayserviceRecordSheetMonth,
+  DayserviceRecordSheetMonthQuery,
+  DayserviceRecordSheetSaved,
   DayserviceSeatingBoard,
   DayserviceSeatingChart,
   DayserviceSeatingChartListItem,
@@ -50,9 +69,13 @@ import type {
   DayserviceSelfPayPurchaseList,
   DayserviceSelfPayPurchasesQuery,
   DayserviceStatusRecord,
+  DayserviceSupportRecord,
+  DayserviceSupportRecordsQuery,
   DayserviceVitalWatch,
   DayserviceVitalsBoard,
   DayserviceWatchMeasurement,
+  DisabilityProvisionRecords,
+  DisabilityProvisionRecordsQuery,
   GenerateAllContactSheetNotesInput,
   GenerateAllContactSheetNotesSummary,
   GenerateContactSheetNoteInput,
@@ -69,20 +92,24 @@ import type {
   SaveDayserviceContactSheetSettingsInput,
   SaveDayserviceDrinkMenuInput,
   SaveDayserviceExerciseMenuInput,
+  SaveDayserviceRecordSheetInput,
   SaveDayserviceSeatingDesksInput,
   SaveDayserviceSeatingRuleInput,
   SetAllContactSheetNotesInput,
   SetAllContactSheetNotesSummary,
-  SetDayserviceBoardSettingInput,
   SetDayserviceClientExerciseMenusInput,
   SetDayserviceDailyJobCheckInput,
   SetDayserviceDrinkOrderInput,
   SetDayserviceExerciseChecksInput,
+  SetDayserviceProcessChecksInput,
+  SetDayserviceSupportRecordsInput,
   StartDayserviceWatchMeasurementInput,
   UpdateDayserviceDailyJobInput,
   UpdateDayserviceSelfPayPurchaseInput,
   UpdateDayserviceStatusRecordInput,
   UpsertDayserviceStatusRecordInput,
+  UseContactSheetPhotoInput,
+  UseContactSheetPhotoResult,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -119,7 +146,7 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
         return tx.request<DayserviceVitalsBoard>("GET", `/dayservice/boards/vitals?${qs}`);
       },
       /**
-       * GET /dayservice/boards/medication — 服薬入力・服薬ボードの素材（利用者ごとの窓〔時間範囲〕× 服薬状況・
+       * GET /dayservice/boards/medication — 服薬の画面・服薬ボードの素材（利用者ごとの窓〔時間範囲〕× 服薬状況・
        * その日の名簿・時間範囲が未設定の人）。窓の薬名は clinical-record:read を持つときだけ入る。
        */
       medication: (params: DayserviceFacilityDayQuery) => {
@@ -165,8 +192,19 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
       listDays: (facilityId: string) =>
         tx.request<string[]>("GET", `/dayservice/confirmed-days?facility_id=${encodeURIComponent(facilityId)}`),
       /**
+       * GET /dayservice/month-check — 月の締めの前の確かめ。実績を確定していない日と、予定のまま残っている人・日。
+       * 今月は今日まで。
+       */
+      checkMonth: (params: DayserviceMonthCheckQuery) => {
+        const qs = new URLSearchParams({
+          facility_id: params.facility_id,
+          month: params.month,
+        }).toString();
+        return tx.request<DayserviceMonthCheck>("GET", `/dayservice/month-check?${qs}`);
+      },
+      /**
        * PUT /dayservice/confirmations — その日の実績を締める（冪等）。
-       * 出勤 / 欠勤をシフト実績へ写してから締める。実績そのものはコピーしない。
+       * 出欠が決まっていない人がいれば 409（`ATTENDANCE_PENDING`）。シフトの実績も締める。実績そのものはコピーしない。
        */
       confirm: (input: ConfirmDailyRecordsInput) =>
         tx.request<DayserviceDailyConfirmedDay>("PUT", "/dayservice/confirmations", input),
@@ -182,9 +220,17 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
         );
       },
     },
+    disabilityProvisionRecords: {
+      /** GET /dayservice/disability-provision-records — 障害福祉サービス（生活介護）のサービス提供実績記録票（様式 7）。client_id を省くと全員 */
+      list: (params: DisabilityProvisionRecordsQuery) => {
+        const qs = new URLSearchParams({ facility_id: params.facility_id, month: params.month });
+        if (params.client_id) qs.set("client_id", params.client_id);
+        return tx.request<DisabilityProvisionRecords>("GET", `/dayservice/disability-provision-records?${qs}`);
+      },
+    },
     contactSheets: {
       /**
-       * GET /dayservice/contact-sheet — 今日の連絡票（定型欄・連絡事項・生成の素材・載せる写真の合成）。
+       * GET /dayservice/contact-sheet — 今日の連絡帳（定型欄・連絡事項・生成の素材・載せる写真の合成）。
        * パスは単数（複数形の `/contact-sheets/*` は AI 生成の口）。
        */
       get: (params: DayserviceFacilityDayQuery) => {
@@ -208,15 +254,18 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
         tx.request<SetAllContactSheetNotesSummary>("POST", "/dayservice/contact-sheets/set-all", input),
       reflectNursing: (input: ReflectNursingToContactSheetInput) =>
         tx.request<ReflectNursingToContactSheetResult>("POST", "/dayservice/contact-sheet/reflect-nursing", input),
+      /** POST /dayservice/contact-sheet/use-photo — 写真を、撮った日の連絡帳に使う（その日の 1 枚と、連絡帳の写真の選びをそろえる） */
+      usePhoto: (input: UseContactSheetPhotoInput) =>
+        tx.request<UseContactSheetPhotoResult>("POST", "/dayservice/contact-sheet/use-photo", input),
       /** POST /dayservice/contact-sheets/proofread — 連絡事項の文を AI で校正して返す（保存しない） */
       proofread: (input: ProofreadContactSheetNoteInput) =>
         tx.request<ProofreadContactSheetNoteResult>("POST", "/dayservice/contact-sheets/proofread", input),
-      /** GET /dayservice/contact-sheet/settings — 連絡帳出力の事業所の設定（行が無い事業所は既定値） */
+      /** GET /dayservice/contact-sheet/settings — 連絡帳の事業所の設定（行が無い事業所は既定値） */
       getSettings: (params: DayserviceFacilityQuery) => {
         const qs = new URLSearchParams({ facility_id: params.facility_id }).toString();
         return tx.request<DayserviceContactSheetSettings>("GET", `/dayservice/contact-sheet/settings?${qs}`);
       },
-      /** PUT /dayservice/contact-sheet/settings — 連絡帳出力の事業所の設定を丸ごと保存する（無ければ作る） */
+      /** PUT /dayservice/contact-sheet/settings — 連絡帳の事業所の設定を丸ごと保存する（無ければ作る） */
       saveSettings: (input: SaveDayserviceContactSheetSettingsInput) =>
         tx.request<DayserviceContactSheetSettings>("PUT", "/dayservice/contact-sheet/settings", input),
     },
@@ -385,19 +434,42 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
       delete: (id: string) =>
         tx.request<null>("DELETE", `/dayservice/self-pay-purchases/${pathParam(id, "id")}`),
     },
-    boardSettings: {
-      /** GET /dayservice/board-settings — 利用者ごとのボードの設定の一覧（入浴しない・食事をとらないのどちらかが立っている人） */
-      list: (params: DayserviceFacilityQuery) => {
-        const qs = new URLSearchParams({ facility_id: params.facility_id }).toString();
-        return tx.request<DayserviceBoardSetting[]>("GET", `/dayservice/board-settings?${qs}`);
+    processChecks: {
+      list: (params: DayserviceProcessChecksQuery) => {
+        const qs = new URLSearchParams({
+          facility_id: params.facility_id,
+          date: params.date,
+        }).toString();
+        return tx.request<DayserviceProcessChecksDay>("GET", `/dayservice/process-checks?${qs}`);
       },
-      /** PUT /dayservice/board-settings — その人の設定を直す（無ければ作る・省いた項目は触らない） */
-      set: (input: SetDayserviceBoardSettingInput) =>
-        tx.request<DayserviceBoardSetting>("PUT", "/dayservice/board-settings", input),
+      /** PUT /dayservice/process-checks — チェックの工程をまとめて置く（null は未入力に戻す・置けない工程は 400） */
+      set: (input: SetDayserviceProcessChecksInput) =>
+        tx.request<DayserviceProcessCheck[]>("PUT", "/dayservice/process-checks", input),
+    },
+    supportRecords: {
+      list: (params: DayserviceSupportRecordsQuery) => {
+        const qs = new URLSearchParams({
+          facility_id: params.facility_id,
+          from: params.from,
+          to: params.to,
+          ...(params.kind ? { kind: params.kind } : {}),
+          ...(params.client_id ? { client_id: params.client_id } : {}),
+        }).toString();
+        return tx.request<DayserviceSupportRecord[]>("GET", `/dayservice/support-records?${qs}`);
+      },
+      /** PUT /dayservice/support-records — まとめて保存する（利用者 × 種類で 1 日 1 行・あれば置き換え・利用者の確認の取り消しは done: false） */
+      set: (input: SetDayserviceSupportRecordsInput) =>
+        tx.request<DayserviceSupportRecord[]>("PUT", "/dayservice/support-records", input),
+      /** POST /dayservice/support-records/bulk-confirm — 利用者の確認を、来ていてまだ付いていない人にまとめて付ける。mode=revert で付けた分を取り消す */
+      bulkConfirm: (input: BulkConfirmUsersInput) =>
+        tx.request<BulkSetStatusFlagsResult>("POST", "/dayservice/support-records/bulk-confirm", input),
+      /** DELETE /dayservice/support-records/:id — 1 件を消す（論理削除・dayservice:delete） */
+      delete: (id: string) =>
+        tx.request<null>("DELETE", `/dayservice/support-records/${pathParam(id, "id")}`),
     },
     exerciseBoard: {
       /**
-       * GET /dayservice/exercise-board — 機能訓練ボード（名簿 + 割り当て + その日のチェック + 進み具合 + メニュー）。
+       * GET /dayservice/exercise-board — 個別機能訓練ボード（名簿 + 割り当て + その日のチェック + 進み具合 + メニュー）。
        * `client:read` が無ければ氏名は null。
        */
       get: (params: DayserviceFacilityDayQuery) => {
@@ -489,6 +561,70 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
       deleteRule: (id: string, params: DayserviceFacilityQuery) => {
         const qs = new URLSearchParams({ facility_id: params.facility_id }).toString();
         return tx.request<DayserviceBoardDeleted>("DELETE", `/dayservice/seating/rules/${pathParam(id, "id")}?${qs}`);
+      },
+    },
+    recordSheets: {
+      /** GET /dayservice/record-sheets/month — 事業所 × 指定の実績表（制度の必須・加算に使われる工程・任意の工程・列の組） */
+      month: (params: DayserviceRecordSheetMonthQuery) => {
+        const qs = new URLSearchParams({
+          facility_id: params.facility_id,
+          service_category: params.service_category,
+          service_type_code: params.service_type_code,
+          month: params.month,
+        }).toString();
+        return tx.request<DayserviceRecordSheetMonth>("GET", `/dayservice/record-sheets/month?${qs}`);
+      },
+      /** PUT /dayservice/record-sheets — 実績表の新しい版を作る（行はサーバーが固定マスタと取る加算から導く） */
+      save: (input: SaveDayserviceRecordSheetInput) =>
+        tx.request<DayserviceRecordSheetSaved>("PUT", "/dayservice/record-sheets", input),
+      /** GET /dayservice/addition-matrix — 加算 × 工程のマトリクス（評価基準の文・取る加算・事業所の選び・運営基準・その月の実績表） */
+      matrix: (params: DayserviceRecordSheetMonthQuery) => {
+        const qs = new URLSearchParams({
+          facility_id: params.facility_id,
+          service_category: params.service_category,
+          service_type_code: params.service_type_code,
+          month: params.month,
+        }).toString();
+        return tx.request<DayserviceAdditionMatrix>("GET", `/dayservice/addition-matrix?${qs}`);
+      },
+      /** GET /dayservice/nav-screens — ナビに出す画面（実績表で ON の工程の入力の画面とボード。保存していない指定の分は、候補になる工程の画面の全部。facility_id を省くと「全事業所」） */
+      navScreens: (params: DayserviceNavScreensQuery) => {
+        const qs = new URLSearchParams({ ...(params.facility_id ? { facility_id: params.facility_id } : {}), date: params.date }).toString();
+        return tx.request<DayserviceNavScreens>("GET", `/dayservice/nav-screens?${qs}`);
+      },
+      /** GET /dayservice/process-judgements — 利用者 × 日の工程の判定（加算ごとの met / unmet / unknown・運営基準と請求基準の記録もれ）。種別を省けば利用者ごとにその人の指定で判定 */
+      judgements: (params: DayserviceProcessJudgementDayQuery) => {
+        const q: Record<string, string> = { facility_id: params.facility_id, date: params.date };
+        if (params.service_category !== undefined && params.service_type_code !== undefined) {
+          q.service_category = params.service_category;
+          q.service_type_code = params.service_type_code;
+        }
+        const qs = new URLSearchParams(q).toString();
+        return tx.request<DayserviceProcessJudgements>("GET", `/dayservice/process-judgements?${qs}`);
+      },
+      /** GET /dayservice/process-judgements/month — 利用者 × 月の工程の判定（栄養改善・口腔機能向上の回数）。種別を省けば利用者ごとにその人の指定で判定 */
+      monthJudgements: (params: DayserviceProcessJudgementMonthQuery) => {
+        const q: Record<string, string> = { facility_id: params.facility_id, month: params.month };
+        if (params.service_category !== undefined && params.service_type_code !== undefined) {
+          q.service_category = params.service_category;
+          q.service_type_code = params.service_type_code;
+        }
+        const qs = new URLSearchParams(q).toString();
+        return tx.request<DayserviceMonthProcessJudgements>("GET", `/dayservice/process-judgements/month?${qs}`);
+      },
+    },
+    processCoverage: {
+      /** GET /dayservice/process-coverage — 集計・分析（加算 × 事業所の工程の記録・月は 1 つ）。満たした人数／対象人数・日ごとの加算は満たした日の数も。facilityId を省くと見える事業所を全部 */
+      get: (params: DayserviceProcessCoverageQuery) => {
+        const q: Record<string, string> = { month: params.month };
+        if (params.facilityId !== undefined) q.facilityId = params.facilityId;
+        const qs = new URLSearchParams(q).toString();
+        return tx.request<DayserviceProcessCoverageSummary>("GET", `/dayservice/process-coverage?${qs}`);
+      },
+      /** GET /dayservice/process-coverage/days — 集計・分析の日ごとの推移と加算の工程の抜け（1 つの事業所・1 か月） */
+      days: (params: DayserviceProcessCoverageDaysQuery) => {
+        const qs = new URLSearchParams({ month: params.month, facilityId: params.facilityId }).toString();
+        return tx.request<DayserviceProcessCoverageDays>("GET", `/dayservice/process-coverage/days?${qs}`);
       },
     },
   };

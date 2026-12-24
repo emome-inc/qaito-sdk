@@ -1,6 +1,7 @@
 import { KYOTAKU_SERVICE_TYPE_CODES, NURSING_SERVICE_TYPE_CODES, SOGO_TSUSHO_SERVICE_TYPE_CODES, TSUSHO_KAIGO_SERVICE_TYPE_CODES } from "./shared-options";
 import { z } from "zod";
 import { iryoConditionFieldsSchema, iryoConditionRequiresConsent } from "./api/insurance";
+import { isCalendarDate } from "./calendar";
 
 /** 契約の事業所・有効期間を共有する医療の算定条件。省略は維持、空配列は全解除。 */
 export const servicePlanIryoConditionSchema = iryoConditionFieldsSchema.omit({
@@ -75,7 +76,7 @@ export const createClientServicePlanSchema = z.object({
   valid_from: z.string().date().optional().nullable(),
   valid_until: z.string().date().optional().nullable(),
 
-  service_category: z.enum(serviceCategoryValues).default("kaigo_hoken"),
+  service_category: z.enum(serviceCategoryValues).optional(),
   service_type_code: z
     .string()
     .max(2, "サービス種別コードは 2 文字以内です")
@@ -224,3 +225,18 @@ export type SetClientServiceScheduleInput = z.infer<typeof setClientServiceSched
 export const serviceDaysQuerySchema = z.object({
   facility_id: z.string().uuid().optional(),
 });
+
+/** 一度に引ける利用者の数（GET /client/service-designations）。 */
+export const CLIENT_DESIGNATIONS_MAX_CLIENTS = 500;
+
+export const clientDesignationsQuerySchema = z.object({
+  facility_id: z.string().uuid(),
+  date: z.string().refine(isCalendarDate, "日付の形式が正しくありません"),
+  client_ids: z
+    .string()
+    .transform((v) => [...new Set(v.split(",").map((s) => s.trim()).filter((s) => s.length > 0))])
+    .pipe(z.array(z.string().uuid()).min(1).max(CLIENT_DESIGNATIONS_MAX_CLIENTS)),
+  /** "true" なら予定を見ない（契約 → 認定の候補 → 主の指定） */
+  ignore_schedule: z.enum(["true", "false"]).optional(),
+});
+export type ClientDesignationsQuery = z.input<typeof clientDesignationsQuerySchema>;

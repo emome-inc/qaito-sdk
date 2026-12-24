@@ -93,10 +93,11 @@
   max-width: calc(16rem * var(--bf-scale));
   padding: var(--bf-space-2) var(--bf-space-3);
   background: var(--bf-bg);
-  border: var(--bf-border-w) solid var(--bf-input-border);
+  border: var(--bf-border-w) solid var(--bf-border);
   box-shadow: var(--bf-shadow-overlay);
   font-size: var(--bf-font-sm);
   color: var(--bf-fg);
+  border-radius: var(--bf-radius-md);
 }
 .bf-chart__tooltip-x {
   display: block;

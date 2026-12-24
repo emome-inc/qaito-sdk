@@ -6,4 +6,5 @@
   --bf-radius-md: calc(0.5rem * var(--bf-scale, 1));
   --bf-radius-pill: 9999px;
   --bf-radius-circle: 50%;
+  --bf-radius-tile: calc(1rem * var(--bf-scale, 1));
 }

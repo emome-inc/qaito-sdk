@@ -9,7 +9,7 @@ import type { ListEnvelope, SdkTransport } from "./transport.js";
 import { createAppsNamespace, createModulesNamespace, createToolsNamespace } from "./meta.js";
 import { createAlertsNamespace, createAnalyticsNamespace } from "./modules/analytics.js";
 import { createAssessmentNamespace } from "./modules/assessment.js";
-import { createCareplanNamespace, createPdfNamespace, createTrainingPlanNamespace, createDayservicePlanNamespace, createHomecarePlanNamespace, createEquipmentPlanNamespace, createNursingPlanNamespace, createRehabPlanNamespace } from "./modules/care-plan.js";
+import { createCareplanNamespace, createPdfNamespace, createTrainingPlanNamespace, createSupportPlanNamespace, createDayservicePlanNamespace, createHomecarePlanNamespace, createEquipmentPlanNamespace, createNursingPlanNamespace, createRehabPlanNamespace } from "./modules/care-plan.js";
 import { createTrainingNamespace, createVitalsNamespace, createContactnoteNamespace, createCarerecordNamespace } from "./modules/care-record.js";
 import { createCareplanLinkNamespace } from "./modules/careplan-link.js";
 import { createAnnouncementNamespace } from "./modules/announcement.js";
@@ -19,6 +19,8 @@ import { createCalendarNamespace } from "./modules/calendar.js";
 import { createMedicalInstitutionNamespace } from "./modules/medical-institution.js";
 import { createCareOfficeNamespace } from "./modules/care-office.js";
 import { createContactNamespace } from "./modules/contact.js";
+import { createDisabilityClaimsNamespace } from "./modules/disability-claims.js";
+import { createDisabilitySupportNamespace } from "./modules/disability-support.js";
 import { createReceptionNamespace } from "./modules/reception.js";
 import { createPhoneNamespace } from "./modules/phone.js";
 import { createVideoAnalysisNamespace } from "./modules/video-analysis.js";
@@ -400,6 +402,7 @@ export class QaitoClient {
     const url = `${this.baseUrl}${path}`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      Accept: "text/event-stream",
     };
     this.applyAuthHeaders(headers);
 
@@ -515,6 +518,7 @@ export class QaitoClient {
   careplan = createCareplanNamespace(this.tx);
   dayservicePlan = createDayservicePlanNamespace(this.tx);
   trainingPlan = createTrainingPlanNamespace(this.tx);
+  supportPlan = createSupportPlanNamespace(this.tx);
   homecarePlan = createHomecarePlanNamespace(this.tx);
   equipmentPlan = createEquipmentPlanNamespace(this.tx);
   nursingPlan = createNursingPlanNamespace(this.tx);
@@ -537,6 +541,9 @@ export class QaitoClient {
   medicalInstitution = createMedicalInstitutionNamespace(this.tx);
   careOffice = createCareOfficeNamespace(this.tx);
   contact = createContactNamespace(this.tx);
+  disabilityClaims = createDisabilityClaimsNamespace(this.tx);
+
+  disabilitySupport = createDisabilitySupportNamespace(this.tx);
   reception = createReceptionNamespace(this.tx);
   phone = createPhoneNamespace(this.tx);
   phoneRecording = createPhoneRecordingNamespace(this.tx);

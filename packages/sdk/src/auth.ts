@@ -325,7 +325,8 @@ export class QaitoOAuth {
     return !!this.accessToken && Date.now() < this.expiresAt;
   }
 
-  async revokeToken(): Promise<void> {
+  async revokeToken(): Promise<boolean> {
+    let revoked = false;
     try {
       if (this.apiKey) {
         const token = this.accessToken || this.refreshTokenValue;
@@ -335,15 +336,19 @@ export class QaitoOAuth {
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.apiKey}` },
             body: JSON.stringify({ token }),
           });
+          revoked = response.ok;
           if (!response.ok) console.error(`Token revocation failed: ${response.status}`);
         }
       } else {
-        if (!this.accessToken && this.refreshTokenValue) await this.refreshToken();
+        if (!this.accessToken && this.refreshTokenValue && (await this.refreshTokenWithOutcome()) === "unavailable") {
+          console.error("Token revocation failed: refresh unavailable");
+        }
         if (this.accessToken) {
           const response = await fetch(`${this.baseUrl}/integration/oauth-tokens/revoke`, {
             method: "POST",
             headers: { Authorization: `Bearer ${this.accessToken}` },
           });
+          revoked = response.ok;
           if (!response.ok) console.error(`Token revocation failed: ${response.status}`);
         }
       }
@@ -356,5 +361,6 @@ export class QaitoOAuth {
     this.expiresAt = 0;
     this.user = null;
     if (this.tokenStore) await this.tokenStore.clear();
+    return revoked;
   }
 }

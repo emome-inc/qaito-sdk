@@ -1,4 +1,4 @@
-
+import type { ParallelTranscriptionPort } from "./transcription-progress";
 
 /**
  * 発言 1 件。Transcribe の出力・外部の会議サービスの文字起こし（会議モジュールのパーサが写す）を、同じ形にそろえる。
@@ -118,6 +118,8 @@ export type TranscriptionJobPort = {
  * 自分で足して使う（assessment の `RecordingTranscriptionPorts` = これ + `recordingsBucket`）。
  */
 export type BatchTranscriptionPorts = {
+  readonly parallel?: ParallelTranscriptionPort;
+  readonly wakeRecording?: (kind: "driveAudio" | "nursingVisitRecording") => Promise<void>;
   readonly jobs: TranscriptionJobPort;
   /** 出力 JSON の取り出し（S3）。無ければ null */
   readonly readObject: (bucket: string, key: string) => Promise<Uint8Array | null>;
@@ -221,6 +223,11 @@ export function parseTranscribeOutput(output: unknown): TranscriptEntry[] | null
   }
   flush();
   return out;
+}
+
+export function roundTranscriptTimes(entries: readonly TranscriptEntry[]): TranscriptEntry[] {
+  const ms = (seconds: number | null) => (seconds == null ? null : Math.round(seconds * 1000) / 1000);
+  return entries.map((e) => ({ ...e, startSec: ms(e.startSec), endSec: ms(e.endSec) }));
 }
 
 /** 処理した音声の秒数（最後の発言の終わり。計量に使う）。分からなければ null */

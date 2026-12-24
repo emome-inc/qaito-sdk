@@ -1,5 +1,6 @@
 "use client";
 
+import { Moon, Sun } from "lucide-react";
 import { useBfColorMode, type BfColorMode } from "./ColorModeProvider";
 
 const OPTIONS: { value: BfColorMode; label: string; aria: string }[] = [
@@ -21,6 +22,7 @@ export function ColorModeToggle() {
           data-active={mode === opt.value}
           onClick={() => setMode(opt.value)}
         >
+          {opt.value === "light" ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
           {opt.label}
         </button>
       ))}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
-import { visitServiceCategoryValues } from "./schedule-visits";
+import { recordServiceCategoryValues } from "./shared-options";
+import { NOT_DONE_REASON_KEYS } from "./regulatory/__generated__/keys";
 
 export const VITAL_INPUT_RANGES = {
   tempCelsius: { min: 34, max: 42 },
@@ -35,7 +36,7 @@ export function toVitalSource(v: unknown): VitalSource {
 /** 機器の計測の重複の歯止め（`client.vitals.external_id`）。腕時計は `MAC:BpiTimestamp`。 */
 export const vitalExternalIdSchema = z.string().min(1).max(100);
 
-export const createVitalSchema = z.object({
+const vitalContent = z.object({
   clientId: z.string().uuid("clientId は UUID 形式です"),
   facilityId: z.string().uuid("facilityId は UUID 形式です").optional().nullable(),
   staffId: z.string().uuid("staffId は UUID 形式です").optional().nullable(),
@@ -44,8 +45,8 @@ export const createVitalSchema = z.object({
   serviceDate: z.string().date("serviceDate は YYYY-MM-DD 形式です"),
   recordedAt: z.string().datetime({ offset: true }).optional(),
 
-  serviceCategory: z.enum(visitServiceCategoryValues).default("kaigo_hoken"),
-  serviceTypeCode: z.string().max(2, "serviceTypeCode は 2 文字以内です").default("15"),
+  serviceCategory: z.enum(recordServiceCategoryValues).default("kaigo_hoken"),
+  serviceTypeCode: z.string().max(2, "serviceTypeCode は 2 文字以内です").optional(),
 
   bpSystolic: z.number().int().min(R.bpSystolic.min).max(R.bpSystolic.max).optional().nullable(),
   bpDiastolic: z.number().int().min(R.bpDiastolic.min).max(R.bpDiastolic.max).optional().nullable(),
@@ -64,23 +65,69 @@ export const createVitalSchema = z.object({
     .pipe(z.number().min(R.weightKg.min).max(R.weightKg.max).nullable())
     .optional()
     .nullable(),
+  weightIntentConfirmed: z.boolean().optional(),
   bloodGlucose: z.number().int().min(R.bloodGlucose.min).max(R.bloodGlucose.max).optional().nullable(),
   bloodGlucoseTiming: z.enum(bloodGlucoseTimingValues).optional().nullable(),
 
+  arrhythmia: z.boolean().optional().nullable(),
+  lungAdventitious: z.boolean().optional().nullable(),
+  lungAdventitiousNote: z.string().trim().max(100).optional().nullable(),
+  unmeasuredItems: z.array(z.enum(["tempCelsius", "bp", "pulse", "respiratoryRate", "spo2"])).max(5).optional(),
   memo: z.string().max(2000).optional().nullable(),
+
+  notDoneReason: z.enum(NOT_DONE_REASON_KEYS).optional().nullable(),
 });
 
+/** 「実施できず」の行に測った値が入っていないか（入っていれば保存しない）。 */
+export function vitalNotDoneConflict(v: {
+  notDoneReason?: string | null;
+  bpSystolic?: number | null;
+  bpDiastolic?: number | null;
+  pulse?: number | null;
+  respiratoryRate?: number | null;
+  tempCelsius?: number | null;
+  spo2?: number | null;
+  bloodGlucose?: number | null;
+  weightKg?: number | null;
+}): boolean {
+  if (!v.notDoneReason) return false;
+  return [v.bpSystolic, v.bpDiastolic, v.pulse, v.respiratoryRate, v.tempCelsius, v.spo2, v.bloodGlucose, v.weightKg].some(
+    (x) => x !== null && x !== undefined,
+  );
+}
+
+/** 「意向を確かめた」の行に体重か「実施できず」が入っていないか（入っていれば保存しない。DB の CHECK と同じ決め） */
+export function weightIntentConflict(v: { weightIntentConfirmed?: boolean | null; weightKg?: number | string | null; notDoneReason?: string | null }): boolean {
+  return v.weightIntentConfirmed === true && ((v.weightKg !== null && v.weightKg !== undefined) || !!v.notDoneReason);
+}
+
+export function checkVitalObservations(v: { unmeasuredItems?: string[]; lungAdventitious?: boolean | null; lungAdventitiousNote?: string | null; [key: string]: unknown }, ctx: z.RefinementCtx) {
+  if (v.lungAdventitiousNote && v.lungAdventitious !== true)
+    ctx.addIssue({ code: "custom", path: ["lungAdventitiousNote"], message: "副雑音の内容は「あり」の場合に入力してください" });
+  for (const key of v.unmeasuredItems ?? []) {
+    const keys = key === "bp" ? ["bpSystolic", "bpDiastolic"] : [key];
+    if (keys.some(k => v[k] != null)) ctx.addIssue({ code: "custom", path: [key], message: "測定不可の項目には測定値を入力できません" });
+  }
+}
+export const createVitalSchema = vitalContent.superRefine(checkVitalObservations);
 export type CreateVitalInput = z.infer<typeof createVitalSchema>;
 
-export const createDeviceVitalSchema = createVitalSchema.extend({
+export const createDeviceVitalSchema = vitalContent.extend({
   source: z.literal("device"),
   externalId: vitalExternalIdSchema,
-});
+}).superRefine(checkVitalObservations);
 export type CreateDeviceVitalInput = z.infer<typeof createDeviceVitalSchema>;
 
 export const updateVitalSchema = partialForUpdate(
-  createVitalSchema.omit({ clientId: true }),
-);
+  vitalContent.omit({ clientId: true }),
+).superRefine((value, ctx) => checkVitalObservations({ ...value, lungAdventitious: value.lungAdventitious === undefined && value.lungAdventitiousNote ? true : value.lungAdventitious }, ctx));
+
+/** 入力値の範囲は updateVitalSchema で検査済み。保存済みの値とは項目間の整合性だけ照合する。 */
+export const vitalObservationStateSchema = z.looseObject({
+  unmeasuredItems: z.array(z.string()).optional(),
+  lungAdventitious: z.boolean().nullish(),
+  lungAdventitiousNote: z.string().nullish(),
+}).superRefine(checkVitalObservations);
 
 export type UpdateVitalInput = z.infer<typeof updateVitalSchema>;
 

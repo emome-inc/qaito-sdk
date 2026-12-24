@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 
 export function ToggleSwitch({
   name,
@@ -12,6 +12,11 @@ export function ToggleSwitch({
   offLabel = "OFF",
   disabled = false,
   variant = "row",
+  className,
+  onClick,
+  onKeyDown,
+  "aria-disabled": ariaDisabled,
+  "aria-describedby": ariaDescribedBy,
 }: {
   name?: string;
   label: string;
@@ -22,13 +27,25 @@ export function ToggleSwitch({
   offLabel?: string;
   disabled?: boolean;
   variant?: "row" | "bare";
+  /**
+   * 押せない理由で包む部品（GatedHint）が足す属性。中の <button> へ渡す（任意・足すだけ）。
+   * aria-disabled のときは押しても切り替わらない（フォーカスはできる・aria-describedby の理由が読み上げに出る）
+   */
+  className?: string;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
+  "aria-disabled"?: boolean | "true" | "false";
+  "aria-describedby"?: string;
 }) {
   const isControlled = controlled !== undefined;
   const [internal, setInternal] = useState(defaultChecked);
   const checked = isControlled ? controlled : internal;
 
-  function toggle() {
-    if (disabled) return;
+  const locked = ariaDisabled === true || ariaDisabled === "true";
+
+  function toggle(e: MouseEvent<HTMLButtonElement>) {
+    onClick?.(e);
+    if (disabled || locked || e.defaultPrevented) return;
     const next = !checked;
     if (!isControlled) setInternal(next);
     onChange?.(next);
@@ -41,8 +58,11 @@ export function ToggleSwitch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      className={variant === "bare" ? "bf-switch bf-switch--bare" : "bf-switch"}
+      aria-disabled={locked ? "true" : undefined}
+      aria-describedby={ariaDescribedBy || undefined}
+      className={[variant === "bare" ? "bf-switch bf-switch--bare" : "bf-switch", className].filter(Boolean).join(" ")}
       onClick={toggle}
+      onKeyDown={onKeyDown}
     >
       {name && <input type="hidden" name={name} value={checked ? "true" : "false"} />}
       {variant !== "bare" && (

@@ -81,6 +81,42 @@ export const jobReportDraftQuerySchema = z.object({ workDate: workDate.optional(
 /** 自分の行動ログの日（`GET /job-report/me/activity?workDate=`）。省くと今日の状態と同じ日。未来の日は口が断る。 */
 export const jobReportMyActivityQuerySchema = z.object({ workDate: workDate.optional() });
 
+/** 農園の作物（規則と値段は `@qaito/modules/job-report/pure` の `FARM_CROPS`）。 */
+export const farmCropKeySchema = z.enum(["turnip", "tomato", "carrot", "corn", "eggplant", "pumpkin", "strawberry"]);
+export type FarmCropKey = z.infer<typeof farmCropKeySchema>;
+
+/** 農園の水やり・収穫（`index` はマスの番号・0 始まり。レベルで開いていない番号は口が `invalid_tile` で断る）。 */
+export const farmTileSchema = z.object({ tile: z.number().int() });
+/** 水やり。`tile` だけ = そのマスに 1 回。`times` = そのマスに続けてやる回数。`max` = やれるだけ（`tile` を省くと、畑の育っているマス全部に）。
+ * どれも、実るまで・しずくが尽きるまでで止まる。`tile` も `max` も無い入力は口が断る */
+export const farmWaterSchema = z.object({ tile: z.number().int().optional(), times: z.number().int().min(1).max(100).optional(), max: z.boolean().optional() });
+/** 農園の種まき。 */
+export const farmPlantSchema = z.object({ tile: z.number().int(), crop: farmCropKeySchema });
+
+/** 期間の行動ログの幅の上限（`from` と `to` の日を含めた日数）。月の表示（前後の週を含む）と 2 か月の比べが入る。 */
+export const ACTIVITY_RANGE_MAX_DAYS = 62;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const epochDay = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+
+/** `from` から `to` までの全部の日（`YYYY-MM-DD`・両端を含む・順）。`from` が後なら空。 */
+export function activityRangeDates(from: string, to: string): string[] {
+  const dates: string[] = [];
+  for (let d = epochDay(from); d <= epochDay(to); d++) dates.push(new Date(d * DAY_MS).toISOString().slice(0, 10));
+  return dates;
+}
+
+/** 期間の形（`from` <= `to`・幅は上限まで）。「`to` は今日まで」は今日を知っている口の側で見る。 */
+const activityRangeSchema = z.object({ from: workDate, to: workDate }).superRefine(({ from, to }, ctx) => {
+  if (from > to) ctx.addIssue({ code: "custom", path: ["from"], message: "開始日は終了日より前にしてください" });
+  else if (epochDay(to) - epochDay(from) + 1 > ACTIVITY_RANGE_MAX_DAYS) {
+    ctx.addIssue({ code: "custom", path: ["to"], message: `期間は ${ACTIVITY_RANGE_MAX_DAYS} 日以内にしてください` });
+  }
+});
+
+/** 自分の期間の行動ログ（`GET /job-report/me/activity/trend?from=&to=`）。未来の日は口が断る。 */
+export const jobReportMyActivityTrendQuerySchema = activityRangeSchema;
+
 /** 報告の事業所のほかに投稿した事業所 1 つ。 */
 export interface JobReportPostFacility {
   id: string;
@@ -193,6 +229,19 @@ export interface JobReportMyActivity {
   truncated: boolean;
 }
 
+/** 期間の行動ログの 1 日。書き込みの無い日は `activity` が空。 */
+export interface JobReportMyActivityTrendDay {
+  workDate: string;
+  activity: JobReportActivityGroup[];
+}
+
+/** 本人の期間の行動ログ（`GET /job-report/me/activity/trend`）。`days` は `from` から `to` までの全部の日（順）。 */
+export interface JobReportMyActivityTrend {
+  from: string;
+  to: string;
+  days: JobReportMyActivityTrendDay[];
+}
+
 /** 退勤時の下書き。 */
 export interface JobReportEndDraft {
   workDate: string;
@@ -206,6 +255,9 @@ export interface JobReportEndDraft {
 
 /** `summarizeMyActivity` の入力。省くと今日（JST）。 */
 export const myActivitySummaryQuerySchema = z.object({ day: workDate.optional() });
+
+/** `summarizeMyActivityRange` の入力（業務日〔JST〕の期間・両端を含む）。 */
+export const myActivitySummaryRangeQuerySchema = activityRangeSchema;
 
 /**
  * 基盤 audit の、マイジョブ報告の報告 1 つの行動ログの口（port 越しだけ）の入力。報告から引いた人と業務日。
@@ -235,4 +287,59 @@ export interface MyActivitySummary {
   lines: MyActivitySummaryLine[];
   /** 材料（その日の新しいほうから 5,000 行）を超えて打ち切ったか。true なら画面は「ほか多数」 */
   truncated: boolean;
+}
+
+/** `summarizeMyActivityRange` の結果。`days` は `from` から `to` までの全部の日（順・書き込みの無い日は `lines` が空）。 */
+export interface MyActivitySummaryRange {
+  from: string;
+  to: string;
+  days: MyActivitySummary[];
+}
+
+/** 自分の区画の 1 マス。`waters` は作物が実るまでの水やりの回数（空きは 0）。 */
+export interface JobFarmTile {
+  index: number;
+  crop: FarmCropKey | null;
+  /** 収穫のあとに植える作物（null = 同じ作物） */
+  next: FarmCropKey | null;
+  water: number;
+  waters: number;
+  wateredToday: number;
+  ripe: boolean;
+}
+
+/** 自分の区画。`levelXp` は今のレベルの始まりの XP・`nextLevelXp` は次のレベルの始まりの XP（最後のレベルは null）。 */
+export interface JobFarmPlot {
+  points: number;
+  xp: number;
+  level: number;
+  levelXp: number;
+  nextLevelXp: number | null;
+  tileCount: number;
+  tiles: JobFarmTile[];
+  harvestTotal: number;
+  collection: Partial<Record<FarmCropKey, number>>;
+}
+
+/** 自分の農園（`GET /job-report/me/farm` と、遊ぶ口の戻り値）。`collectable` は今受け取れる点（null = 数え直していない。種まき・水やり・収穫の戻り）。 */
+export interface JobFarmMine {
+  today: string;
+  plot: JobFarmPlot;
+  collectable: number | null;
+}
+
+/** 事業所の農園の 1 人ぶん。出すのは名前・レベル・作物の姿だけ。 */
+export interface JobFarmNeighbor {
+  name: string;
+  isMe: boolean;
+  level: number;
+  tiles: { crop: FarmCropKey | null; stage: 0 | 1 | 2 | 3 | 4 }[];
+}
+
+/** 事業所の農園（`GET /job-report/farm`）。 */
+export interface JobFarmFacility {
+  facilityId: string | null;
+  plots: JobFarmNeighbor[];
+  /** 100 人で切れたか */
+  more: boolean;
 }

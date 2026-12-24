@@ -5,12 +5,13 @@ import type { ChartFrameProps, ChartReferenceLine, ChartRefTone } from "./chart-
 import {
   approxTextWidth,
   defaultFormatValue,
+  layoutCategoryLabels,
   makeYScale,
   niceTicks,
   refToneColor,
   slotColor,
 } from "./chart-utils";
-import { ChartEmpty, ChartShell, useMeasuredBox, type ChartTableModel } from "./ChartFrame";
+import { CategoryLabel, ChartEmpty, ChartShell, useMeasuredBox, type ChartTableModel } from "./ChartFrame";
 
 export type BarDatum = {
   label: string;
@@ -93,18 +94,18 @@ export function BarChart({
     const maxBar = 24 * scale;
 
     if (orientation === "horizontal") {
-      const labelW = Math.min(
-        box.w * 0.42,
-        data.reduce((m, d) => Math.max(m, approxTextWidth(d.label, fontPx)), 0) + 8 * scale,
+      const plotTop = padTop;
+      const plotBottom = box.h - padTop;
+      const band = (plotBottom - plotTop) / data.length;
+      const { lines: labelLines, width: labelW } = layoutCategoryLabels(
+        data.map((d) => d.label),
+        { boxWidth: box.w, band, fontPx, scale },
       );
       const valueLabelW = showValueLabels
         ? Math.max(...data.map((d) => approxTextWidth(formatValue(d.value), fontPx))) + 10 * scale
         : 6 * scale;
       const plotLeft = labelW;
       const plotRight = Math.max(plotLeft + 1, box.w - valueLabelW);
-      const plotTop = padTop;
-      const plotBottom = box.h - padTop;
-      const band = (plotBottom - plotTop) / data.length;
       const thickness = Math.min(maxBar, Math.max(4, band - gap * 2));
       const x = makeYScale(values, plotRight, plotLeft, {
         zeroBased: true,
@@ -179,14 +180,7 @@ export function BarChart({
                 onPointerLeave={() => setActive(null)}
                 opacity={active == null || active === i ? 1 : 0.55}
               >
-                <text
-                  className="bf-chart__tick"
-                  x={plotLeft - 6 * scale}
-                  y={cy + fontPx * 0.35}
-                  textAnchor="end"
-                >
-                  {d.label}
-                </text>
+                <CategoryLabel lines={labelLines[i]} x={plotLeft - 6 * scale} cy={cy} fontPx={fontPx} />
                 <rect
                   x={left}
                   y={cy - thickness / 2}

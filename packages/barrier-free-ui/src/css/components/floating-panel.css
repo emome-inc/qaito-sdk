@@ -1,0 +1,7 @@
+.bf-floating {
+  position: fixed !important;
+  inset: auto;
+  margin: 0;
+  z-index: 80;
+  color: var(--bf-fg);
+}

@@ -10,6 +10,8 @@ import type {
   AccessControlPermissionSet,
   CreateAccessControlChangePlanInput,
   ListAccessControlMembersQuery,
+  MyFacilitySelection,
+  SetMyFacilityInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -70,6 +72,14 @@ export function createAccessControlNamespace(tx: SdkTransport) {
       /** 権限を下げるだけの案を反映（上げる案は 403 + approval_url）POST /access-control/change-plans/:id/apply */
       apply: (id: string) =>
         tx.request<AccessControlChangePlan>("POST", `/access-control/change-plans/${pathParam(id, "id")}/apply`),
+    },
+    /** 本人の設定事業所（作業する事業所。ログインした本人だけ・管理者でなくてよい） */
+    myFacility: {
+      /** 今の設定事業所と選べる事業所 GET /access-control/my-facility */
+      get: () => tx.request<MyFacilitySelection>("GET", "/access-control/my-facility"),
+      /** 変える（選べる事業所だけ）PUT /access-control/my-facility */
+      set: (input: SetMyFacilityInput) =>
+        tx.request<SetMyFacilityInput>("PUT", "/access-control/my-facility", input),
     },
   };
 }

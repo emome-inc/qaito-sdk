@@ -3,6 +3,7 @@ import type {
   FormOutput,
   FormTemplate,
   ListFormOutputsQuery,
+  RenderEnvelopeRequest,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -21,6 +22,11 @@ export function createFormsNamespace(tx: SdkTransport) {
       /** GET /forms/outputs — 帳票の出力履歴（新しい順） */
       list: (params?: ListFormOutputsQuery) =>
         tx.request<FormOutput[]>("GET", `/forms/outputs${buildQueryString(params)}`),
+    },
+    envelopes: {
+      /** POST /forms/envelopes — 封筒の PDF（送る封筒・返信用封筒。宛名・差出人は本文で渡す） */
+      render: (input: RenderEnvelopeRequest): Promise<Blob> =>
+        tx.requestBlob("POST", "/forms/envelopes", input),
     },
   };
 }

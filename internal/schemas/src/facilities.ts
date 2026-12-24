@@ -1,27 +1,28 @@
+import { isOfficeNumber, normalizeOfficeNumber, OFFICE_NUMBER_MESSAGE } from "./office-number";
 import { z } from "zod";
 import { serviceTypeCodeOptions } from "./shared-options";
-import { normalizeKanaNameOrNull } from "./kana";
+import { SERVICE_TYPE_ROWS, findKaigoServiceType, isKaigoOrSogo } from "./regulatory";
+
+const KAIGO_SOGO_ROWS = SERVICE_TYPE_ROWS.filter(isKaigoOrSogo);
 
 export const serviceTypeLabelToCode: Record<string, string> = Object.fromEntries(
-  serviceTypeCodeOptions.map((o) => [o.label, o.value]),
+  KAIGO_SOGO_ROWS.map((r) => [r.name, r.code]),
 );
 
 export const serviceTypeCodeToLabel: Record<string, string> = Object.fromEntries(
-  serviceTypeCodeOptions.map((o) => [o.value, o.label]),
+  KAIGO_SOGO_ROWS.map((r) => [r.code, r.name]),
 );
 
 /**
  * フォーム送信値（日本語ラベル または 2 桁コード）を DB の service_type_code に変換する。
- * - 2 桁以下の文字列はコードとみなしてそのまま返す
+ * - 2 文字以下の文字列はコードとみなし、固定マスタ（介護保険・総合事業）にあればそのまま返す
  * - 日本語ラベルはコードに変換する
  * - 変換不能（未知のラベル/コード）は null を返す（呼び出し側で 400 を返すこと）
+ * 新しく選べるか（適用期間）はここでは見ない（選択肢は serviceTypeCodeOptions が今日の時点で絞る）。
  */
 export function toServiceTypeCode(value: string): string | null {
   if (!value) return null;
-  if (value.length <= 2) {
-    const known = serviceTypeCodeOptions.find((o) => o.value === value);
-    return known ? value : null;
-  }
+  if (value.length <= 2) return findKaigoServiceType(value) ? value : null;
   return serviceTypeLabelToCode[value] ?? null;
 }
 
@@ -41,18 +42,25 @@ export const serviceTypeOptions = serviceTypeCodeOptions.map((o) => ({
 
 export const serviceTypes = serviceTypeCodeOptions.map((o) => o.label) as unknown as readonly string[];
 
-export const OFFICE_NUMBER_MESSAGE = "事業所番号は 10 桁の数字で入力してください";
+export { OFFICE_NUMBER_MESSAGE };
 export const SERVICE_TYPE_CODE_MESSAGE = "サービス種別が不正です";
+/** 区分とサービス種別の組が制度の一覧に無い（障害福祉の区分で介護保険のコードを送った、など） */
+export const SERVICE_TYPE_PAIR_MESSAGE = "選んだ区分にこのサービス種別はありません";
+/** 今は新しく選べないサービス種別（廃止・新しい指定の停止・施行前）。保存済みの値はそのまま残せる */
+export const SERVICE_TYPE_NOT_SELECTABLE_MESSAGE = "このサービス種別は今は新しく選べません";
+
+/** 拠点の区分。service = 事業所（指定サービスを持つ）/ non_service = 本社・本部など（持たない）。名前は @qaito/vocabulary の FACILITIES_MESSAGES */
+export const FACILITY_SITE_KINDS = ["service", "non_service"] as const;
+export type FacilitySiteKind = (typeof FACILITY_SITE_KINDS)[number];
+
+/** 指定の別。standard = 通常 / minashi = みなし指定 / kyosei = 共生型 / kijun_gaito = 基準該当 */
+export const FACILITY_DESIGNATION_KINDS = ["standard", "minashi", "kyosei", "kijun_gaito"] as const;
+export type FacilityDesignationKind = (typeof FACILITY_DESIGNATION_KINDS)[number];
 
 export const officeNumberFieldSchema = z
   .string()
-  .transform((v) => {
-    const cleaned = v
-      .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
-      .replace(/[\s\-‐−–－ー]/g, "");
-    return cleaned === "" ? null : cleaned;
-  })
-  .refine((v) => v === null || /^[0-9]{10}$/.test(v), {
+  .transform((v) => normalizeOfficeNumber(v) || null)
+  .refine((v) => v === null || isOfficeNumber(v), {
     message: OFFICE_NUMBER_MESSAGE,
   });
 
@@ -82,98 +90,11 @@ export const createFacilitySchema = z.object({
   fax: z.string().optional(),
   memo: z.string().optional(),
   company_id: z.string().uuid().optional(),
+  site_kind: z.enum(FACILITY_SITE_KINDS).optional(),
+  capacity: z.union([z.literal(""), z.coerce.number().int().min(1).max(32767)]).optional(),
 });
 
 export const updateFacilitySchema = createFacilitySchema.partial();
-
-/** ミラー行のうち取込に使う項目（contracts/facility.master.json の response_fields 部分集合）。 */
-export type EefulFacilityMasterFields = {
-  id: number;
-  facility_code: string | null;
-  facility_name: string | null;
-  facility_kana: string | null;
-  service_type: string | null;
-  prefecture_name: string | null;
-  city_name: string | null;
-  address: string | null;
-  address_detail: string | null;
-  phone_number: string | null;
-  fax_number: string | null;
-  max_capacity: string | null;
-};
-
-/** 取込で facility.facilities に流し込む値（キーは Web フォームの input name = snake_case）。 */
-export type FacilityAutofillFields = {
-  name: string;
-  name_kana: string | null;
-  /** 10 桁の事業所番号のみ採用（facility.facilities の CHECK 制約 facilities_office_number_10digit） */
-  office_number: string | null;
-  service_category: "kaigo_hoken";
-  /** 和文サービス種別名から 2 桁コードに解決できた場合のみ（未知は null） */
-  service_type_code: string | null;
-  prefecture: string | null;
-  city: string | null;
-  /** address から都道府県・市区町村の接頭辞を除いた番地以降（+ address_detail） */
-  address_line: string | null;
-  phone: string | null;
-  fax: string | null;
-  /** 「32」「10人」→ 数値。EEFUL 側の 0 / 空 は「不明」として null */
-  capacity: number | null;
-  eeful_facility_id: number;
-};
-
-function cleanValue(value: string | null | undefined): string | null {
-  if (value == null) return null;
-  const t = value.trim();
-  if (t === "" || t === "NULL" || t === "null") return null;
-  return t;
-}
-
-/** 先頭が prefix と一致する場合だけ取り除く（重複した住所表記の圧縮）。 */
-function stripPrefix(value: string, prefix: string | null): string {
-  if (!prefix) return value;
-  return value.startsWith(prefix) ? value.slice(prefix.length) : value;
-}
-
-function parseCapacity(raw: string | null): number | null {
-  if (!raw) return null;
-  const m = raw.trim().match(/^(\d+)/);
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (!Number.isFinite(n) || n <= 0 || n > 32767) return null;
-  return n;
-}
-
-export function mapEefulMasterToFacilityFields(
-  master: EefulFacilityMasterFields,
-): FacilityAutofillFields {
-  const prefecture = cleanValue(master.prefecture_name);
-  const city = cleanValue(master.city_name);
-
-  const rawAddress = cleanValue(master.address) ?? "";
-  const withoutPref = stripPrefix(rawAddress, prefecture);
-  const withoutCity = stripPrefix(withoutPref, city).trim();
-  const detail = cleanValue(master.address_detail) ?? "";
-  const addressLine = [withoutCity, detail].filter(Boolean).join(" ").trim();
-
-  const code = cleanValue(master.facility_code) ?? "";
-  const serviceType = cleanValue(master.service_type);
-
-  return {
-    name: cleanValue(master.facility_name) ?? "",
-    name_kana: normalizeKanaNameOrNull(cleanValue(master.facility_kana)),
-    office_number: /^[0-9]{10}$/.test(code) ? code : null,
-    service_category: "kaigo_hoken",
-    service_type_code: serviceType ? toServiceTypeCode(serviceType) : null,
-    prefecture,
-    city,
-    address_line: addressLine || null,
-    phone: cleanValue(master.phone_number),
-    fax: cleanValue(master.fax_number),
-    capacity: parseCapacity(cleanValue(master.max_capacity)),
-    eeful_facility_id: master.id,
-  };
-}
 
 export const EEFUL_OVERLAY_FIELDS = [
   "facility_name",
@@ -196,60 +117,6 @@ export const EEFUL_OVERLAY_FIELDS = [
 
 export type EefulOverlayField = (typeof EEFUL_OVERLAY_FIELDS)[number];
 
-/** 上書き可能な列のうち数値型のもの（それ以外は text）。 */
-export const EEFUL_OVERLAY_NUMERIC_FIELDS = ["latitude", "longitude"] as const;
-
-/** 画面の入力ラベル（バリアフリーUI の Field label）。内部用語（EEFUL/overlay）を出さない。 */
-export const EEFUL_OVERLAY_FIELD_LABELS: Record<EefulOverlayField, string> = {
-  facility_name: "事業所名",
-  facility_kana: "事業所名カナ",
-  service_type: "サービス種別",
-  prefecture_name: "都道府県",
-  city_name: "市区町村",
-  address: "住所",
-  address_detail: "建物名・部屋番号",
-  phone_number: "電話番号",
-  fax_number: "FAX番号",
-  operator_name: "運営法人",
-  available_days: "営業日",
-  available_days_detail: "営業日の補足",
-  max_capacity: "定員",
-  url: "ホームページ",
-  latitude: "緯度",
-  longitude: "経度",
-};
-
-/**
- * 補正の保存入力。
- *
- * **空文字は「上書き解除」**（= その列を NULL に戻して全国データの値に戻す）。
- * 未指定（キー無し）も同じく上書きなしとして扱う。
- */
-export const eefulOverlayUpsertSchema = z.object({
-  eeful_facility_id: z.coerce.number().int().positive(),
-  facility_name: z.string().max(200).optional(),
-  facility_kana: z.string().max(200).optional(),
-  service_type: z.string().max(100).optional(),
-  prefecture_name: z.string().max(20).optional(),
-  city_name: z.string().max(50).optional(),
-  address: z.string().max(500).optional(),
-  address_detail: z.string().max(200).optional(),
-  phone_number: z.string().max(30).optional(),
-  fax_number: z.string().max(30).optional(),
-  operator_name: z.string().max(200).optional(),
-  available_days: z.string().max(200).optional(),
-  available_days_detail: z.string().max(500).optional(),
-  max_capacity: z.string().max(50).optional(),
-  url: z.string().max(500).optional(),
-  latitude: z.string().max(30).optional(),
-  longitude: z.string().max(30).optional(),
-  /** 修正理由（任意）。将来の審査で使う */
-  note: z.string().max(500).optional(),
-});
-
-export type EefulOverlayUpsertInput = z.infer<typeof eefulOverlayUpsertSchema>;
-
-/** overlay 行が持つ上書き値（DB 列名 = snake_case）。NULL/未指定は「上書きしない」。 */
 export type EefulOverlayValues = Partial<
   Record<EefulOverlayField, string | number | null | undefined>
 >;

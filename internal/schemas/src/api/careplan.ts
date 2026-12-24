@@ -344,7 +344,10 @@ export const careplanOcrAnalyzeApiSchema = z.object({
 /** POST /care-plan/plans/generate-draft リクエストボディ（利用者情報・アセスメントから素案を作る） */
 export const generateCareplanDraftApiSchema = z.object({
   client_id: z.string().uuid(),
+  /** 通所などのアセスメント（client.assessments） */
   assessment_id: z.string().uuid().optional(),
+  /** 居宅のアセスメント（client.kyotaku_assessments）の回。省くといちばん新しい回 */
+  kyotaku_assessment_id: z.string().uuid().optional(),
 });
 
 export type CareplanOcrAnalyzeApi = z.infer<typeof careplanOcrAnalyzeApiSchema>;
@@ -352,7 +355,14 @@ export type GenerateCareplanDraftApi = z.infer<typeof generateCareplanDraftApiSc
 
 export const kyotakuHomeCountsQuerySchema = z.object({
   view: z.enum(["mine", "all"]).optional(),
+  facility_id: z.string().uuid().optional(),
 });
+export const kyotakuMonthJudgementsQuerySchema = z.object({
+  facility_id: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  client_id: z.string().uuid().optional(),
+});
+export type KyotakuMonthJudgementsQuery = z.infer<typeof kyotakuMonthJudgementsQuerySchema>;
 export type KyotakuHomeCountsQuery = z.infer<typeof kyotakuHomeCountsQuerySchema>;
 
 /**

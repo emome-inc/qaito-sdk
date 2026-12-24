@@ -25,10 +25,13 @@ export const setVisitInsuranceOverrideApiSchema = z
   .object({
     insurance: z.enum(VISIT_INSURANCE_VALUES).nullable(),
     reason: z.string().trim().max(VISIT_INSURANCE_OVERRIDE_REASON_MAX).nullish(),
-  })
-  .refine((v) => v.insurance === null || (typeof v.reason === "string" && v.reason.length > 0), {
-    path: ["reason"],
   });
+export const alignVisitInsuranceApiSchema = z.object({
+  facilityId: z.string().uuid(),
+  month: monthSchema,
+});
+export type AlignVisitInsuranceInput = z.infer<typeof alignVisitInsuranceApiSchema>;
+
 export type SetVisitInsuranceOverrideInput = z.infer<typeof setVisitInsuranceOverrideApiSchema>;
 
 /** `GET /schedule/iryo-confirmations?facilityId&month` のクエリ。 */

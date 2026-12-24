@@ -6,12 +6,15 @@ export const listNursingVisitRecordStatusesQuerySchema = z.object({
   from: z.string().date(),
   to: z.string().date(),
   staffId: z.string().uuid().optional(),
+  includeUpcoming: z.union([z.boolean(), z.enum(["true", "false"]).transform(value => value === "true")]).optional(),
   status: z.enum(["all", "missing", "draft", "recorded", "unprovided"]).default("all"),
 });
 
 export type ListNursingVisitRecordStatusesQuery = z.infer<typeof listNursingVisitRecordStatusesQuerySchema>;
 
 export type NursingVisitRecordStatus = {
+  /** 予定の終了時刻がまだ来ていない訪問。 */
+  upcoming: boolean;
   recordingStatus?: "stored" | "transcribing" | "drafting" | "done" | "failed" | null;
   visitId: string;
   recordId: string | null;

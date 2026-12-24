@@ -4,6 +4,7 @@ export function StickyActionBar({
   status,
   result,
   placement = "bottom",
+  overlay = false,
   label = "保存の操作",
   children,
 }: {
@@ -13,13 +14,16 @@ export function StickyActionBar({
   result?: ReactNode;
   /** 置き方（既定 = 下に張り付く横の並び・"flag" = 本文の右の端の縦の旗） */
   placement?: "bottom" | "flag";
+  /** 旗を本文の上に重ねる（札の幅の余白を本文の右に空けない）。どの画面にも出る補助の旗だけに使う。既定は空ける。
+   * 旗にならない幅では、下に張り付けずページの最後に置く */
+  overlay?: boolean;
   /** 領域の読み上げ名 */
   label?: string;
   /** 操作（旗では FlagTab・下の並びでは Button も可）。旗では上から並ぶ（いちばん下が主の操作）。札の名前は 4 字まで */
   children: ReactNode;
 }) {
   return (
-    <div className={`bf-sticky-actions${placement === "flag" ? " bf-sticky-actions--flag" : ""}`} role="region" aria-label={label}>
+    <div className={`bf-sticky-actions${placement === "flag" ? " bf-sticky-actions--flag" : ""}`} data-overlay={overlay ? "" : undefined} role="region" aria-label={label}>
       {status !== undefined && <div className="bf-sticky-actions__status">{status}</div>}
       <div className="bf-sticky-actions__actions">{children}</div>
       <div className="bf-sticky-actions__result" aria-live="polite">

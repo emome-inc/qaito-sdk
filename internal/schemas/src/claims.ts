@@ -1,11 +1,15 @@
 import { iryoKohiRuleInputShape } from "./iryo-kohi-rule";
+import { isOfficeNumber } from "./office-number";
 import { isJpHoliday } from "./jp-holidays";
 import { z } from "zod";
-import { medicalDeductionClassValues, shoguKaizenTierValues } from "./claims-masters";
+import { medicalDeductionClassValues } from "./claims-masters";
 import { recordFacilityIdField } from "./api/record-facility";
 import { jstToday } from "./jst";
 import { ocrExtraPartsSchema } from "./ocr-images";
+import { serviceKindOfCode } from "./regulatory";
 import { isNursingServiceType } from "./shared-options";
+import { SHOGAI_SEIKATSU_KAIGO, shogaiFilingGroups, shogaiFilingInfo, type ShogaiFilingInfo } from "./shogai-filings";
+import { SHOGU_EXCLUSIVE_SET, shoguFilingGroups, shoguFilingGroupsFor, shoguFilingInfo } from "./shogu-filings";
 
 export const statementStatuses = [
   "draft",
@@ -100,8 +104,8 @@ export type DesignationKind = (typeof designationKinds)[number];
 export const regionGradeOverrides = ["1", "2", "3", "4", "5", "6", "7", "other"] as const;
 export type RegionGradeOverride = (typeof regionGradeOverrides)[number];
 
-/** user_invoice_lines.kind（U2/U3/U4 の 3 系統行） */
-export const userInvoiceLineKinds = ["insurance_copay", "over_limit", "self_pay"] as const;
+/** user_invoice_lines.kind（U2/U3/U4 の 3 系統行と、障害福祉サービスの利用者負担） */
+export const userInvoiceLineKinds = ["insurance_copay", "over_limit", "self_pay", "disability_copay"] as const;
 export type UserInvoiceLineKind = (typeof userInvoiceLineKinds)[number];
 
 /** user_invoice_lines.tax_class */
@@ -151,6 +155,9 @@ export const additionGroups = [
   "oral_nutrition_screening_2",
   "kagaku_kaigo_suishin",
   "life_function_link",
+  "life_function_link_2",
+  "extension",
+  "kansen_saigai_3pct",
   "ittaiteki_service",
   "kango_emergency_1",
   "kango_emergency_2",
@@ -169,6 +176,8 @@ export const additionGroups = [
   "kyotaku_tokutei_3",
   "kyotaku_tokutei_a",
   "kyotaku_iryo_kaigo_renkei",
+  "kyotaku_base_2",
+  "kyotaku_terminal",
 ] as const;
 export type AdditionGroup = (typeof additionGroups)[number];
 
@@ -224,53 +233,68 @@ const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInf
   kobetsu_kunren_2: { label: "個別機能訓練加算(Ⅱ)", itemCodesByServiceType: { "15": ["155052"], "78": ["785052"] } },
   service_taisei_kyoka_1: {
     label: "サービス提供体制強化加算(Ⅰ)",
-    itemCodesByServiceType: { "13": ["136103"], "63": ["636102"], "15": ["156099"], "78": ["786099"], "16": ["166099"] },
+    itemCodesByServiceType: { "13": ["136103"], "63": ["636102"], "15": ["156099"], "78": ["786099"], "16": ["166099"], "A6": ["A66011", "A66012"] },
   },
   service_taisei_kyoka_2: {
     label: "サービス提供体制強化加算(Ⅱ)",
-    itemCodesByServiceType: { "13": ["136101"], "63": ["636101"], "15": ["156100"], "78": ["786100"], "16": ["166100"] },
+    itemCodesByServiceType: { "13": ["136101"], "63": ["636101"], "15": ["156100"], "78": ["786100"], "16": ["166100"], "A6": ["A66107", "A66108"] },
   },
   service_taisei_kyoka_3: {
     label: "サービス提供体制強化加算(Ⅲ)",
-    itemCodesByServiceType: { "15": ["156102"], "78": ["786102"], "16": ["166102"] },
+    itemCodesByServiceType: { "15": ["156102"], "78": ["786102"], "16": ["166102"], "A6": ["A66103", "A66104"] },
   },
   dementia_care: { label: "認知症加算", itemCodesByServiceType: { "15": ["155305"], "78": ["785305"] } },
-  young_dementia: { label: "若年性認知症利用者受入加算", itemCodesByServiceType: { "15": ["156109"], "78": ["786109"] } },
+  young_dementia: { label: "若年性認知症利用者受入加算", itemCodesByServiceType: { "15": ["156109"], "78": ["786109"], "A6": ["A66109"] } },
   adl_maintenance_1: { label: "ADL維持等加算(Ⅰ)", itemCodesByServiceType: { "15": ["156338"], "78": ["786338"] } },
   adl_maintenance_2: { label: "ADL維持等加算(Ⅱ)", itemCodesByServiceType: { "15": ["156339"], "78": ["786339"] } },
   nutrition_assessment: {
     label: "栄養アセスメント加算",
-    itemCodesByServiceType: { "15": ["156116"], "78": ["786116"], "16": ["166116"], "66": ["666116"] },
+    itemCodesByServiceType: { "15": ["156116"], "78": ["786116"], "16": ["166116"], "66": ["666116"], "A6": ["A66116"] },
   },
   nutrition_improvement: {
     label: "栄養改善加算",
-    itemCodesByServiceType: { "15": ["155605"], "78": ["785605"], "16": ["165605"], "66": ["665003"] },
+    itemCodesByServiceType: { "15": ["155605"], "78": ["785605"], "16": ["165605"], "66": ["665003"], "A6": ["A65003"] },
   },
   oral_function_1: {
     label: "口腔機能向上加算(Ⅰ)",
-    itemCodesByServiceType: { "15": ["155606"], "78": ["785606"], "16": ["165606"], "66": ["665004"] },
+    itemCodesByServiceType: { "15": ["155606"], "78": ["785606"], "16": ["165606"], "66": ["665004"], "A6": ["A65004"] },
   },
   oral_function_2: {
     label: "口腔機能向上加算(Ⅱ)",
-    itemCodesByServiceType: { "15": ["155608"], "78": ["785608"], "66": ["665010"] },
+    itemCodesByServiceType: { "15": ["155608"], "78": ["785608"], "66": ["665010"], "A6": ["A65011"] },
   },
   oral_nutrition_screening_1: {
     label: "口腔・栄養スクリーニング加算(Ⅰ)",
-    itemCodesByServiceType: { "15": ["156202"], "16": ["166202"], "66": ["666202"] },
+    itemCodesByServiceType: { "15": ["156202"], "16": ["166202"], "66": ["666202"], "78": ["786202"], "A6": ["A66200"] },
   },
   oral_nutrition_screening_2: {
     label: "口腔・栄養スクリーニング加算(Ⅱ)",
-    itemCodesByServiceType: { "15": ["156201"], "16": ["166201"], "66": ["666201"] },
+    itemCodesByServiceType: { "15": ["156201"], "16": ["166201"], "66": ["666201"], "78": ["786201"], "A6": ["A66201"] },
   },
   kagaku_kaigo_suishin: {
     label: "科学的介護推進体制加算",
-    itemCodesByServiceType: { "15": ["156361"], "78": ["786361"], "16": ["166361"], "66": ["666361"] },
+    itemCodesByServiceType: { "15": ["156361"], "78": ["786361"], "16": ["166361"], "66": ["666361"], "A6": ["A66311"] },
+  },
+  extension: {
+    label: "延長加算",
+    itemCodesByServiceType: { "15": ["156601", "156602", "156603", "156604", "156605"], "78": ["786601", "786602", "786603", "786604", "786605"] },
+  },
+  kansen_saigai_3pct: {
+    label: "感染症・災害の3%加算",
+    filingDescription: "感染症や災害（厚生労働省が事務連絡で知らせたもの）で、月の利用延人員数が前年度の月平均より 5% 以上減ったときの届出です。算定できるのは 3 か月までです。延長が認められたときは、いまの届出を終わらせて、延長の分を新しく登録します。5% 以上減っていない月があれば、その翌月で終わらせます。",
+    itemCodesByServiceType: { "15": ["156600"], "78": ["786600"] },
   },
   life_function_link: {
-    label: "生活機能向上連携加算",
-    itemCodesByServiceType: { "15": ["154001", "154002", "154003"], "78": ["784001", "784002", "784003"] },
+    exclusiveSet: "life_function_link",
+    label: "生活機能向上連携加算(Ⅰ)",
+    itemCodesByServiceType: { "15": ["154001"], "78": ["784001"], "A6": ["A64001"] },
   },
-  ittaiteki_service: { label: "一体的サービス提供加算", itemCodesByServiceType: { "66": ["666360"] } },
+  life_function_link_2: {
+    exclusiveSet: "life_function_link",
+    label: "生活機能向上連携加算(Ⅱ)",
+    itemCodesByServiceType: { "15": ["154002", "154003"], "78": ["784002", "784003"], "A6": ["A64002"] },
+  },
+  ittaiteki_service: { label: "一体的サービス提供加算", itemCodesByServiceType: { "66": ["666360"], "A6": ["A66310"] } },
   kango_emergency_1: { exclusiveSet: "kango_emergency", label: "緊急時（介護予防）訪問看護加算(Ⅰ)", filingDescription: "介護保険の24時間の連絡・緊急対応の体制です。利用者への算定には別途同意・契約等の条件が必要です。医療保険の24時間対応体制加算とは別です。", itemCodesByServiceType: { "13": ["133001"], "63": ["633001"] } },
   kango_emergency_2: { exclusiveSet: "kango_emergency", label: "緊急時（介護予防）訪問看護加算(Ⅱ)", filingDescription: "介護保険の24時間の連絡・緊急対応の体制です。利用者への算定には別途同意・契約等の条件が必要です。医療保険の24時間対応体制加算とは別です。", itemCodesByServiceType: { "13": ["133100"], "63": ["633100"] } },
   kango_special_management: { label: "特別管理体制（特別管理加算Ⅰ・Ⅱ）", filingDescription: "介護保険の特別管理加算Ⅰ・Ⅱに共通する事業所の体制です。Ⅰ・Ⅱは利用者の状態で判定し、同じ体制を区分ごとに重複登録しません。", itemCodesByServiceType: { "13": ["134000", "134001"], "63": ["634000", "634001"] } },
@@ -312,6 +336,18 @@ const ADDITION_GROUP_CATALOG_SOURCE: Record<AdditionGroup, Omit<AdditionGroupInf
     filingDescription: "前々年度 3 月〜前年度 2 月に、退院・退所で病院等と連携した回数が 35 回以上・ターミナルケアマネジメント加算の算定が 15 回以上で、特定事業所加算(Ⅰ)〜(Ⅲ)を算定している事業所です。実績は加算の表で数えて見せます。",
     itemCodesByServiceType: { "43": ["434005"] },
   },
+  kyotaku_base_2: {
+    label: "居宅介護支援費(Ⅱ)（居宅介護支援）",
+    filingDescription: "ケアプランデータ連携システムを使い、事務職員を置いている事業所の届出です。",
+    itemCodesByServiceType: {},
+    filingOnlyServiceTypes: ["43"],
+  },
+  kyotaku_terminal: {
+    label: "ターミナルケアマネジメント加算（居宅介護支援）",
+    filingDescription: "24 時間連絡がとれ、必要なときに居宅介護支援を行える体制の届出です。利用者ごとの算定は別に確かめます。",
+    itemCodesByServiceType: {},
+    filingOnlyServiceTypes: ["43"],
+  },
 };
 
 /** 種別軸の宣言から和集合（`itemCodes`）を機械生成する（カタログ内での二重管理を作らない）。 */
@@ -331,7 +367,7 @@ export const ADDITION_GROUP_CATALOG: Record<AdditionGroup, AdditionGroupInfo> = 
 
 /** DB 由来の string を安全にラベル変換（未知値はそのまま返す）。 */
 export function additionGroupLabel(slug: string): string {
-  return (ADDITION_GROUP_CATALOG as Record<string, AdditionGroupInfo | undefined>)[slug]?.label ?? slug;
+  return (ADDITION_GROUP_CATALOG as Record<string, AdditionGroupInfo | undefined>)[slug]?.label ?? shogaiFilingInfo(slug)?.label ?? shoguFilingInfo(slug)?.label ?? slug;
 }
 
 /** 提供年月・請求年月（'YYYY-MM'）。DB は day=01 の date 列だが入力は月粒度で受ける */
@@ -340,6 +376,251 @@ export const yearMonthSchema = z
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "YYYY-MM 形式で入力してください");
 
 export const claimsFacilityMonthQuerySchema = z.object({ year_month: yearMonthSchema });
+
+export const claimsAdditionGapsQuerySchema = z.object({
+  year_month: yearMonthSchema,
+  service_type_code: z.string().regex(/^[0-9A-Z]{2}$/),
+});
+export type ClaimsAdditionGapsQuery = z.infer<typeof claimsAdditionGapsQuerySchema>;
+/** ok = その月の明細に、その加算の行が 1 行でもある / ng = 明細はあるが 0 行 / not_computed = その月の明細がまだ無い */
+export type ClaimsAdditionGapStatus = "ok" | "ng" | "not_computed";
+/**
+ * 加算が付かなかった理由の種類（請求の計算が、加算ごとに残した指摘から引く）。
+ * 言い方は `@qaito/vocabulary` が持つ（画面に rule_id を出さない）
+ */
+export type ClaimsAdditionReasonKind =
+  /** 条件はそろっているが、届出が無い */
+  | "not_filed"
+  /** 実施の記録が無い・足りない項目がある */
+  | "record_missing"
+  /** 記録はあるが、計画書が無い */
+  | "plan_missing"
+  /** 記録はあるが、実施者・内容・情報の提供が要件に合わない */
+  | "requirement_not_met"
+  /** LIFE の提出の記録が無い */
+  | "life_not_submitted"
+  /** 同時に取れないほかの加算を算定した */
+  | "exclusive"
+  /** ほかの加算との重なりで、下の区分にしたか、算定しなかった */
+  | "downgraded"
+  /** 宿泊した日とその翌日のため、その日は付けない */
+  | "overnight_stay";
+export type ClaimsAdditionReason = {
+  rule_id: string;
+  kind: ClaimsAdditionReasonKind;
+  /** その理由に当たった利用者の数（同じ人は 1 回） */
+  client_count: number;
+};
+export type ClaimsAdditionGap = {
+  /** 固定マスタの加算のキー（事業所管理の加算の表の行と同じ） */
+  addition_group_key: string;
+  status: ClaimsAdditionGapStatus;
+  /** ほかの加算と同時に取れずに落とした・区分を落としたときの、請求の指摘の rule_id（I-EXCL-*・I-TIER-*） */
+  dropped_by: string[];
+  /** 付かなかった理由と人数。付いた人がいる加算（ok）でも、付かなかった人がいれば入る */
+  reasons: ClaimsAdditionReason[];
+};
+/** その月の明細に付いた減算（減算ごとの人数と単位数） */
+export type ClaimsBilledSubtraction = {
+  /** 固定マスタの減算のキー */
+  addition_group_key: string;
+  /**
+   * billed = 付いた人がいる / not_billed = 計算した結果 0 人 / not_computed = その月・その種類の明細がまだ無い（0 人ではない） /
+   * unsupported = この口では分からない（通所介護・地域密着型通所介護・総合事業の通所型のほかの種類）
+   */
+  status: "billed" | "not_billed" | "not_computed" | "unsupported";
+  /** 付いた利用者の数（同じ人は 1 回）。分からないときは null */
+  client_count: number | null;
+  /** 減った単位数の合計（マイナス）。基本のコードに減算が含まれるもの（定員超過・人員欠如・2〜3 時間）と、分からないときは null */
+  total_units: number | null;
+};
+export type ClaimsAdditionGaps = {
+  facility_id: string;
+  service_type_code: string;
+  year_month: string;
+  reasons_supported: boolean;
+  items: ClaimsAdditionGap[];
+  subtractions: ClaimsBilledSubtraction[];
+};
+
+/** 月の実績のまとめの、指定の種類 1 つ分 */
+export type ClaimsFacilityMonthService = {
+  service_type_code: string;
+  /** addition には処遇改善などの率の行も入る。subtraction はマイナス */
+  units: { base: number; addition: number; subtraction: number; total: number };
+  /** 提供時間の区分ごとの基本（短い順）。区分を持たない基本は time_band が null */
+  time_bands: { time_band: string | null; clients: number; count: number; units: number }[];
+  /** 訪問看護（13・63）の基本を、職種と所要時間の区分ごとにまとめたもの（看護師 → 准看護師 → リハ職・短い順）。リハ職の count は 20 分ごとの回数。ほかの種類は空 */
+  visit_bases: { staff: "nurse" | "jun_nurse" | "pt_ot_st"; min_minutes: number; max_minutes: number | null; clients: number; count: number; units: number }[];
+  /** 基本の単位数に加算が入っているもの（訪問看護の夜間・早朝・深夜、複数名、長時間）。増えた単位数は明細から分からない。ほかの種類は空 */
+  in_base_additions: { key: string; name: string; clients: number; count: number }[];
+  additions: { code: string; name: string; clients: number; count: number; units: number }[];
+  /** 基本の単位数に減算が入っているもの（定員超過・人員欠如・2〜3 時間、訪問看護の虐待防止・業務継続）は人数だけで、code・count・units が null */
+  subtractions: { code: string | null; name: string; clients: number; count: number | null; units: number | null }[];
+};
+/** 計算に入っていない理由（1 人に 1 つ）。not_delivered = 居宅が利用票を未交付 / no_sheet = 提供票が無い / unconfirmed = 提供票が未確定 / confirmed_no_records = 確定したが訪問の記録が無い / not_calculated = 確定したが明細書が無い */
+export type ClaimsMonthNotComputedReason = "not_delivered" | "no_sheet" | "unconfirmed" | "confirmed_no_records" | "not_calculated";
+/** 計算に入っていない人。people は利用者を読む権限が無ければ null（人数だけ） */
+export type ClaimsFacilityMonthNotComputed = {
+  clients: number;
+  /** 理由ごと。人数の合計は clients と同じ */
+  reasons: { reason: ClaimsMonthNotComputedReason; clients: number; people: { client_id: string; name: string }[] | null }[];
+  /** 確定の前のチェックで出る直す事（1 人が複数に入る・計算に入らない理由ではない）。text はそのまま出す文。利用者か事業所を読む権限が無ければ null */
+  fixes: { rule_id: string; severity: "error" | "warning"; text: string; clients: number; people: { client_id: string; name: string }[] | null }[] | null;
+};
+/** GET /claims/facilities/:facilityId/month-actuals?year_month=（月の実績のまとめ・事業所 × 提供月） */
+export type ClaimsFacilityMonthActuals = {
+  facility_id: string;
+  year_month: string;
+  /** 利用した人の数（通所は出席、訪問看護は実施済みの介護保険の訪問。医療保険の訪問は数えない）。利用予定を読む権限が無ければ null */
+  clients: number | null;
+  /** のべ利用日数（人 × 日）。利用予定を読む権限が無ければ null */
+  attended_days: number | null;
+  /** 訪問の回数（訪問看護だけ・実施済みの介護保険の訪問）。ほかの種類と、利用予定を読む権限が無い人は null */
+  visits: number | null;
+  /** 明細書の結果。その月の明細書が 1 件も無ければ null（0 ではない） */
+  billing: {
+    /** 明細書のある人の数（計算が一部の人だけの月は clients より少ない） */
+    computed_clients: number;
+    total_units: number;
+    /** 区分支給限度額を超えた単位数と人数 */
+    over_limit_units: number;
+    over_limit_clients: number;
+    insurance_claim_yen: number;
+    /** 公費の請求額（法別の合計）と、公費のある人の数 */
+    kohi_claim_yen: number;
+    kohi_clients: number;
+    copay_yen: number;
+    /** 保険請求額 + 公費 + 利用者負担 */
+    total_yen: number;
+    /** 指定の種類ごと（種類のコードの順） */
+    services: ClaimsFacilityMonthService[];
+    /** 提供票で請求しない種類の事業所と、事業所を読む権限が無い人は null */
+    not_computed: ClaimsFacilityMonthNotComputed | null;
+  } | null;
+};
+
+/** 突き合わせ（記録 → 提供票 → 明細書）で比べる項目。records_sheets = 記録と確定した提供票、sheets_statements = 確定した提供票と明細書 */
+export type ClaimsMonthReconciliationCheckKey = "records_sheets_clients" | "records_sheets_days" | "sheets_statements_clients" | "sheets_statements_units";
+/** match = 1 人ずつ見ても合う / differ = 違う人が 1 人でもいる（合計が同じでも） / unknown = 比べられない */
+export type ClaimsMonthReconciliationStatus = "match" | "differ" | "unknown";
+/**
+ * 違いの種類と、people の left / right。
+ * - no_sheet: 記録に居るが、確定した提供票が無い（left = 記録の日数・right = null）
+ * - no_statement: 提供票は確定したが、明細書が無い（left = 提供票の単位数〔分からなければ null〕・right = null）
+ * - no_confirmed_sheet: 明細書はあるが、確定した提供票が無い（left = null・right = 明細書の単位数の合計）
+ * - days: 記録と提供票で利用日が違う（left = 記録の日数・right = 提供票の日数）
+ * - record_content: 日数は合うが、計算のときに提供票と記録の中身が違った（left・right とも null・中身は finding_text）
+ * - units: 提供票と明細書の単位数が違う（left = 提供票・right = 明細書の、提供票に載る分）
+ */
+export type ClaimsMonthReconciliationDifferenceKind = "no_sheet" | "no_statement" | "no_confirmed_sheet" | "days" | "record_content" | "units";
+/** GET /claims/facilities/:facilityId/month-reconciliation?year_month=（月の突き合わせ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityMonthReconciliation = {
+  facility_id: string;
+  year_month: string;
+  /** 提供票で請求する種類の事業所か。false なら、下の値は null か空 */
+  provision_billed: boolean;
+  /** 下の checks のまとめ。1 つでも differ なら differ、無くて unknown があれば unknown */
+  overall: ClaimsMonthReconciliationStatus;
+  /** 記録（人とのべ日数）。通所介護（出席）と訪問看護（実施済みの介護保険の訪問）だけ。visits は訪問看護だけの訪問の回数で、比べない（通所は null）。利用予定を読む権限が無ければ null */
+  records: { clients: number; days: number; visits: number | null } | null;
+  /** 実績を確定した提供票。units は比べる人の分（not_compared の人を含まない） */
+  sheets: { clients: number; days: number; units: number } | null;
+  /** 明細書。まだ計算していなければ null。units = sheet_units + statement_only_units + not_compared.statement_units */
+  statements: {
+    clients: number;
+    units: number;
+    /** 提供票に載る分（日ごとのサービスコード）。sheets.units と比べる */
+    sheet_units: number;
+    /** 提供票に載らない分（月ごとの加算など）。内訳は statement_only */
+    statement_only_units: number;
+    insurance_claim_yen: number;
+    kohi_claim_yen: number;
+    copay_yen: number;
+    total_yen: number;
+  } | null;
+  statement_only: { code: string; name: string; clients: number; units: number }[];
+  /** 単位数を比べない人（総合事業は月ごとの単位で提供票の回数と形が違う・提供票の行に単位数が入っていない）。いなければ null */
+  not_compared: { clients: number; statement_units: number } | null;
+  /** 比べる値が無いときは left / right が null */
+  checks: { key: ClaimsMonthReconciliationCheckKey; left: number | null; right: number | null; status: ClaimsMonthReconciliationStatus }[];
+  /** 違う人。いない種類は出さない。people は利用者を読む権限が無ければ null（人数だけ） */
+  differences: {
+    kind: ClaimsMonthReconciliationDifferenceKind;
+    clients: number;
+    people: {
+      client_id: string;
+      name: string;
+      statement_id: string | null;
+      left: number | null;
+      right: number | null;
+      /** 今ある判定で分かる理由。recalculate = 計算のあとで提供票の確定が変わった。分からなければ null */
+      reason: ClaimsMonthNotComputedReason | "recalculate" | null;
+      /** 計算か確定のときに明細書に付いた「提供票と記録が違う」の文。無ければ null */
+      finding_text: string | null;
+    }[] | null;
+  }[];
+};
+
+/** 医療保険の月の突き合わせで比べる組。lines_receipts_yen = 明細の行の合計と、明細の合計の額 */
+export type ClaimsIryoMonthCheckKey =
+  | "records_confirmed_clients"
+  | "records_confirmed_visits"
+  | "confirmed_receipts_clients"
+  | "confirmed_receipts_visits"
+  | "lines_receipts_yen";
+/**
+ * 違いの種類。not_confirmed = 訪問の月の確定がまだ / visits_changed = 確定のあとで訪問が変わった / no_receipt = 確定したのに明細が無い /
+ * receipt_visits = 確定した訪問と明細の訪問が違う / no_amount = 明細の金額が決まっていない / receipt_yen = 明細の行の合計と額が違う
+ */
+export type ClaimsIryoMonthDifferenceKind = "not_confirmed" | "visits_changed" | "no_receipt" | "receipt_visits" | "no_amount" | "receipt_yen";
+
+/** 明細の額の合計（円）。total = insurer + kohi + copay − rounding（rounding は本人負担の 10 円未満の四捨五入の差） */
+export type ClaimsIryoMonthYen = { total_yen: number; insurer_yen: number; kohi_yen: number; copay_yen: number; rounding_yen: number };
+
+/** GET /claims/facilities/:facilityId/iryo-month-reconciliation?year_month=（医療保険の月の突き合わせ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityIryoMonthReconciliation = {
+  facility_id: string;
+  year_month: string;
+  overall: ClaimsMonthReconciliationStatus;
+  /** 実施済みの医療保険の訪問。利用予定を読む権限が無ければ null */
+  records: { clients: number; visits: number } | null;
+  /** 訪問の月の確定。利用予定を読む権限が無ければ null */
+  confirmed: { clients: number; visits: number } | null;
+  /** 明細。まだ計算していなければ null。額は、決まっている明細だけの合計 */
+  receipts: ({ clients: number; visits: number; receipts: number } & ClaimsIryoMonthYen) | null;
+  /** 比べる値が無いときは left / right が null */
+  checks: { key: ClaimsIryoMonthCheckKey; left: number | null; right: number | null; status: ClaimsMonthReconciliationStatus }[];
+  /** 違う人。いない種類は出さない。people は利用者を読む権限が無ければ null（人数だけ）。left / right は訪問の回数（receipt_yen は円） */
+  differences: {
+    kind: ClaimsIryoMonthDifferenceKind;
+    clients: number;
+    people: { client_id: string; name: string; receipt_id: string | null; left: number | null; right: number | null }[] | null;
+  }[];
+};
+
+/** 明細の行を、算定した項目ごとにまとめたもの。clients = 人数、count = 回数 */
+export type ClaimsIryoMonthLine = { code: string; name: string; clients: number; count: number; yen: number };
+
+/** GET /claims/facilities/:facilityId/iryo-month-actuals?year_month=（医療保険の月の実績のまとめ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityIryoMonthActuals = {
+  facility_id: string;
+  year_month: string;
+  /** 実施済みの医療保険の訪問（人・のべ日数・回数）。利用予定を読む権限が無ければ null */
+  records: { clients: number; days: number; visits: number } | null;
+  /** 明細の合計。まだ計算していなければ null。額と項目は、額の決まっている明細だけ（決まっていない明細の数 = no_amount） */
+  billing: ({
+    clients: number;
+    receipts: number;
+    no_amount: number;
+    /** 基本療養費 */
+    basic: ClaimsIryoMonthLine[];
+    /** 管理療養費 */
+    management: ClaimsIryoMonthLine[];
+    /** 加算など、ほかの項目 */
+    additions: ClaimsIryoMonthLine[];
+  } & ClaimsIryoMonthYen) | null;
+};
 
 export const insurerNumberSchema = z.string().regex(/^\d{6}$/, "insurerNumber は 6桁です");
 
@@ -355,7 +636,7 @@ export const recipientNumberSchema = z.string().regex(/^\d{7}$/, "recipientNumbe
 export interface OfficeNumberParts {
   /** 都道府県コード 2 桁（'01'〜'47'）。 */
   prefectureCode: string;
-  /** 事業所区分 1 桁（みなし指定は医療機関種別を表す — 病院 1 / 歯科 3 / 薬局 4 等）。 */
+  /** 事業所区分 1 桁（みなし指定は医療機関種別を表す — 病院 1 / 歯科 3 / 薬局 4 等。総合事業は A など英字も入る）。 */
   officeKind: string;
   /** 郡市区コード 2 桁。 */
   cityCode: string;
@@ -366,17 +647,17 @@ export interface OfficeNumberParts {
 }
 
 export const OFFICE_NUMBER_STRUCTURE_MESSAGE =
-  "事業所番号は 10 桁の数字です（先頭 2 桁は都道府県コード 01〜47）";
+  "事業所番号は 10 桁です（先頭 2 桁は都道府県の番号 01〜47。英字を使えるのは 3 桁目だけ）";
 
 /**
  * 事業所番号 10 桁を構成に分解する。構成が不正なら `null`。
  *
- * 入力は「正規化済みの 10 桁数字」を想定する（全角・空白・ハイフンの正規化は
+ * 入力は「正規化済みの 10 桁」を想定する。形は `@qaito/schemas/office-number`（全角・空白・ハイフンの正規化は
  * `@qaito/schemas/facilities` の `officeNumberFieldSchema` が入力段で行う唯一の SoT。
  * ここでそれを再実装しない — 正規化の二重定義は経路ごとの緩さの差を生む）。
  */
 export function parseOfficeNumber(value: string): OfficeNumberParts | null {
-  if (!/^\d{10}$/.test(value)) return null;
+  if (!isOfficeNumber(value)) return null;
   const prefectureCode = value.slice(0, 2);
   const pref = Number.parseInt(prefectureCode, 10);
   if (pref < 1 || pref > 47) return null;
@@ -522,10 +803,21 @@ export const invoicePdfBundleSchema = z.object({
 export type InvoicePdfBundleInput = z.infer<typeof invoicePdfBundleSchema>;
 
 /** generateInvoicesForMonth(yearMonth, input?) — 事業所を 1 つに絞るとき（省略 = 見える事業所すべて） */
-export const generateInvoicesForMonthSchema = z.object({
-  facilityId: z.string().uuid().optional(),
-});
+export const generateInvoicesForMonthSchema = z.object({ facilityId: z.string().uuid().optional() });
 export type GenerateInvoicesForMonthInput = z.infer<typeof generateInvoicesForMonthSchema>;
+
+/**
+ * createClientInvoice(input) — 1 人分の請求書（下書き）を作る。
+ * self_pay = 明細書が無く自費購入だけの人の、自費の請求書 / insured = 自費だけの請求書を発行したあとに明細書が確定した人の、保険の分の請求書
+ */
+export const createClientInvoiceSchema = z.object({
+  facilityId: z.string().guid(),
+  clientId: z.string().guid(),
+  /** 請求年月（提供月の翌月） */
+  billingYearMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  kind: z.enum(["self_pay", "insured"]),
+});
+export type CreateClientInvoiceInput = z.infer<typeof createClientInvoiceSchema>;
 
 /** upsertSelfPayLine(invoiceId, line) の line = SelfPayLineInput（user_invoice_lines・kind 固定 'self_pay'） */
 export const selfPayLineSchema = z.object({
@@ -549,14 +841,18 @@ export type RihaProviderKind = (typeof rihaProviderKinds)[number];
 
 export const billingProfileInputSchema = z.object({
   regionGradeOverride: z.enum(regionGradeOverrides).optional().nullable(),
-  shoguKaizenTier: z.enum(shoguKaizenTierValues).optional().nullable(),
+  /** 処遇改善の区分は体制届出で決まる（`shogu_kaizen_*`）。ここで受けるのは、前に入れた区分を消す null だけ */
+  shoguKaizenTier: z.null().optional(),
   rihaProviderKind: z.enum(rihaProviderKinds).optional().nullable(),
+  /** 非推奨（R6）: 受けても無視する。請求は事業所の主の指定サービスの種類だけで計算する。外すのは SDK の次の major */
   serviceTypeCodeOverride: z.string().length(2).optional().nullable(),
-  designationKind: z.enum(designationKinds).default("honai"),
+  /** 非推奨: 受けても無視する。指定の別と有効期限は指定サービス（facility.services）が持つ。外すのは SDK の次の major */
+  designationKind: z.enum(designationKinds).optional(),
   designationValidUntil: z.string().date().optional().nullable(),
-  /** 請求先の国保連の電話（数字とハイフン・伝送管理に出す。職員が手で入れる） */
+  /** 非推奨: 受けても無視する。医療保険の訪問看護の指定サービス（facility.services）が持つ。外すのは SDK の次の major */
   iryoStationCode: z.string().regex(/^[0-9]{7}$/).nullish(),
   iryoPrefectureCode: z.string().regex(/^(0[1-9]|[1-3][0-9]|4[0-7])$/).nullish(),
+  /** 請求先の国保連の電話（数字とハイフン・伝送管理に出す。職員が手で入れる） */
   kokuhorenPhone: z.string().trim().max(20).regex(/^[0-9][0-9-]*$/).optional().nullable(),
   /** 請求先の国保連のページの URL（http(s) だけ・伝送管理に出す。職員が手で入れる） */
   kokuhorenUrl: z.string().trim().max(500).url().regex(/^https?:\/\//).optional().nullable(),
@@ -564,14 +860,50 @@ export const billingProfileInputSchema = z.object({
 });
 export type BillingProfileInput = z.infer<typeof billingProfileInputSchema>;
 
+export { SHOGAI_FILING_CATALOG, SHOGAI_SEIKATSU_KAIGO, shogaiFilingGroups, shogaiFilingInfo, type FilingHeadcount, type ShogaiFilingGroup, type ShogaiFilingInfo } from "./shogai-filings";
+export { SHOGU_FILING_CATALOG, shoguFilingGroups, shoguFilingInfo, type ShoguFilingGroup, type ShoguFilingInfo } from "./shogu-filings";
+
+/** 体制届出を登録できる加算（介護保険・総合事業・医療保険と、障害福祉の生活介護・介護の処遇改善） */
+export const filingGroups = [...additionGroups, ...shogaiFilingGroups, ...shoguFilingGroups] as const;
+export type FilingGroup = (typeof filingGroups)[number];
+
+/** 届出に付ける人数（常勤看護職員等配置 = 看護職員の常勤換算の整数部分・就労移行支援体制 = 前年度の就労定着者） */
+const filingHeadcountSchema = z.number().int().min(1).max(999);
+
+/**
+ * 決まりより遅い届出を、人が選べば（`fromApril`）早い月から算定できるときの、その始まり。選べない届出は null。
+ * 障害福祉は 4 月に出した届出をその年の 4 月から、介護の処遇改善は令和8年だけの期間（shogu-filings.ts）。
+ */
+export function filingEarlyStart(group: string, filedAt: string | null | undefined): string | null {
+  if (!filedAt) return null;
+  const [year, day] = [filedAt.slice(0, 4), filedAt.slice(5, 10)];
+  const late = shoguFilingInfo(group)?.lateFiling;
+  if (late) return year === late.year && day >= late.from && day <= late.until ? `${year}-${late.start}` : null;
+  return shogaiFilingInfo(group)?.aprilException && day.startsWith("04-") ? `${year}-04-01` : null;
+}
+
 export const saveAdditionFilingSchema = z
   .object({
     acceptanceNumber: z.string().trim().max(100).nullish(),
-    additionGroup: z.enum(additionGroups),
+    additionGroup: z.enum(filingGroups),
+    /** どの指定サービスの届出か（種類 2 桁）。省略・null は事業所の主の指定（行にはいつも区分と種類を書く）。医療保険（iryo_*）と障害福祉（seikatsu_kaigo_*）の加算は見ない（いつもその制度の指定） */
+    serviceTypeCode: z.string().regex(/^[0-9A-Z]{2}$/).nullish(),
     filedAt: z.string().date().optional().nullable(),
-    acceptedAt: z.string().date("acceptedAt は YYYY-MM-DD 形式です"),
+    acceptedAt: z.string().date("acceptedAt は YYYY-MM-DD 形式です").nullish(),
+    /** 人数。常勤看護職員等配置と就労移行支援体制だけ（必須） */
+    headcount: filingHeadcountSchema.nullish(),
+    /** 遅い届出の特例: 4 月に出した届出を、その年の 4 月から算定する（障害福祉の前年度の実績で決まる加算。介護の処遇改善は令和8年の期間だけで、区分の分かれない種類は 6 月から。`filingEarlyStart`）。既定は使わない */
+    fromApril: z.boolean().optional(),
   })
-  .refine((v) => !v.filedAt || v.acceptedAt >= v.filedAt, {
+  .superRefine((v, ctx) => {
+    const shogai = shogaiFilingInfo(v.additionGroup);
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", message, path: [path] });
+    const { countsFrom, countsFromIfEmpty } = filingGroupInfo(v.additionGroup);
+    if (!v[countsFrom] && !(countsFromIfEmpty && v[countsFromIfEmpty])) issue(countsFrom, countsFrom === "filedAt" ? "届出日を入れてください" : "受理日を入れてください");
+    if ((shogai?.headcount !== undefined) !== (v.headcount != null)) issue("headcount", shogai?.headcount ? "人数を入れてください" : "この加算に人数は要りません");
+    if (v.fromApril && !filingEarlyStart(v.additionGroup, v.filedAt)) issue("fromApril", "早い月からの算定は、対象の加算を決まった期間に出した届出だけです");
+  })
+  .refine((v) => !v.filedAt || !v.acceptedAt || v.acceptedAt >= v.filedAt, {
     message: "受理日は届出日より前にできません",
     path: ["acceptedAt"],
   });
@@ -579,14 +911,19 @@ export type SaveAdditionFilingInput = z.infer<typeof saveAdditionFilingSchema>;
 
 /**
  * 体制届出の変更（`PATCH …/addition-filings/:filingId`）。加算グループは変えない（変えるなら別の届出）。
- * 受理日を変えたら、算定開始日はサーバが登録と同じ導出（`deriveBillableFromIso`）で作り直す。
+ * 届出日・受理日・4 月の特例を変えたら、算定開始日はサーバが登録と同じ導出（`deriveFilingBillableFrom`）で作り直す。
+ * 人数・4 月の特例が付けられる加算かは、core が保存済みの加算と合わせて見る。
  * 片方だけ送ったときの「受理日が届出日より前」は、core が保存済みの値と合わせて見る。
  */
 export const updateAdditionFilingSchema = z
   .object({
+    /** どの指定サービスの届出か（種類 2 桁）。組の無い古い届出にだけ書ける（決まっている届出の指定は変えられない） */
+    serviceTypeCode: z.string().regex(/^[0-9A-Z]{2}$/).optional(),
     acceptanceNumber: z.string().trim().max(100).nullish(),
     filedAt: z.string().date("filedAt は YYYY-MM-DD 形式です").optional().nullable(),
     acceptedAt: z.string().date("acceptedAt は YYYY-MM-DD 形式です").optional(),
+    headcount: filingHeadcountSchema.optional(),
+    fromApril: z.boolean().optional(),
     notes: z.string().max(1000).optional().nullable(),
   })
   .refine((v) => !v.filedAt || !v.acceptedAt || v.acceptedAt >= v.filedAt, {
@@ -596,13 +933,29 @@ export const updateAdditionFilingSchema = z
 export type UpdateAdditionFilingInput = z.infer<typeof updateAdditionFilingSchema>;
 
 /**
- * 体制届出の終了（`POST …/addition-filings/:filingId/end`）。算定を終える月（YYYY-MM）を受け、
- * `billable_until` をその月の末日にする（`deriveBillableUntilIso`）。行は消さない（請求の履歴を残す）。
+ * 体制届出の終了（`POST …/addition-filings/:filingId/end`）。行は消さない（請求の履歴を残す）。どちらか 1 つを送る。
+ * - `endMonth`（YYYY-MM）: 算定を終える月。`billable_until` はその月の末日（`deriveBillableUntilIso`）。介護保険・医療保険と、処遇改善
+ * - `endDate`（YYYY-MM-DD）: 最後に算定する日（要件を外れた日の前日）。介護保険と障害福祉の、処遇改善のほかの届出
+ * どちらを受けるかは加算で決まる（`filingGroupInfo` の `endsBy`。介護保険は日で受け、月でも受ける）。違う方を送ると core が断る。
  */
-export const endAdditionFilingSchema = z.object({
-  endMonth: yearMonthSchema,
-});
+export const endAdditionFilingSchema = z
+  .object({
+    endMonth: yearMonthSchema.optional(),
+    endDate: z.string().date("endDate は YYYY-MM-DD 形式です").optional(),
+  })
+  .refine((v) => (v.endMonth === undefined) !== (v.endDate === undefined), {
+    message: "算定を終える月か日の、どちらか 1 つを入れてください",
+    path: ["endMonth"],
+  });
 export type EndAdditionFilingInput = z.infer<typeof endAdditionFilingSchema>;
+
+export const ADDITION_FILING_EVIDENCE_MIME: readonly string[] = ["application/pdf", "image/jpeg", "image/png"];
+export const ADDITION_FILING_EVIDENCE_MAX_BYTES = 20 * 1024 * 1024;
+export const attachAdditionFilingFileSchema = z.object({
+  stagedId: z.string().uuid(),
+  fileName: z.string().trim().min(1).max(200),
+});
+export type AttachAdditionFilingFileInput = z.infer<typeof attachAdditionFilingFileSchema>;
 
 /**
  * 算定終了月（'YYYY-MM'）→ `billable_until`（その月の末日 'YYYY-MM-DD'）。
@@ -623,19 +976,111 @@ export function deriveBillableUntilIso(endMonth: string, billableFromIso: string
  * 事業所のサービス種類コード（2 桁）で、体制届出に並べる加算グループを絞る。
  *
  * 自動算定の対象は `itemCodesByServiceType`、届出保存のみの対象は `filingOnlyServiceTypes`。
- * 地域系の加算（特別地域・中山間地域等の小規模事業所）は種別を問わず届けるので、代表コードを持たない群
- * （`itemCodesByServiceType` が空・`filingOnlyServiceTypes` なし）は常に残す。種別が分からない（null）ときは絞らない。
+ * 地域系の加算（特別地域・中山間地域等の小規模事業所）は代表コードを持たない（`itemCodesByServiceType` が空・
+ * `filingOnlyServiceTypes` なし）。通所の種類には無い加算なので、通所だけ外す（固定マスタの組と同じ。届け出ると請求で
+ * コードが引けずに止まる）。種別が分からない（null）ときは絞らない。
+ *
+ * 区分も必ず受ける。障害福祉と医療保険はコードが介護保険と重なるので、コードだけで引くと別の制度の加算が並ぶ。
+ * 障害福祉は種別によらず空。医療保険の加算（iryo_*）は医療保険の訪問看護の指定にだけ並ぶ。
  */
-export function additionGroupsForServiceType(serviceTypeCode: string | null): AdditionGroup[] {
+export function additionGroupsForServiceType(serviceCategory: string, serviceTypeCode: string | null): AdditionGroup[] {
+  if (serviceCategory === "shogai_fukushi") return [];
+  if (serviceCategory === "iryo_hoken") return additionGroups.filter((g) => filingRuleForGroup(g) === "iryo");
   if (!serviceTypeCode) return additionGroups.filter((g) => filingRuleForGroup(g) !== "iryo");
+  const isTsusho = serviceKindOfCode(serviceTypeCode)?.startsWith("tsusho_") ?? false;
   return additionGroups.filter((g) => {
     const info = ADDITION_GROUP_CATALOG[g];
-    if ("iryo" in info.itemCodesByServiceType) return serviceTypeCode === "13" || serviceTypeCode === "63";
+    if ("iryo" in info.itemCodesByServiceType) return false;
     return serviceTypeCode in info.itemCodesByServiceType
       || (info.filingOnlyServiceTypes?.includes(serviceTypeCode) ?? false)
-      || (Object.keys(info.itemCodesByServiceType).length === 0 && !info.filingOnlyServiceTypes);
+      || (Object.keys(info.itemCodesByServiceType).length === 0 && !info.filingOnlyServiceTypes && !isTsusho);
   });
 }
+
+/** 体制届出に並べる加算（障害福祉の生活介護を含む）。`additionGroupsForServiceType` は国保連請求の加算だけ */
+export function filingGroupsForServiceType(serviceCategory: string, serviceTypeCode: string | null): readonly FilingGroup[] {
+  if (serviceCategory === SHOGAI_SEIKATSU_KAIGO.serviceCategory) {
+    return serviceTypeCode === SHOGAI_SEIKATSU_KAIGO.serviceTypeCode ? shogaiFilingGroups : [];
+  }
+  const groups = additionGroupsForServiceType(serviceCategory, serviceTypeCode);
+  return serviceCategory === "iryo_hoken" ? groups : [...groups, ...shoguFilingGroupsFor(serviceTypeCode)];
+}
+
+/** 届出 1 種類の決まり（画面の欄と保存の判定が同じ物を読む） */
+export type FilingGroupInfo = ShogaiFilingInfo & {
+  /** 算定の始まりを数える日（登録の画面の必須の欄） */
+  readonly countsFrom: "filedAt" | "acceptedAt";
+  /** 数える日が空の行を、代わりにどの日で数えるか（介護保険の、届出日の無い登録済みの行）。無ければ数えない */
+  readonly countsFromIfEmpty?: "acceptedAt";
+  /** 数える日の、その日から算定する（翌月・翌々月にしない） */
+  readonly startsOnThatDay?: true;
+  /** 終わりの受け方。date = 最後に算定する日 / month = 算定を終える月 */
+  readonly endsBy: "date" | "month";
+};
+
+/**
+ * 介護保険の届出の始まりと終わり（老企第36号・令和8年3月13日の版。予防は老計発0317001号の同じ文）:
+ * - 始まり: 「届出が毎月15日以前になされた場合には翌月から、16日以降になされた場合には翌々月から」（第一の1(6)）= 届出日で数える
+ * - 緊急時訪問看護加算（13・63）だけ「届出を受理した日から」（訪問看護費(18)⑤）
+ * - 終わり: 「事実が発生した日から加算等の算定を行わない」（第一の5）= 日で終わる
+ * 医療保険（iryo_*）は別の式（受理日・月）。障害福祉の出どころは shogai-filings.ts。
+ */
+export function filingGroupInfo(group: string): FilingGroupInfo {
+  const shogai = shogaiFilingInfo(group);
+  if (shogai) return { ...shogai, countsFrom: "filedAt", endsBy: shogai.monthly ? "month" : "date" };
+  if (shoguFilingInfo(group)) {
+    return { label: additionGroupLabel(group), exclusiveSet: SHOGU_EXCLUSIVE_SET, aprilException: true, monthly: true, countsFrom: "filedAt", countsFromIfEmpty: "acceptedAt", endsBy: "month" };
+  }
+  const exclusiveSet = (ADDITION_GROUP_CATALOG as Record<string, AdditionGroupInfo | undefined>)[group]?.exclusiveSet;
+  const base = { label: additionGroupLabel(group), ...(exclusiveSet ? { exclusiveSet } : {}) };
+  if (filingRuleForGroup(group) === "iryo") return { ...base, countsFrom: "acceptedAt", endsBy: "month" };
+  if (exclusiveSet === "kango_emergency") return { ...base, countsFrom: "acceptedAt", startsOnThatDay: true, endsBy: "date" };
+  return { ...base, countsFrom: "filedAt", countsFromIfEmpty: "acceptedAt", endsBy: "date" };
+}
+
+/** 届出日で数えるのに届出日が空の届出（受理日で数えている）。画面と請求の前の確かめが「届出日を入れてください」と知らせる */
+export const filingLacksFiledDate = (group: string, filedAt: string | null | undefined): boolean =>
+  !filedAt && filingGroupInfo(group).countsFromIfEmpty !== undefined;
+
+/** 月の途中で外れた届出の、その月の加算。not_billed = 付けない / unverified = 決まりの文が見つからない（付けて、確かめるよう知らせる） */
+export type FilingEndMonthRule = "not_billed" | "unverified";
+
+const UNVERIFIED = { "*": "unverified" } as const;
+const FILING_END_MONTH_RULES: { readonly [G in AdditionGroup]?: Readonly<Record<string, FilingEndMonthRule>> } = {
+  kango_emergency_1: { "13": "not_billed", "63": "unverified" },
+  kango_emergency_2: { "13": "not_billed", "63": "unverified" },
+  kango_special_management: UNVERIFIED,
+  kango_system_strength_1: UNVERIFIED,
+  kango_system_strength_2: UNVERIFIED,
+  kango_system_strength_yobo: UNVERIFIED,
+  kobetsu_kunren_2: UNVERIFIED,
+  adl_maintenance_1: UNVERIFIED,
+  adl_maintenance_2: UNVERIFIED,
+  nutrition_assessment: UNVERIFIED,
+  nutrition_improvement: UNVERIFIED,
+  oral_function_1: UNVERIFIED,
+  oral_function_2: UNVERIFIED,
+  kagaku_kaigo_suishin: UNVERIFIED,
+  life_function_link: UNVERIFIED,
+  life_function_link_2: UNVERIFIED,
+  tokubetsu_chiiki: UNVERIFIED,
+  chusankan_shokibo: UNVERIFIED,
+  kyotaku_iryo_kaigo_renkei: UNVERIFIED,
+  ittaiteki_service: UNVERIFIED,
+  service_taisei_kyoka_1: { A6: "unverified" },
+  service_taisei_kyoka_2: { A6: "unverified" },
+  service_taisei_kyoka_3: { A6: "unverified" },
+  young_dementia: { A6: "unverified" },
+};
+
+/** 月の途中で外れた月の扱い。`serviceTypeCode` は届出の指定の種類（届出の行が null なら、主の指定の種類を渡す） */
+export function filingEndMonthRule(group: string, serviceTypeCode: string): FilingEndMonthRule | null {
+  const rules = (FILING_END_MONTH_RULES as Record<string, Readonly<Record<string, FilingEndMonthRule>> | undefined>)[group];
+  return rules?.[serviceTypeCode] ?? rules?.["*"] ?? null;
+}
+
+/** 最後に算定する日が、月の末日より前か（= その月の途中で外れた） */
+export const endsMidMonth = (billableUntil: string): boolean => deriveBillableUntilIso(billableUntil.slice(0, 7), billableUntil) !== billableUntil;
 
 /**
  * 年度（西暦。例 2026 = 令和8年度）の妥当域。制度上の運用範囲を保守的に固定する。
@@ -771,6 +1216,26 @@ export function deriveBillableFromIso(acceptedAtIso: string, rule: BillableFromR
 
   const d = new Date(Date.UTC(year, targetMonth, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+/**
+ * 届出 1 件の算定開始日（保存と画面のプレビューが同じ関数を呼ぶ）。どの日から数えるか・どの式かは加算で決まる。
+ * 加算ごとの例外を足すときは、`filingGroupInfo` に足す（呼ぶ側で日付を作らない）。
+ *
+ * 介護保険と障害福祉は届出日で数える: 届出が 15 日以前なら翌月・16 日以降なら翌々月（老企第36号 第一の1(6)・障発第1031001号 第一の1⑷）。
+ * 介護保険で届出日が空のときだけ、受理日で数える。緊急時訪問看護加算は受理した日から。
+ * `fromApril` は遅い届出の特例（`filingEarlyStart`）。障害福祉は同 ⑸「4月中に届出を行うことを認める」。
+ */
+export function deriveFilingBillableFrom(
+  group: string,
+  d: { readonly filedAt?: string | null; readonly acceptedAt?: string | null; readonly fromApril?: boolean },
+): string | null {
+  const info = filingGroupInfo(group);
+  const base = d[info.countsFrom] || (info.countsFromIfEmpty && d[info.countsFromIfEmpty]);
+  if (!base) return null;
+  if (d.fromApril) return filingEarlyStart(group, d.filedAt);
+  const monthly = deriveBillableFromIso(base, filingRuleForGroup(group));
+  return info.startsOnThatDay && monthly ? base : monthly;
 }
 
 /** upsertInsuranceRegistration(clientId, input) — insurance_registrations（E2） */
@@ -1021,6 +1486,13 @@ export const findingIdParam = z.object({ findingId: z.string().uuid("findingId �
 export const paymentNoticeIdParam = z.object({ paymentNoticeId: z.string().uuid("paymentNoticeId は UUID 形式です") });
 export const compliancePeriodIdParam = z.object({ periodId: z.string().uuid("periodId は UUID 形式です") });
 
+export const EDITABLE_STATEMENT_STATUSES = ["draft", "validated", "needs_fix"] as const satisfies readonly StatementStatus[];
+
+/** 計算し直してよい状態か。 */
+export function isEditableStatementStatus(status: string): boolean {
+  return (EDITABLE_STATEMENT_STATUSES as readonly string[]).includes(status);
+}
+
 export const STATEMENT_TRANSITIONS: Record<StatementStatus, readonly StatementStatus[]> = {
   draft: ["validated", "needs_fix", "confirmed", "void"],
   validated: ["confirmed", "needs_fix", "draft", "void"],
@@ -1198,6 +1670,15 @@ export const confirmProvisionSheetSchema = returnProvisionSheetSchema.extend({
   dryRun: z.boolean().optional(),
 });
 export type ConfirmProvisionSheetBody = z.infer<typeof confirmProvisionSheetSchema>;
+
+/** 1 回にまとめて確定できる人数（1 人ごとに請求の計算を通すので、画面はこの数より小さく分けて送る） */
+export const PROVISION_CONFIRM_MANY_MAX = 20;
+
+/** POST /claims/provision/confirm — 選んだ人の実績をまとめて確定（通所介護） */
+export const confirmProvisionSheetsSchema = returnProvisionSheetSchema.extend({
+  clientIds: z.array(z.string().uuid()).min(1).max(PROVISION_CONFIRM_MANY_MAX),
+});
+export type ConfirmProvisionSheetsBody = z.infer<typeof confirmProvisionSheetsSchema>;
 
 export const listNursingBillingMonthQuerySchema = z.object({
   facilityId: z.string().uuid(),
@@ -1405,6 +1886,7 @@ export interface IryoReceiptSummary {
   insurerYen: number | null;
   copayYen: number | null;
   findingCodes: string[];
+  warningCodes: string[];
 }
 
 export type ListMedicalReceiptsQuery = z.infer<typeof listMedicalReceiptsQuerySchema>;
@@ -1451,10 +1933,10 @@ export const saveIryoMonthlySettingSchema = iryoMonthlySettingsQuerySchema.exten
   note: z.string().max(500).nullable().optional(),
 }).superRefine((data, ctx) => {
   if (data.otherProviderCumulativeYen != null && data.asOfDate === null) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["asOfDate"], message: "累積額を入力するときは、いつ時点かを指定してください" });
+    ctx.addIssue({ code: "custom", path: ["asOfDate"], message: "累積額を入力するときは、いつ時点かを指定してください" });
   }
   if (data.asOfDate !== null && data.asOfDate > jstToday()) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["asOfDate"], message: "管理票を確かめた日は今日以前を指定してください" });
+    ctx.addIssue({ code: "custom", path: ["asOfDate"], message: "管理票を確かめた日は今日以前を指定してください" });
   }
 });
 export type SaveIryoMonthlySettingInput = z.input<typeof saveIryoMonthlySettingSchema>;
@@ -1516,11 +1998,40 @@ export interface IryoVisitPlaceHistory {
   clientName: string;
   entries: IryoVisitPlace[];
 }
+/** GET /claims/iryo/facility-staffing — 機能強化型の、月ごとの看護職員の人数 */
+export const iryoFacilityStaffingQuerySchema = z.object({
+  facilityId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
+/** PUT /claims/iryo/facility-staffing — 事業所 × 月で 1 行。同じ月は上書き */
+export const saveIryoFacilityStaffingSchema = iryoFacilityStaffingQuerySchema.extend({
+  /** 常勤の看護職員（保健師・助産師・看護師・准看護師）の人数。サテライトを含む */
+  fullTime: z.number().int().min(0).max(999),
+  /** 非常勤の看護職員の、常勤換算の人数 */
+  partTimeEquivalent: z.number().min(0).max(999),
+});
+export type IryoFacilityStaffingQuery = z.infer<typeof iryoFacilityStaffingQuerySchema>;
+export type SaveIryoFacilityStaffingInput = z.infer<typeof saveIryoFacilityStaffingSchema>;
+export interface IryoFacilityStaffing {
+  /** その月に算定できる機能強化型の届出（iryo_kinou_kyoka_1〜4）。無ければ人数は要らない */
+  filedKinds: string[];
+  /** まだ入れていない月は null */
+  staffing: { fullTime: number; partTimeEquivalent: number } | null;
+}
+/** 訪問終了の状況コード（記録条件仕様 別表15）。死亡（04）は利用者の亡くなった日から決まるので選ばない */
+export const IRYO_VISIT_END_REASONS = ["01", "02", "03", "99"] as const;
 export const saveIryoStatementSchema = z.object({
   receiptId: z.string().uuid(),
   condition: z.string().trim().max(2400).nullable(),
   expectedCondition: z.string().max(2400).nullable(),
+  /** 訪問看護の終わり。省くと今の値のまま。reason の null は「続いている」 */
+  visitEnd: z.object({
+    reason: z.enum(IRYO_VISIT_END_REASONS).nullable(),
+    /** その他（99）のときの状況。記録できるのは 10 文字まで */
+    text: z.string().trim().max(10).nullable(),
+  }).strict().refine(v => v.reason !== "99" || !!v.text, { path: ["text"], message: "終わりの状況を入力してください。" }).optional(),
 }).strict();
+export type IryoVisitEnd = NonNullable<z.infer<typeof saveIryoStatementSchema>["visitEnd"]>;
 export type SaveIryoStatementInput = z.infer<typeof saveIryoStatementSchema>;
 
 export interface IryoUkeDefault {
@@ -1537,11 +2048,31 @@ export interface IryoUkeDefault {
   condition: { text: string | null; source: "report" | "report_previous_month" | null; reportMonth: string | null; draft: boolean };
   visitStartDate: { date: string | null; source: "intake" | "first_visit" | null };
   visitPlace: { code: IryoVisitPlace["placeCode"]; text: string | null; source: "setting" | "default" };
+  /** 月の中で訪問の場所が変わったとき、変わった日の順。visitPlace はその月の最初の場所 */
+  visitPlaceChanges: IryoVisitPlaceChange[];
+  /** 訪問看護の終わり。臨床情報の閲覧の権限が無ければ null */
+  visitEnd: IryoVisitEnd | null;
+}
+export interface IryoVisitPlaceChange {
+  date: string;
+  code: IryoVisitPlace["placeCode"];
+  text: string | null;
 }
 export interface IryoUkeDefaults {
   facilityId: string;
   clinicalReadable: boolean;
+  /** 医療保険の訪問看護の指定に「要確認」の印が残っている（知らせだけ。出力は止めない） */
+  designationUnconfirmed: boolean;
   receipts: IryoUkeDefault[];
+}
+
+/** 請求のファイル（UKE）の出力を止めた理由。receiptId・clientName が null のものは、事業所か請求全体の理由 */
+export interface IryoExportProblem {
+  receiptId: string | null;
+  clientName: string | null;
+  code: string;
+  /** 画面にそのまま出す文（`claimsFindingText`） */
+  text: string;
 }
 
 /** 療養費明細書。problem が null の値は提出用 UKE のレコードと同じ。 */

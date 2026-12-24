@@ -410,6 +410,15 @@
   --bf-ring: oklch(0.66 0.13 130);
 }
 
+.bf-theme-facilities {
+  --bf-primary: oklch(0.56 0.12 75);
+  --bf-ring: oklch(0.56 0.12 75);
+}
+.dark .bf-theme-facilities {
+  --bf-primary: oklch(0.70 0.11 75);
+  --bf-ring: oklch(0.70 0.11 75);
+}
+
 .bf-theme-closing {
   --bf-primary: oklch(0.55 0.12 160);
   --bf-ring: oklch(0.55 0.12 160);

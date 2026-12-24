@@ -1,3 +1,4 @@
+import { transcriptionProgressSchema } from "./transcription-progress";
 import { z } from "zod";
 import { IMAGE_CONTENT_TYPES } from "./image-mime";
 import { isBlockedFileName, storedContentTypeFor, uploadMaxBytesFor } from "./file-policy";
@@ -241,6 +242,7 @@ export const userFileSummarySchema = z.object({
 }).strict();
 export type UserFileSummary = z.infer<typeof userFileSummarySchema>;
 export const userFileTranscriptSchema = z.object({
+  progress: transcriptionProgressSchema.nullable().optional(),
   id: z.string().uuid(),
   user_file_id: z.string().uuid(),
   status: userFileTranscriptStatusSchema,

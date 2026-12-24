@@ -12,8 +12,9 @@
   z-index: 30;
   min-width: 14rem;
   background: var(--bf-bg);
-  border: var(--bf-border-w-strong) solid var(--bf-border);
+  border: var(--bf-border-w) solid var(--bf-border);
   box-shadow: var(--bf-shadow-overlay);
+  border-radius: var(--bf-radius-md);
 }
 .bf-actionmenu__item {
   display: flex;
@@ -33,6 +34,12 @@
 }
 .bf-actionmenu__item:last-child {
   border-bottom: 0;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+.bf-actionmenu__item:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 .bf-actionmenu__item:hover {
   background: var(--bf-hover-bg);

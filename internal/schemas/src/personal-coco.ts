@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { peerScreenReadSchema } from "./peer-screen-read";
-import { PEER_CONT_MAX, PEER_HOPS_MAX, peerBrowserResultSchema, peerScreensInputSchema, type PeerBrowserCall, type PeerOpenProposal } from "./peer-screens";
+import { PEER_BROWSER_TOOLS, PEER_CONT_MAX, PEER_HOPS_MAX, peerBrowserResultSchema, peerScreensInputSchema, type PeerBrowserCall, type PeerOpenProposal } from "./peer-screens";
 export type { PeerOpenProposal } from "./peer-screens";
 
 /**
@@ -145,6 +145,98 @@ export type ListCocoConversationQuery = z.infer<typeof listCocoConversationQuery
 /** 依頼の文の上限 */
 export const COCO_ASK_TEXT_MAX = 2000;
 
+/** 1 つの輪の記録に載せる手の上限（ログの 1 行を大きくしない・輪のブラウザの呼びは 40 まで = 足りる。ブラウザはこれで切る） */
+export const PEER_TIMING_STEPS_MAX = 60;
+export const PEER_TIMING_ROUNDS_MAX = 40;
+/** 1 つの時間の上限（10 分。越えた物は送らない） */
+const timingMs = z.number().int().min(0).max(600_000);
+/** 1 手の結末: done・ref が古い・見つからない・本人が断った・画面に譲った・止めた・前の手が done 以外で実行しなかった（D）・同じ呼びが再び届いた（C） */
+export const PEER_STEP_OUTCOMES = ["done", "stale", "missing", "refused", "yielded", "stopped", "skipped", "dup"] as const;
+export const peerTimingStepSchema = z
+  .object({
+    /** 道具の呼びの ID（返りの browser.calls[].id） */
+    id: z.string().min(1).max(100),
+    tool: z.enum(PEER_BROWSER_TOOLS),
+    /** 輪の何回目の api の呼びで届いた手か（0 始まり） */
+    round: z.number().int().min(0).max(PEER_TIMING_ROUNDS_MAX),
+    outcome: z.enum(PEER_STEP_OUTCOMES),
+    /** 画面の写しを作った → api に送った */
+    observe: timingMs.optional(),
+    /** 送った → 最初の 1 バイト（流しが無い間は 送った → 返りが全部届いた） */
+    transport: timingMs.optional(),
+    /** 最初の 1 バイト → この手の呼びが閉じた（流しのときだけ） */
+    inference: timingMs.optional(),
+    /** この手の呼びの最初の 1 字 → 呼びが閉じた（書く時間・流しのときだけ。inference に含まれる） */
+    line: timingMs.optional(),
+    /** 呼びが閉じた → 操作を通した（asked を引いた残り） */
+    dispatch: timingMs.optional(),
+    /** 危ない物を本人に聞いていた時間 */
+    asked: timingMs.optional(),
+    /** 操作を通した → 画面が落ち着いた */
+    settle: timingMs.optional(),
+    /** 落ち着いた → 次の api の呼びに結果が載った */
+    feedback: timingMs.optional(),
+  })
+  .strict();
+export type PeerTimingStep = z.infer<typeof peerTimingStepSchema>;
+export const peerLoopTimingSchema = z
+  .object({
+    /** api を呼んだ回数（この輪の） */
+    rounds: z.number().int().min(0).max(PEER_TIMING_ROUNDS_MAX + 1),
+    /** 頼みを送った → 輪が終わった */
+    totalMs: z.number().int().min(0).max(3_600_000),
+    steps: z.array(peerTimingStepSchema).max(PEER_TIMING_STEPS_MAX),
+  })
+  .strict();
+export type PeerLoopTiming = z.infer<typeof peerLoopTimingSchema>;
+
+export const PEER_INSTANT_KINDS = ["save", "press", "open", "scroll", "again"] as const;
+export const PEER_INSTANT_OUTCOMES = ["done", "none", "unsure", "declined", "stopped"] as const;
+export const peerInstantRecordSchema = z
+  .object({
+    kind: z.enum(PEER_INSTANT_KINDS),
+    outcome: z.enum(PEER_INSTANT_OUTCOMES),
+    /** 言った → 終わった */
+    ms: timingMs,
+    /** 写しを読んだ時間 */
+    read: timingMs.optional(),
+    /** 操作を通した時間 */
+    act: timingMs.optional(),
+    /** 画面が落ち着くまで */
+    settle: timingMs.optional(),
+  })
+  .strict();
+export type PeerInstantRecord = z.infer<typeof peerInstantRecordSchema>;
+
+/** 頼みの POST に添える記録の上限（輪の時間と E の記録を合わせて） */
+export const PEER_TELEMETRY_MAX = 20;
+/**
+ * 頼みの POST に添える記録（任意）。サーバーはログに出すだけで、モデル・cont・会話の行には入れない。ID・道具の名前・数字だけ
+ */
+export const peerTelemetrySchema = z
+  .object({
+    /** 終わった輪の時間（どの輪かは runId） */
+    timing: z.array(peerLoopTimingSchema.extend({ runId: z.string().uuid() }).strict()).max(PEER_TELEMETRY_MAX).optional(),
+    instants: z.array(peerInstantRecordSchema).max(PEER_TELEMETRY_MAX).optional(),
+  })
+  .strict()
+  .refine((v) => (v.timing?.length ?? 0) + (v.instants?.length ?? 0) <= PEER_TELEMETRY_MAX, { message: "telemetry max" });
+export type PeerTelemetry = z.infer<typeof peerTelemetrySchema>;
+
+export const PEER_THEN_DROP_REASONS = ["failed", "alert", "dialog", "no_success", "claim", "value", "stopped", "no_ops"] as const;
+/** ブラウザが見た事実から型で作った一言の上限（「〔○○〕に移りました。」など） */
+export const PEER_THEN_TEXT_MAX = 300;
+export const peerThenOutcomeSchema = z
+  .object({
+    shown: z.boolean(),
+    why: z.enum(PEER_THEN_DROP_REASONS).optional(),
+    /** 出したときの一言（ブラウザが見た事実から型で作った物・モデルの文ではない）。会話の行にはこれを残す。改行なし */
+    text: z.string().trim().min(1).max(PEER_THEN_TEXT_MAX).regex(/^[^\r\n]+$/u).optional(),
+  })
+  .strict()
+  .refine((v) => (v.shown ? v.text !== undefined && v.why === undefined : v.text === undefined), { message: "shown needs text" });
+export type PeerThenOutcome = z.infer<typeof peerThenOutcomeSchema>;
+
 /** POST /place-member/ask の入力。runId を渡すと同じ依頼の続き（前の答え・承認の結果を踏まえる） */
 export const cocoAskInputSchema = z
   .object({
@@ -188,6 +280,13 @@ export const cocoAskInputSchema = z
     cont: z.string().min(2).max(PEER_CONT_MAX).optional(),
     /** 呼びごとの結果。込み合いで止まったあとの〔続ける〕（返りの retry.cont）は空の配列で送る */
     results: z.array(peerBrowserResultSchema).max(20).optional(),
+    /**
+     * 前の返りの browser.then（終わりの 1 文）をブラウザが出したか（cont + results と一緒に）。shown なら、サーバーはモデルを呼ばずに
+     * その文を会話の行に残して終える（結果は数える）。捨てたなら今までどおり続ける
+     */
+    then: peerThenOutcomeSchema.optional(),
+    /** 前の輪の時間・モデルを呼ばない命令の記録（任意・ログに出すだけ） */
+    telemetry: peerTelemetrySchema.optional(),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -195,6 +294,7 @@ export const cocoAskInputSchema = z
     if (modes !== 1) ctx.addIssue({ code: "custom", message: "one of text / resume / cont" });
     if ((v.resume || v.cont !== undefined) && v.runId === undefined) ctx.addIssue({ code: "custom", message: "runId required" });
     if ((v.cont === undefined) !== (v.results === undefined)) ctx.addIssue({ code: "custom", message: "cont and results together" });
+    if (v.then !== undefined && v.cont === undefined && v.resume === undefined) ctx.addIssue({ code: "custom", message: "then with cont or resume" });
   });
 export type CocoAskInput = z.infer<typeof cocoAskInputSchema>;
 
@@ -251,7 +351,11 @@ export type CocoAskResult = {
    * ブラウザの道具を呼んで止まったとき（read_screen・click・type など）。画面は calls を順に実行し、結果を cont と一緒に
    * POST /place-member/ask（runId・cont・results）で返す。cont はメモリだけに持つ（ストレージに置かない）
    */
-  readonly browser?: { readonly calls: readonly PeerBrowserCall[]; readonly cont: string } | null;
+  readonly browser?: {
+    readonly calls: readonly PeerBrowserCall[];
+    readonly cont: string;
+    readonly then?: boolean | null;
+  } | null;
   /**
    * ask_user で本人に聞いて止まったとき。本人の答えを results（id・content = 答えの文）と cont で POST /place-member/ask に返すと、
    * 同じ頼みの続きになる（cont はメモリだけ）。無ければ（古い返り）答えは新しい頼みとして送る
@@ -264,6 +368,47 @@ export type CocoAskResult = {
   readonly retry?: { readonly cont: string } | null;
   /** 段取りの控えの今の 1 行（長い頼みのときだけ・画面が「今これをやっています」に出す）。無ければ null */
   readonly doing?: string | null;
+  /** 画面の手を、本人の別の頼みが使っている。画面は browser・open を実行せず、claim（hand）で空くのを待ってから実行する */
+  readonly handBusy?: boolean;
+  readonly timing?: CocoAskLegTiming | null;
+  readonly cut?: "guardrail" | "upstream" | null;
+};
+
+export const COCO_ASK_STREAM_ACCEPT = "text/event-stream";
+/** 1 つの返り（モデルの 1 回の応答）で流す call の上限 */
+export const COCO_ASK_STREAM_CALLS_MAX = 6;
+export type CocoAskStreamEvent =
+  | ({ readonly type: "call"; readonly seq: number; readonly runId: string } & PeerBrowserCall)
+  | { readonly type: "say"; readonly seq: number; readonly runId: string; readonly text: string }
+  | { readonly type: "note"; readonly runId: string; readonly text: string }
+  | ({ readonly type: "end" } & CocoAskResult)
+  /** 流し始めたあとで断った・落ちた（流さない形の 4xx・5xx の代わり）。code は REST の失敗の名前（INVALID_INPUT・UNAVAILABLE など） */
+  | { readonly type: "error"; readonly code: string };
+
+/** 1 回のモデルの呼び。ms はどれも脚の始まりから */
+export type CocoAskModelTiming = {
+  /** 送った */
+  readonly sentAt: number;
+  /** 最初の 1 バイトが返った（流しのときだけ・流さない呼びは null） */
+  readonly firstByteAt: number | null;
+  /** 呼びが閉じた */
+  readonly closedAt: number;
+  /** 出力のトークン */
+  readonly out: number;
+  /** 返った道具の呼びの数（ブラウザの道具の数） */
+  readonly calls: number;
+  readonly browser: number;
+  /** 流したときだけ: 道具の呼びの塊ごとの、最初の 1 字（startAt）と閉じた時（closedAt）。line = closedAt − startAt */
+  readonly blocks?: readonly { readonly id: string; readonly startAt: number; readonly closedAt: number }[];
+};
+
+/** 脚（1 回の POST /place-member/ask）の時間 */
+export type CocoAskLegTiming = {
+  /** 受けた → 返した（返す直前） */
+  readonly legMs: number;
+  /** モデルを呼んだ回数（込み合いのやり直しは数えない） */
+  readonly modelCalls: number;
+  readonly model: readonly CocoAskModelTiming[];
 };
 
 /** 承認待ちの 1 つの依頼（run）。期限は run の中でいちばん早く切れる物 */
@@ -470,3 +615,95 @@ export type RespondCocoHintInput = z.infer<typeof respondCocoHintInputSchema>;
 /** 返事の結果。accept で askText があれば、画面はそれを /ask に渡す */
 export type RespondCocoHintResult = { readonly askText: string | null };
 
+/** 頼みの 1 本の期限（始まりから） */
+export const COCO_RUN_DEADLINE_HOURS = 24;
+export const COCO_RUNS_MAX = 5;
+export const COCO_RUN_ACTIVE_MAX_MS = 60 * 60_000;
+/** 画面が離れてから、次に開いた画面が聞かずに引き受けてよい間（秒）。過ぎたら〔続ける〕を押してもらう */
+export const COCO_RUN_SILENT_SEC = 60;
+/** 離れた合図が無いまま（落ちた・別のタブ）待っている頼みを、ほかの画面が〔続ける〕で拾えるまで（秒） */
+export const COCO_RUN_OFFER_SEC = 20;
+/** サーバーが持つ続きの代わりに、画面へ渡す印（中身は渡さない）。画面はこの印を見て /runs/:id/advance へ返す */
+export const COCO_RUN_CONT = "run";
+
+export type CocoRunStatus = "running" | "waiting" | "done" | "stopped" | "failed" | "expired";
+export type CocoRunWaitKind = "hand" | "answer" | "retry";
+
+/** 画面が見る頼みの 1 本（中身は持たない） */
+export type CocoRunView = {
+  readonly runId: string;
+  readonly status: CocoRunStatus;
+  readonly waitKind: CocoRunWaitKind | null;
+  /** 最後に動いてからの秒 */
+  readonly idleSec: number;
+  /** 引き受けている画面（ページを開くごとの印・無ければ null） */
+  readonly handTab: string | null;
+  /** 画面が離れてからの秒（離れていなければ null） */
+  readonly releasedSec: number | null;
+  /** 一覧に出す短い題（本人の頼みの文の先頭） */
+  readonly title: string;
+  /** 今の 1 行（段取りの控え・待っているときだけ） */
+  readonly doing: string | null;
+  /** 後ろに在る頼み（裏で始めた・後ろへ回した）。画面を開く・操作する前に、本人に聞く */
+  readonly aside?: boolean;
+};
+/** 頼みの 1 本と、画面が続けるのに要る返り（待っているとき・終わったとき。進めている間は null）。続きの中身は印に替えてある */
+export type CocoRunState = {
+  readonly run: CocoRunView;
+  readonly result: CocoAskResult | null;
+  /** この頼みが今、画面の手を持っているか（手は本人で 1 本だけ。持っていない間は、返りの操作を実行しない） */
+  readonly hand: boolean;
+  /** GET だけ・画面の手を待つ頼みだけ: 今 claim（hand: true）すれば手を取れそうか（ほかの頼みが持っていない）。待つ画面は、これが true になってから claim する */
+  readonly handFree?: boolean;
+  /** 前の画面が、離れる前に終えた操作（呼びの ID）。次の画面は、これを「効いたか分からない」にしない */
+  readonly done?: readonly string[];
+};
+
+/** GET /place-member/coco/state — どのアプリで開いても同じ Peer に見せるための今（読むだけ・AI は呼ばない） */
+export type CocoState = {
+  readonly introSeen: boolean;
+  /** 今日（JST）の挨拶を、どこかの画面でもう出したか */
+  readonly greetedToday: boolean;
+  /** 頼みをサーバーが持つ道が使えるか（false なら画面が輪を持つ今までの道） */
+  readonly serverRuns: boolean;
+  /** AI の予算（本人の 1 日か、組織の日・週・月）を使い切っていて、済んでいない頼みも承認待ちも無い。画面は Peer を出さない */
+  readonly resting: boolean;
+  /** 本人の動いている頼みか、終わったがまだ受け取っていない頼み（無ければ null） */
+  readonly run: CocoRunView | null;
+  /** 動いている頼みと、終わったがまだ受け取っていない頼みの全部（動いている物が先・新しい順） */
+  readonly runs: readonly CocoRunView[];
+};
+
+/** 挨拶に添える、前に途中で終わった頼み（onDate = 頼んだ日・request = 本人が頼んだ言葉） */
+export type CocoGreetingResume = { readonly onDate: string; readonly request: string };
+/** POST /place-member/coco/greeting/claim。resume = 前に途中で終わった頼みも聞く（この画面が挨拶に出せるときだけ true。出さない画面が言った事にしない） */
+export const cocoGreetingClaimInputSchema = z.object({ resume: z.boolean().optional() });
+export type CocoGreetingClaimInput = z.infer<typeof cocoGreetingClaimInputSchema>;
+/** POST /place-member/coco/greeting/claim の返り */
+export type CocoGreetingClaim = { readonly first: boolean; readonly resume: CocoGreetingResume | null };
+
+const cocoRunTab = z.string().uuid();
+const cocoRunScreen = { screen: cocoAskInputSchema.shape.screen, screens: cocoAskInputSchema.shape.screens, telemetry: cocoAskInputSchema.shape.telemetry };
+
+/** POST /place-member/runs — 頼みを始める（ほかの頼みは止めない。COCO_RUNS_MAX 本を超えるなら断る） */
+/** runId = 画面が先に決めた頼みの ID（返りが来る前に移っても「離れた」「止めて」を言えるように・省けばサーバーが作る）。
+ *  background = 今の頼みと並べて裏で走らせる。受け付けたらすぐ、中身の無い返り（runId だけ）を返す。答え・画面の操作は claim で受け取る */
+export const cocoRunStartInputSchema = z.object({ tab: cocoRunTab, runId: z.string().uuid().optional(), background: z.boolean().optional(), text: z.string().trim().min(1).max(COCO_ASK_TEXT_MAX), ...cocoRunScreen }).strict();
+export type CocoRunStartInput = z.infer<typeof cocoRunStartInputSchema>;
+
+/** POST /place-member/runs/:id/advance — 画面の手の結果・本人の答え（results）・続ける（results が空）で次へ進める */
+export const cocoRunAdvanceInputSchema = z
+  .object({ tab: cocoRunTab, results: z.array(peerBrowserResultSchema).max(20), then: peerThenOutcomeSchema.optional(), ...cocoRunScreen })
+  .strict();
+export type CocoRunAdvanceInput = z.infer<typeof cocoRunAdvanceInputSchema>;
+
+/** POST /place-member/runs/:id/claim — この画面が引き受ける。take = 本人が〔続ける〕を押した・Peer 自身が移った（離れた合図を待たない）。
+ *  hand: true = 画面の手も取る・延ばす（操作を実行する前と、実行している間 10 秒ごと。返りの hand が false なら、ほかの頼みが使っている） /
+ *  false = 引き受けたまま手を空けて後ろへ回す（done = まだ返していない、終えた操作の ID） / 省く = 手には触らない。
+ *  hand の付いた物は、もう引き受けている画面からだけ効き、終わっていても返りを受け取った事にしない */
+export const cocoRunClaimInputSchema = z.object({ tab: cocoRunTab, take: z.boolean().default(false), hand: z.boolean().optional(), done: z.array(peerBrowserResultSchema.shape.id).max(20).optional() }).strict();
+/** POST /place-member/runs/:id/release — この画面が離れる（頼みは止めない）。done = まだ返していない、終えた操作の ID（中身は送らない） */
+export const cocoRunReleaseInputSchema = z.object({ tab: cocoRunTab, done: z.array(peerBrowserResultSchema.shape.id).max(20).optional() }).strict();
+
+/** ある利用者・職員についての Peer の覚えを消す（システムのメンバーだけの内部の口）。operatorId = 求めを実行した人。includeOpaque = だれが出てくるか分からない置き場（メモなど）も組織の全員の分を消す */
+export const eraseCocoMemoryInputSchema = z.object({ subjectKind: z.enum(["client", "staff"]), subjectId: z.string().uuid(), operatorId: z.string().uuid(), includeOpaque: z.boolean().optional() });

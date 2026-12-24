@@ -13,6 +13,11 @@ export const recordTypeValues = [
   "oral",
   "recreation",
   "snack",
+  "excretion",
+  "screening",
+  "sputum_suction",
+  "emergency_night_support",
+  "intensive_support",
 ] as const;
 
 export type RecordType = (typeof recordTypeValues)[number];
@@ -25,31 +30,36 @@ export const RECORD_TYPE_LABEL: Record<RecordType, string> = {
   absence:            "欠席",
   care_conference:    "サービス担当者会議",
   nutrition:          "栄養管理",
-  oral:               "口腔ケア",
+  oral:               "口腔ケア・口腔機能向上",
   recreation:         "レク",
   snack:              "おやつ",
+  screening:          "口腔・栄養スクリーニング",
+  excretion:          "排せつ",
+  sputum_suction:          "喀痰吸引等",
+  emergency_night_support: "緊急時の夜間の支援",
+  intensive_support:       "集中的支援",
 };
 
-export const bathTypeValues = ["full", "partial", "wiping", "none"] as const;
+export const bathTypeValues = ["full", "partial", "shower", "wiping", "none"] as const;
 export type BathType = (typeof bathTypeValues)[number];
 
 export const BATH_TYPE_LABEL: Record<BathType, string> = {
   full:    "全身浴",
-  partial: "部分浴（足浴等）",
+  partial: "部分浴（シャワー浴等）",
+  shower:  "シャワー浴",
   wiping:  "清拭",
   none:    "なし",
 };
 
-export const bathMethodValues = ["general", "individual", "shower", "machine", "other", "footbath", "cancelled"] as const;
+export const bathMethodValues = ["general", "individual", "machine", "other", "footbath", "cancelled"] as const;
 export type BathMethod = (typeof bathMethodValues)[number];
 
 export const BATH_METHOD_LABEL: Record<BathMethod, string> = {
   general:    "一般浴",
   individual: "個浴",
-  shower:     "シャワー浴",
   machine:    "機械浴",
   other:      "その他",
-  footbath:   "足浴",
+  footbath:   "足湯",
   cancelled:  "中止",
 };
 
@@ -74,13 +84,15 @@ export const createCareRecordSchema = z.object({
   serviceDate:       z.string().date("serviceDate は YYYY-MM-DD 形式です"),
 
   serviceCategory:   z.enum(serviceCategoryValues).default("kaigo_hoken"),
-  serviceTypeCode:   z.string().max(2).default("15"),
+  serviceTypeCode:   z.string().max(2).optional(),
 
   recordType:        z.enum(recordTypeValues).default("service_provision"),
 
   bathType:          z.enum(bathTypeValues).optional().nullable(),
   bathMethod:        z.enum(bathMethodValues).optional().nullable(),
+  footBath:          z.boolean().optional(),
   bathMemo:          z.string().max(500).optional().nullable(),
+  bathHomeEnvironment: z.boolean().optional(),
 
   mealIntakePct:     z.number().int().min(0).max(100).optional().nullable(),
   mealStaplePct:     z.number().int().min(0).max(100).optional().nullable(),
@@ -163,7 +175,7 @@ export type DailyCheck = (typeof dailyCheckValues)[number];
 
 export const DAILY_CHECKS_MAX_CLIENTS = 200;
 
-export const bulkSkipReasonValues = ["not_attending", "elsewhere", "inactive", "multi_program", "CLIENT_NOT_MEMBER"] as const;
+export const bulkSkipReasonValues = ["not_attending", "elsewhere", "inactive", "multi_program", "CLIENT_NOT_MEMBER", "not_in_designation", "SERVICE_TYPE_UNDECIDED"] as const;
 export type BulkSkipReason = (typeof bulkSkipReasonValues)[number];
 export type BulkSkippedPerson = { clientId: string; reason: BulkSkipReason };
 
@@ -261,10 +273,101 @@ export const oralRecordExtraSchema = z.object({
   kind: z.literal("oral"),
   practitioner_role: z.enum(oralPractitionerRoleValues),
   content_category: z.enum(oralContentCategoryValues),
+  content_categories: z.array(z.enum(oralContentCategoryValues)).min(1).max(oralContentCategoryValues.length).optional(),
   plan_exists: z.boolean(),
   overall_evaluation: z.string().max(2000).optional(),
 });
 export type OralRecordExtra = z.infer<typeof oralRecordExtraSchema>;
+export type OralContentCategory = (typeof oralContentCategoryValues)[number];
+
+/** 口腔機能向上の行の、行った内容の全部。複数選びの前の行（content_category だけ）も 1 つの並びで返す */
+export function oralContentCategoriesOf(extraData: unknown): OralContentCategory[] {
+  const e = (extraData && typeof extraData === "object" ? extraData : {}) as Record<string, unknown>;
+  const list: unknown[] = Array.isArray(e.content_categories) && e.content_categories.length > 0 ? e.content_categories : [e.content_category];
+  return oralContentCategoryValues.filter((v) => list.includes(v));
+}
+
+/** 入浴の行（service_provision）の extra_data の、居宅の浴室の環境を再現した印 */
+export const BATH_HOME_ENVIRONMENT_KEY = "bath_home_environment";
+
+/** 居宅の浴室の環境を再現した入浴介助か */
+export function isBathHomeEnvironment(extraData: unknown): boolean {
+  return !!extraData && typeof extraData === "object" && (extraData as Record<string, unknown>)[BATH_HOME_ENVIRONMENT_KEY] === true;
+}
+
+export const ORAL_CARE_BRUSHED_KEY = "brushed";
+
+/** 口腔の行で、歯みがき（口腔ケア）をしたか */
+export function isOralCareDone(extraData: unknown): boolean {
+  const e = (extraData && typeof extraData === "object" ? extraData : {}) as Record<string, unknown>;
+  const brushed = e[ORAL_CARE_BRUSHED_KEY];
+  if (brushed === true) return true;
+  if (brushed === false) return false;
+  return e.kind === undefined;
+}
+
+/** 口腔の行に、口腔機能向上の中身（kind = "oral"）があるか。歯みがきだけの行は false */
+export function isOralFunctionRecord(extraData: unknown): boolean {
+  return !!extraData && typeof extraData === "object" && (extraData as Record<string, unknown>).kind === "oral";
+}
+
+/**
+ * 口腔の行の extra_data に歯みがきの印を付け直す（中身はそのまま）。
+ * 中身が無く歯みがき済なら `{}`（前からある行と同じ形）、中身が無く歯みがきなしなら `{ brushed: false }`
+ */
+export function withOralCare(extraData: unknown, brushed: boolean): Record<string, unknown> {
+  const e = { ...((extraData && typeof extraData === "object" ? extraData : {}) as Record<string, unknown>) };
+  delete e[ORAL_CARE_BRUSHED_KEY];
+  if (e.kind === undefined) return brushed ? {} : { [ORAL_CARE_BRUSHED_KEY]: false };
+  return brushed ? { ...e, [ORAL_CARE_BRUSHED_KEY]: true } : e;
+}
+
+/** 口腔の行への操作。歯みがきを付ける・外す／口腔機能向上の中身を入れる・消す */
+export type OralRowOp =
+  | { op: "brush" }
+  | { op: "unbrush" }
+  | { op: "function"; extra: Record<string, unknown> }
+  | { op: "clearFunction" };
+
+/**
+ * 口腔の行の次の extra_data（null = 行を消す）。`current` は今の行の extra_data（行が無ければ undefined）。
+ * 歯みがきと口腔機能向上は互いを巻き込まない: どちらを先に入れても同じ形になり、片方を外してももう片方は残る。
+ * care-record の core（1 件の作成・更新・削除）はこの関数で次の形を決める
+ */
+export function nextOralRow(current: unknown, o: OralRowOp): Record<string, unknown> | null {
+  const has = current !== undefined && current !== null;
+  switch (o.op) {
+    case "brush":
+      return withOralCare(has ? current : {}, true);
+    case "unbrush":
+      return has && isOralFunctionRecord(current) && isOralCareDone(current) ? withOralCare(current, false) : null;
+    case "function":
+      return withOralCare(o.extra, has && isOralCareDone(current));
+    case "clearFunction":
+      return has ? withOralCare({}, isOralCareDone(current)) : null;
+  }
+}
+
+export const screeningTargetValues = ["oral", "nutrition"] as const;
+export const screeningRecordExtraSchema = z.object({
+  kind: z.literal("screening"),
+  targets: z.array(z.enum(screeningTargetValues)).min(1).max(2),
+  informed_care_manager: z.boolean(),
+  informed_consultation_support: z.boolean().optional(),
+});
+export type ScreeningRecordExtra = z.infer<typeof screeningRecordExtraSchema>;
+
+export const sputumSuctionPerformerValues = ["certified_worker", "nurse"] as const;
+export type SputumSuctionPerformer = (typeof sputumSuctionPerformerValues)[number];
+export const SPUTUM_SUCTION_PERFORMER_LABEL: Record<SputumSuctionPerformer, string> = {
+  certified_worker: "認定特定行為業務従事者",
+  nurse: "看護職員",
+};
+export const sputumSuctionRecordExtraSchema = z.object({
+  kind: z.literal("sputum_suction"),
+  performer: z.enum(sputumSuctionPerformerValues),
+});
+export type SputumSuctionRecordExtra = z.infer<typeof sputumSuctionRecordExtraSchema>;
 
 export const additionRecordExtraSchema = z.discriminatedUnion("kind", [
   nutritionRecordExtraSchema,

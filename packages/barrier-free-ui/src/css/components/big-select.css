@@ -54,41 +54,26 @@
 }
 
 .bf-select__panel {
-  position: absolute;
-  inset-inline-start: 0;
-  min-width: 100%;
+  min-width: var(--bf-anchor-w);
   width: max-content;
-  max-width: min(32rem, calc(100vw - 2rem));
-  top: 100%;
-  margin-top: var(--bf-space-1);
-  z-index: 40;
-  max-height: calc(20rem * var(--bf-scale));
-  overflow-y: auto;
+  max-width: min(32rem, calc(100vw - 2rem)) !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border: var(--bf-border-w) solid var(--bf-control-border);
   border-radius: var(--bf-radius-control);
   background: var(--bf-bg);
   box-shadow: var(--bf-shadow-raised);
-  padding-block: var(--bf-space-1);
+  padding: var(--bf-space-1) 0;
 }
-
-.bf-select[data-placement="up"] > .bf-select__panel {
-  top: auto;
-  bottom: 100%;
-  margin-top: 0;
-  margin-bottom: var(--bf-space-1);
-}
-
-.bf-select[data-align="end"] > .bf-select__panel {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-}
-
 .bf-select__filter {
+  flex-shrink: 0;
   padding: var(--bf-space-2);
   border-bottom: var(--bf-border-w) solid var(--bf-border);
 }
 
 .bf-select__options {
+  min-height: 0;
   max-height: calc(var(--bf-control-h) * 6);
   overflow-y: auto;
 }

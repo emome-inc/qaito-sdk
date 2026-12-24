@@ -66,12 +66,15 @@ export function AudioCapture({
   sink,
   savingNotice,
   savingNoticeTone = "info",
+  autoStart = false,
 }: {
   sink?: AudioCaptureSink;
   savingNotice?: string;
   /** 送信の知らせの色。ふだんの進み具合は info、利用者の対応や注意が要るとき（通信の遅れ・ログイン切れ・途中で保存）は warning */
   savingNoticeTone?: "info" | "warning";
   open: boolean;
+  /** 開いてマイクが使えるようになったら、そのまま録り始める（「録音を始める」を押して開いたとき用。録り直すときは押して始める） */
+  autoStart?: boolean;
   onClose: () => void;
   /** 録れた音声を受け取って保存する。`{ ok: false, error }` を返すと画面に出す */
   onCapture: (file: File) => Promise<PhotoCaptureResult>;
@@ -199,6 +202,7 @@ export function AudioCapture({
     streamRef.current = null;
   }, []);
 
+  const micTurnRef = useRef(0);
   const startMic = useCallback(async (opts?: { keepNotice?: boolean }) => {
     setError(null);
     setHitLimit(false);
@@ -207,15 +211,17 @@ export function AudioCapture({
     setPhase("starting");
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    const turn = ++micTurnRef.current;
     try {
       const stream = await openMediaDevices({ audio: true });
-      if (!openRef.current) {
+      if (!openRef.current || turn !== micTurnRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       streamRef.current = stream;
       setPhase("ready");
     } catch (err) {
+      if (turn !== micTurnRef.current) return;
       setError(describeMediaDeviceError(err, "mic", "録音"));
       setCanRetry(canRetryMediaDevices(err));
       setPhase("idle");
@@ -237,6 +243,15 @@ export function AudioCapture({
       if (clip) URL.revokeObjectURL(clip.url);
     };
   }, [clip]);
+
+  const startRef = useRef<(() => Promise<void>) | null>(null);
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!open) { autoStartedRef.current = false; return; }
+    if (!autoStart || phase !== "ready" || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void startRef.current?.();
+  }, [open, autoStart, phase]);
 
   if (!open) return null;
 
@@ -320,6 +335,8 @@ export function AudioCapture({
       setPhase("idle");
     }
   }
+
+  startRef.current = startRecording;
 
   function stopRecording() {
     if (timerRef.current) clearInterval(timerRef.current);

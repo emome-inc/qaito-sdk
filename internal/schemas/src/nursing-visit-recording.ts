@@ -1,3 +1,4 @@
+import { combineTranscriptionProgress, type TranscriptionProgress } from "./transcription-progress";
 import { VITAL_INPUT_RANGES as R } from "./vitals";
 import { z } from "zod";
 import type { TranscriptEntry } from "./transcription";
@@ -20,7 +21,7 @@ export const nursingRecordingIdSchema = z
   .object({ id: z.string().uuid() })
   .strict();
 export const nursingRecordingVisitSchema = z
-  .object({ visitId: z.string().uuid() })
+  .object({ visitId: z.string().uuid(), memo: z.string().max(2000).optional() })
   .strict();
 export const registerNursingVisitRecordingFromDriveSchema = z
   .object({
@@ -32,6 +33,11 @@ export const registerNursingVisitRecordingFromDriveSchema = z
       .positive()
       .max(NURSING_RECORDING_LIMITS.maxSeconds)
       .optional(),
+    /**
+     * 録り始めた時刻（ISO・時差つき）。画面で録ったときだけ渡す。止めた時刻は これ + 長さ。
+     * 訪問の実績の入退室を録音から入れるのに使う（端末のファイルなど分からないときは省く）。
+     */
+    startedAt: z.string().datetime({ offset: true }).optional(),
     consent: z.literal(true),
   })
   .strict();
@@ -89,6 +95,7 @@ export const nursingVisitRecordingDraftSchema = z
         management: nursingRecordingFieldSchema,
       })
       .strict(),
+    structured: z.object({ other: nursingRecordingFieldSchema.optional() }).strict().optional(),
     comment: nursingRecordingFieldSchema,
     vitals: z
       .object(
@@ -140,6 +147,7 @@ export type NursingVisitRecordingSource = {
   fileId: string | null;
 };
 export type NursingVisitRecording = {
+  progress?: TranscriptionProgress | null;
   sequence?: number;
   draftStale?: boolean;
   totalDurationSec?: number;
@@ -165,11 +173,33 @@ export type NursingVisitRecording = {
     | "done"
     | "failed";
   failureReason: string | null;
+  /** 保持期間内の文字起こしがあり、下書きの材料にできるか。 */
+  hasTranscript?: boolean;
   draft: NursingVisitRecordingDraft | null;
   createdAt: string;
   updatedAt: string;
   purgedAt: string | null;
 };
+/**
+ * 訪問の録音をまとめた進み。Web とモバイルの画面が同じ関数を使う。進みの分からない録音が混ざるときは、
+ * 一部だけの合計を 100% に見せないよう null を返す（1 本だけで文字起こし待ちなら「準備中」）。
+ */
+export function visitRecordingProgress(recordings: readonly NursingVisitRecording[]): TranscriptionProgress | null {
+  const live = recordings.filter(r => !r.purgedAt && r.status !== "awaiting_upload" && r.status !== "failed");
+  if (!live.length) return null;
+  if (live.some(r => r.status !== "done" && !r.progress)) {
+    const r = live[0]!;
+    if (live.length === 1 && r.status === "stored") {
+      return { generation: r.id, stage: "preparing", completedChunks: 0, totalChunks: 0,
+        stageStartedAt: r.createdAt, estimatedStageMs: 30_000 };
+    }
+    return null;
+  }
+  return combineTranscriptionProgress(live.map(r => r.progress ?? {
+    generation: r.id, stage: "done", completedChunks: 1, totalChunks: 1,
+    stageStartedAt: r.updatedAt, estimatedStageMs: 30_000,
+  }));
+}
 /** ドライブからの登録の結果。同じファイル・同じ訪問の再登録は既存の行を返す（`created: false`） */
 export type NursingVisitRecordingRegistration = {
   id: string;

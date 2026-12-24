@@ -10,6 +10,10 @@ export const lifeFormCodes = [
   "4-1-1",
   "5",
   "6",
+  "SNCP00",
+  "KUNREN00",
+  "NSCR00",
+  "OFI00",
 ] as const;
 
 export type LifeFormCode = (typeof lifeFormCodes)[number];
@@ -23,6 +27,10 @@ export const lifeFormCodeLabels: Record<LifeFormCode, string> = {
   "4-1-1": "褥瘡マネジメント加算（様式4-1-1）",
   "5": "排せつ支援加算（様式5）",
   "6": "リハビリテーションマネジメント加算（様式6）",
+  SNCP00: "科学的介護推進体制加算（提出データ）",
+  KUNREN00: "個別機能訓練加算（Ⅱ）（提出データ）",
+  NSCR00: "栄養アセスメント加算（提出データ）",
+  OFI00: "口腔機能向上加算（Ⅱ）（提出データ）",
 };
 
 export const lifeFormCodeOptions = lifeFormCodes.map((c) => ({

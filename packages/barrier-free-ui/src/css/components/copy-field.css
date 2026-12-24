@@ -19,6 +19,7 @@
   border: var(--bf-border-w) solid var(--bf-border);
   background: var(--bf-surface);
   padding: var(--bf-space-2) var(--bf-space-3);
+  border-radius: var(--bf-radius-md);
 }
 .bf-copyfield__value {
   flex: 1;

@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
-export type Crumb = { label: ReactNode; href?: string };
+export type Crumb = {
+  label: ReactNode;
+  href?: string;
+  /** マウスを乗せたときの全文。省くと `label`（文字のとき） */
+  title?: string;
+  /** 押したとき（`href` のあるクラムだけ）。画面の中で済ませるなら preventDefault する */
+  onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
+};
 
 /**
  * トップバー/サイドバー左のブランド表示（ロゴ＋アプリ名）。
@@ -32,14 +39,14 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
     <nav className="bf-breadcrumb" aria-label="現在地">
       {items.map((c, i) => {
         const last = i === lastIdx;
-        const title = typeof c.label === "string" ? c.label : undefined;
+        const title = c.title ?? (typeof c.label === "string" ? c.label : undefined);
         return (
           <span
             key={i}
             className={`bf-breadcrumb__crumb${last ? " bf-breadcrumb__crumb--current" : ""}`}
           >
             {c.href && !last ? (
-              <a className="bf-breadcrumb__item" href={c.href} title={title}>
+              <a className="bf-breadcrumb__item" href={c.href} title={title} onClick={c.onClick}>
                 {c.label}
               </a>
             ) : (
@@ -84,20 +91,35 @@ export function Clock() {
 export function AppTopbar({
   brand,
   brandHref = "#",
+  brandTitle,
   breadcrumb,
+  crumbs,
+  menu,
+  className,
   children,
 }: {
   brand: ReactNode;
   brandHref?: string;
+  /** ロゴにマウスを乗せたときの行き先（「ポータルへ」など） */
+  brandTitle?: string;
   breadcrumb?: Crumb[];
+  /** `breadcrumb` の代わりに置く現在地（幅で出し分けるなど、`Breadcrumb` を自分で組むとき） */
+  crumbs?: ReactNode;
+  /** 狭い幅でサイドバーを開く ≡。右端に置く */
+  menu?: ReactNode;
+  className?: string;
   /** 右側のアクション（SizeToggle / サインアウト等） */
   children?: ReactNode;
 }) {
   return (
-    <header className="bf-topbar">
-      <a className="bf-topbar__brand" href={brandHref}>{brand}</a>
+    <header className={className ? `bf-topbar ${className}` : "bf-topbar"}>
+      <a className="bf-topbar__brand" href={brandHref} title={brandTitle}>{brand}</a>
       {breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
-      <div className="bf-topbar__right">{children}</div>
+      {crumbs}
+      <div className="bf-topbar__right">
+        {children}
+        {menu}
+      </div>
     </header>
   );
 }

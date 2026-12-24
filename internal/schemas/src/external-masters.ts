@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OFFICE_NUMBER_MESSAGE, OFFICE_NUMBER_RE } from "./office-number";
 import { normalizeKanaName } from "./kana";
 import { partialForUpdate } from "./partial-for-update";
 import { normalizePersonName } from "./person-name";
@@ -106,9 +107,9 @@ export const careOfficeKindOptions = [
 export const createCareOfficeSchema = z.object({
   name: requiredName,
   nameKana: optionalKana,
-  /** 事業所番号（10 桁の数字・任意） */
+  /** 事業所番号（10 桁・任意） */
   officeNumber: z
-    .union([z.literal(""), z.string().trim().regex(/^[0-9]{10}$/, "事業所番号は 10 桁の数字です")])
+    .union([z.literal(""), z.string().trim().toUpperCase().regex(OFFICE_NUMBER_RE, OFFICE_NUMBER_MESSAGE)])
     .nullable()
     .optional(),
   /** 事業所の種類（省くと居宅介護支援事業所） */

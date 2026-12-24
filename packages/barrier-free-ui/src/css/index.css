@@ -28,6 +28,7 @@
 @import "./components/choice-buttons.css";
 @import "./components/toggle-switch.css";
 @import "./components/stepper.css";
+@import "./components/floating-panel.css";
 @import "./components/big-select.css";
 @import "./components/date-picker.css";
 @import "./components/date-field.css";
@@ -45,6 +46,7 @@
 @import "./components/info-item.css";
 @import "./components/tabs.css";
 @import "./components/stat.css";
+@import "./components/home.css";
 @import "./components/operation-toggle.css";
 @import "./components/icon-stack.css";
 @import "./components/summary-strip.css";
@@ -63,6 +65,7 @@
 @import "./components/app-topbar.css";
 @import "./components/app-launcher.css";
 @import "./components/sidebar.css";
+@import "./components/pinned-tabs.css";
 @import "./components/user-photo.css";
 @import "./components/app-shell.css";
 @import "./components/sticky-action-bar.css";

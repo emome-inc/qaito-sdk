@@ -253,10 +253,6 @@ export type AccountMenuEntry = {
 export const ACCOUNT_MENU_ENTRIES: readonly AccountMenuEntry[] = [
   { key: "profile", label: "プロフィール", path: "/profile", iconName: "Contact" },
   { key: "facility", label: "設定事業所", path: "/settings/facility", iconName: "Building2", separatorBefore: true },
-  { key: "drive", label: DRIVE_LAUNCH.label, path: DRIVE_LAUNCH.href, iconName: DRIVE_LAUNCH.iconName },
-  { key: "calendar", label: CALENDAR_LAUNCH.label, path: CALENDAR_LAUNCH.href, iconName: CALENDAR_LAUNCH.iconName, needs: "calendar" },
-  { key: "library", label: LIBRARY_LAUNCH.label, path: LIBRARY_LAUNCH.href, iconName: LIBRARY_LAUNCH.iconName, needs: "library" },
-  { key: "workflow", label: WORKFLOW_LAUNCH.label, path: WORKFLOW_LAUNCH.href, iconName: WORKFLOW_LAUNCH.iconName, needs: "workflow" },
   { key: "mfa", label: "MFA設定", path: "/settings/mfa", iconName: "ShieldCheck" },
   { key: "mcp", label: "MCP で接続", path: "/settings/mcp", iconName: "Link2" },
 ];

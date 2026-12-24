@@ -21,6 +21,9 @@ export const PEER_SCREENS_MAX = 800;
 /** 台帳の全部の大きさ（JSON の字数）の上限 */
 export const PEER_SCREENS_JSON_MAX = 400_000;
 
+/** 画面の読む道具（reads）の上限（移った先の道具の候補の数 = place-member の TOOL_CANDIDATES_MAX と同じ） */
+export const PEER_SCREEN_READS_MAX = 5;
+
 export const peerScreenFormSchema = z
   .object({
     /** data-peer-form の値（web の画面の操作が開くフォーム） */
@@ -63,6 +66,7 @@ export const peerScreenSchema = z
     sections: z.array(slug).max(40).optional(),
     /** この画面で Peer が入れられるフォーム（開いてから入れる = open_screen の fill） */
     forms: z.array(peerScreenFormSchema).max(40).optional(),
+    reads: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,79}$/)).min(1).max(PEER_SCREEN_READS_MAX).optional(),
   })
   .strict();
 export type PeerScreen = z.infer<typeof peerScreenSchema>;
@@ -221,6 +225,9 @@ export type PeerOpenProposal = PeerOpenRequest & {
   readonly cont?: string;
   readonly callId?: string;
   readonly acts?: Readonly<Record<string, number>>;
+  readonly then?: boolean;
+  /** 開く画面の台帳の題（then の一言に使う） */
+  readonly title?: string;
 };
 
 /**
@@ -252,6 +259,7 @@ export function peerScreenLedgerText(ledger: readonly PeerScreen[]): string {
 export const PEER_HOPS_MAX = 8;
 
 export const PEER_BROWSER_TOOLS = ["read_screen", "click", "type", "select", "key", "scroll", "wait"] as const;
+
 export type PeerBrowserTool = (typeof PEER_BROWSER_TOOLS)[number];
 export type PeerBrowserCall = { readonly id: string; readonly tool: PeerBrowserTool; readonly input: Readonly<Record<string, unknown>> };
 

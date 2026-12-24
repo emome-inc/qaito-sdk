@@ -1,4 +1,6 @@
+import { SERVICE_TYPE_CODES_BY_KIND } from "./regulatory";
 import { z } from "zod";
+import { VISIT_INSURANCE_OVERRIDE_REASON_MAX, VISIT_INSURANCE_VALUES } from "./visit-insurance";
 import { partialForUpdate } from "./partial-for-update";
 
 export const visitServiceCategoryValues = [
@@ -9,7 +11,11 @@ export const visitServiceCategoryValues = [
 ] as const;
 export type VisitServiceCategory = (typeof visitServiceCategoryValues)[number];
 
-export const visitServiceTypeCodeValues = ["11", "13", "63", "14", "64", "A2"] as const;
+export const visitServiceTypeCodeValues = [
+  ...SERVICE_TYPE_CODES_BY_KIND.homon_kaigo,
+  ...SERVICE_TYPE_CODES_BY_KIND.homon_kango,
+  ...SERVICE_TYPE_CODES_BY_KIND.homon_riha,
+] as const;
 export type VisitServiceTypeCode = (typeof visitServiceTypeCodeValues)[number];
 
 export const visitKindValues = [
@@ -147,7 +153,8 @@ export const createScheduleVisitSchema = z
     clientId: uuidString,
     facilityId: uuidString,
     serviceDate: dateString,
-    serviceCategory: z.enum(visitServiceCategoryValues).default("kaigo_hoken"),
+    /** 登録区分。省略すると、訪問看護（13/63）はその日の保険の自動判定、ほかのサービスは介護保険（schedule が決める） */
+    serviceCategory: z.enum(visitServiceCategoryValues).optional(),
     serviceTypeCode: z.enum(visitServiceTypeCodeValues),
     visitKind: z.enum(visitKindValues),
     plannedStartTime: timeString,
@@ -164,6 +171,12 @@ export const createScheduleVisitSchema = z
     twoPersonBilling: z.boolean().default(false),
     sasekiDoko: z.boolean().default(false),
     note: z.string().max(1000).optional().nullable(),
+    /**
+     * 保険の手の直し（作るときに介護・医療を決める）。省略・null は自動の判定のまま。
+     * 決めたら理由が必須（`insurance_override_reason` の CHECK と同じ・500 字以内）
+     */
+    insuranceOverride: z.enum(VISIT_INSURANCE_VALUES).optional().nullable(),
+    insuranceOverrideReason: z.string().trim().max(VISIT_INSURANCE_OVERRIDE_REASON_MAX).optional().nullable(),
     /** 同じ担当職員の前後 15 分以内に別の予定があるとき、確認のうえ続ける場合だけ true */
   acknowledgeNearby: z.boolean().optional(),
   })
@@ -180,6 +193,9 @@ export const createScheduleVisitSchema = z
     }
     if (!val.emergency && val.emergencyBillable != null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["emergencyBillable"], message: "定期訪問には算定区分を指定できません" });
+    }
+    if (val.insuranceOverride && !val.insuranceOverrideReason) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["insuranceOverrideReason"], message: "保険を変える理由を入力してください" });
     }
   });
 export type CreateScheduleVisitInput = z.infer<typeof createScheduleVisitSchema>;
@@ -211,8 +227,17 @@ export const updateScheduleVisitSchema = partialForUpdate(
     note: z.string().max(1000).nullable(),
     acknowledgeShift: z.boolean(),
     acknowledgeNearby: z.boolean(),
+    /** 入退室の実績の時刻（録音から入れる）。実施済みにする前（scheduled）の訪問だけ。実施済みの時刻は実績確定（provide）で直す */
+    actualStartTime: timeString.nullable(),
+    actualEndTime: timeString.nullable(),
+    actualEndsNextDay: z.boolean(),
+    /** 予定と実績が違う理由（下書きの実績の時刻と一緒に保存する）。実施済みにする前（scheduled）の訪問だけ */
+    actualTimeReason: z.string().max(500).nullable(),
   }),
 ).superRefine((val, ctx) => {
+  if (val.actualEndTime != null && val.actualStartTime != null && !isPlannedEndValid(val.actualStartTime, val.actualEndTime, val.actualEndsNextDay)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["actualEndTime"], message: PLANNED_END_MESSAGE });
+  }
   if (val.plannedStartTime == null || val.plannedEndTime == null) return;
   const bad = val.plannedEndsNextDay === undefined
     ? timeToSeconds(val.plannedEndTime) === timeToSeconds(val.plannedStartTime)
@@ -356,6 +381,10 @@ export const createVisitPatternSchema = z
     planDetailId: uuidString.optional().nullable(),
     defaultProviders: z.array(defaultProviderSchema).max(10).default([]),
     twoPersonBilling: z.boolean().default(false),
+    /** 保険をパターンで決める（省略・null = 自動。展開した予定に手の直しとして入れる） */
+    insuranceOverride: z.enum(VISIT_INSURANCE_VALUES).optional().nullable(),
+    /** 18〜8 時の定期の訪問が利用者・家族の希望によるか（省略・null = 未設定。展開した予定の client_requested に写す） */
+    clientRequested: z.boolean().optional().nullable(),
     effectiveFrom: dateString,
     effectiveUntil: dateString.optional().nullable(),
     note: z.string().max(1000).optional().nullable(),
@@ -388,6 +417,8 @@ export const updateVisitPatternSchema = z
     planDetailId: uuidString.nullable(),
     defaultProviders: z.array(defaultProviderSchema).max(10),
     twoPersonBilling: z.boolean(),
+    insuranceOverride: z.enum(VISIT_INSURANCE_VALUES).nullable(),
+    clientRequested: z.boolean().nullable(),
     effectiveFrom: dateString,
     effectiveUntil: dateString.nullable(),
     note: z.string().max(1000).nullable(),
@@ -414,6 +445,36 @@ export const setupVisitPatternsSchema = generateVisitScheduleSchema.pick({ facil
   })).min(1).max(30),
 });
 export type SetupVisitPatternsInput = z.input<typeof setupVisitPatternsSchema>;
+
+export const saveClientVisitPatternsSchema = z.object({
+  clientId: uuidString,
+  facilityId: uuidString,
+  patterns: z.array(z.object({
+    id: uuidString.optional().nullable(),
+    serviceCategory: z.enum(visitServiceCategoryValues).default("kaigo_hoken"),
+    serviceTypeCode: z.enum(visitServiceTypeCodeValues),
+    visitKind: z.enum(visitKindValues),
+    weekday: z.number().int().min(1).max(7),
+    startTime: timeString,
+    endTime: timeString.optional().nullable(),
+    monthWeeks: visitMonthWeeksSchema.optional().nullable(),
+    /** 保存済みの予定所要分をまとめて保存でも保持する。省略・null は開始・終了の差。 */
+    plannedMinutes: z.number().int().min(0).max(1440).optional().nullable(),
+    defaultProviders: z.array(defaultProviderSchema).max(10).default([]),
+    twoPersonBilling: z.boolean().default(false),
+    /** 保険をパターンで決める（省略・null = 自動） */
+    insuranceOverride: z.enum(VISIT_INSURANCE_VALUES).optional().nullable(),
+    /** 18〜8 時の定期の訪問が利用者・家族の希望によるか（省略・null = 未設定。展開した予定の client_requested に写す） */
+    clientRequested: z.boolean().optional().nullable(),
+    effectiveFrom: dateString,
+    effectiveUntil: dateString.optional().nullable(),
+    note: z.string().max(1000).optional().nullable(),
+  })).max(60).default([]),
+  deletes: z.array(uuidString).max(60).default([]),
+});
+export type SaveClientVisitPatternsInput = z.input<typeof saveClientVisitPatternsSchema>;
+/** まとめて保存した件数 */
+export type SaveClientVisitPatternsResult = { created: number; updated: number; deleted: number };
 export type GenerateVisitScheduleInput = z.infer<typeof generateVisitScheduleSchema>;
 
 /** 自分が担当の訪問を引ける期間の上限（日数・両端を含む）。月の格子（42 日）が収まる 2 か月 */

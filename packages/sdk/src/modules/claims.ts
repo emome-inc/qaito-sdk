@@ -8,8 +8,13 @@ import type {
   ApproveClaimsAdjustmentCaseInput,
   AssignClaimsTransmissionAgentInput,
   AssignIryoReceiptsInput,
+  AttachClaimsAdditionFilingFileInput,
   CalculateClaimsMonthResult,
   ClaimsAdditionFiling,
+  ClaimsAdditionFilingFile,
+  ClaimsAdditionGaps,
+  ClaimsAdditionGapsQuery,
+  ClaimsAdditionRequirementCheck,
   ClaimsAnnualFiscalYearInput,
   ClaimsBatch,
   ClaimsBatchCsvDownload,
@@ -30,7 +35,11 @@ import type {
   ClaimsErrorCodeInfo,
   ClaimsFacilityAdditionList,
   ClaimsFacilityBillingContext,
+  ClaimsFacilityIryoMonthActuals,
+  ClaimsFacilityIryoMonthReconciliation,
+  ClaimsFacilityMonthActuals,
   ClaimsFacilityMonthQuery,
+  ClaimsFacilityMonthReconciliation,
   ClaimsFacilitySummary,
   ClaimsFormOutput,
   ClaimsFormOutputQuery,
@@ -38,6 +47,7 @@ import type {
   ClaimsHoukatsuItakuQuery,
   ClaimsImportPreview,
   ClaimsInvoiceDetail,
+  ClaimsInvoiceDueRule,
   ClaimsKyotakuAdditionBoard,
   ClaimsKyotakuAdditionBoardQuery,
   ClaimsKyotakuForm7Status,
@@ -52,6 +62,7 @@ import type {
   ClaimsPaperFormsPdfQuery,
   ClaimsPaymentNotice,
   ClaimsProvisionActualsExportResult,
+  ClaimsProvisionConfirmManyResult,
   ClaimsProvisionConfirmResult,
   ClaimsProvisionListRow,
   ClaimsProvisionOcrDraft,
@@ -96,17 +107,25 @@ import type {
   ConfirmClaimsKyotakuAdditionInput,
   ConfirmClaimsNursingBillingInput,
   ConfirmClaimsProvisionSheetInput,
+  ConfirmClaimsProvisionSheetsInput,
   ConfirmClaimsScaleClassificationInput,
   CreateClaimsAdjustmentCaseInput,
   CreateClaimsBatchInput,
   CreateClaimsBatchResult,
+  CreateClaimsClientInvoiceInput,
+  CreateClaimsClientInvoiceResult,
   CreateClaimsDirectDebitBatchInput,
   CreateClaimsReceivingAccountInput,
   CreateClaimsSelfPayItemInput,
   CreateClaimsStatementLineOverrideInput,
   CreateClaimsStatementRevisionInput,
   CreateClaimsStatementRevisionResult,
+  CreateDayserviceSelfPayPurchaseInput,
+  CreateDayserviceSelfPayPurchaseWithNewItemInput,
   CreateIryoBatchInput,
+  DayserviceSelfPayPurchase,
+  DayserviceSelfPayPurchaseList,
+  DayserviceSelfPayPurchasesQuery,
   EndClaimsAdditionFilingInput,
   ExportClaimsBatchResult,
   ExportClaimsProvisionActualsCsvInput,
@@ -123,6 +142,8 @@ import type {
   IryoExportFile,
   IryoExportInput,
   IryoFacilityQuery,
+  IryoFacilityStaffing,
+  IryoFacilityStaffingQuery,
   IryoKohiCapSheetSaveResult,
   IryoMonthlyKohiSetting,
   IryoMonthlySettingsQuery,
@@ -137,9 +158,12 @@ import type {
   IryoVisitPlacesQuery,
   IssueClaimsReceiptInput,
   LinkClaimsProvisionPlanImportInput,
+  ListClaimsAdditionRequirementChecksQuery,
+  ListClaimsAdjustmentCasesQuery,
   ListClaimsBatchesQuery,
   ListClaimsComplianceDeclarationsQuery,
   ListClaimsInvoicesQuery,
+  ListClaimsKagoClaimsQuery,
   ListClaimsKyufuMonthsQuery,
   ListClaimsProvisionPlanBulkEditsQuery,
   ListClaimsProvisionPlanImportPendingQuery,
@@ -164,14 +188,17 @@ import type {
   RunClaimsBatchCalculationResult,
   SaveClaimsAdditionFilingInput,
   SaveClaimsBillingProfileInput,
+  SaveClaimsInvoiceDueRuleInput,
   SaveClaimsProvisionActualsInput,
   SaveClaimsProvisionPlanInput,
   SaveClaimsStatementEditsInput,
   SaveClaimsStatementEditsResult,
+  SaveIryoFacilityStaffingInput,
   SaveIryoMonthlySettingInput,
   SaveIryoStatementInput,
   SaveIryoVisitPlaceInput,
   SearchClaimsServiceCodesQuery,
+  SetClaimsAdditionRequirementCheckInput,
   SetClaimsInvoiceDueDateInput,
   SubmitClaimsKagoClaimInput,
   SyncClaimsSelfPayPurchasesResult,
@@ -185,6 +212,7 @@ import type {
   UpdateClaimsSelfPayItemInput,
   UpdateClaimsStatementNoteInput,
   UpdateClaimsStatementNoteResult,
+  UpdateDayserviceSelfPayPurchaseInput,
   UpsertClaimsComplianceDeclarationInput,
   UpsertClaimsTeigenAssignmentInput,
   UpsertClaimsTeigenAssignmentsInput,
@@ -211,6 +239,12 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** 医療請求の記録から入れる値を取得 */
       ukeDefaults: (id: string) =>
         tx.request<IryoUkeDefaults>("GET", `/claims/iryo/batches/${pathParam(id, "id")}/uke-defaults`),
+      /** 機能強化型の届出と、その月の看護職員の人数を取得 */
+      facilityStaffing: (input: IryoFacilityStaffingQuery) =>
+        tx.request<IryoFacilityStaffing>("GET", `/claims/iryo/facility-staffing${buildQueryString(input)}`),
+      /** その月の看護職員の人数を保存。医療の明細が確定した月は 409 */
+      saveFacilityStaffing: (input: SaveIryoFacilityStaffingInput) =>
+        tx.request<IryoEntityId>("PUT", `/claims/iryo/facility-staffing`, input),
       /** 利用者の訪問場所の履歴を取得 */
       visitPlaces: (input: IryoVisitPlacesQuery) =>
         tx.request<IryoVisitPlaceHistory>("GET", `/claims/iryo/visit-places${buildQueryString(input)}`),
@@ -406,6 +440,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** POST /claims/invoices/generate-month/:yearMonth — generateInvoicesForMonth（請求年月 'YYYY-MM' で、その月の確定済みの月締め処理ごとに一括生成。input.facilityId でその事業所だけ） */
       generateForMonth: (yearMonth: string, input?: GenerateClaimsInvoicesForMonthInput) =>
         tx.request<GenerateClaimsInvoicesResult>("POST", `/claims/invoices/generate-month/${pathParam(yearMonth, "yearMonth")}`, input),
+      /** POST /claims/invoices/for-client — createClientInvoice（1 人分の請求書。自費だけ / 自費を発行済みの人の保険の分） */
+      createForClient: (input: CreateClaimsClientInvoiceInput) =>
+        tx.request<CreateClaimsClientInvoiceResult>("POST", `/claims/invoices/for-client`, input),
       /** GET /claims/invoices — 一覧（status / clientId / facilityId / billingYearMonth） */
       list: (params?: ListClaimsInvoicesQuery) => {
         const qs = new URLSearchParams();
@@ -534,6 +571,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** POST /claims/provision/clients/:clientId/confirm — サービス提供票の実績を確定（保存していなければ見込みを写してから）。確定のときのチェック（check）を返す。dryRun ならチェックだけ */
       confirm: (clientId: string, input: ConfirmClaimsProvisionSheetInput) =>
         tx.request<ClaimsProvisionConfirmResult>("POST", `/claims/provision/clients/${pathParam(clientId, "clientId")}/confirm`, input),
+      /** POST /claims/provision/confirm — 選んだ人のサービス提供票の実績をまとめて確定（通所介護・月の全部の日の実績が確定した人だけ）。確かめる事がある人は確定せず skipped に理由を返す */
+      confirmMany: (input: ConfirmClaimsProvisionSheetsInput) =>
+        tx.request<ClaimsProvisionConfirmManyResult>("POST", `/claims/provision/confirm`, input),
       /** POST /claims/provision/clients/:clientId/unconfirm — サービス提供票の実績の確定を取り消す（返送の印も外す） */
       unconfirm: (clientId: string, input: ReturnClaimsProvisionSheetInput) =>
         tx.request<ClaimsProvisionWriteResult>("POST", `/claims/provision/clients/${pathParam(clientId, "clientId")}/unconfirm`, input),
@@ -614,6 +654,21 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** GET /claims/facilities/:facilityId/additions — 加算一覧（単位・届出・その月の算定） */
       additions: (facilityId: string, params: ClaimsFacilityMonthQuery) =>
         tx.request<ClaimsFacilityAdditionList>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/additions${buildQueryString(params)}`),
+      /** GET /claims/facilities/:facilityId/addition-gaps — 請求で見る条件（加算ごとに、その月の明細に付いたか） */
+      additionGaps: (facilityId: string, params: ClaimsAdditionGapsQuery) =>
+        tx.request<ClaimsAdditionGaps>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/addition-gaps${buildQueryString(params)}`),
+      /** GET /claims/facilities/:facilityId/month-actuals — 月の実績のまとめ（利用の人数と日数・時間の区分・加算・減算・金額） */
+      monthActuals: (facilityId: string, params: ClaimsFacilityMonthQuery) =>
+        tx.request<ClaimsFacilityMonthActuals>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/month-actuals${buildQueryString(params)}`),
+      /** GET /claims/facilities/:facilityId/month-reconciliation — 月の突き合わせ（記録・確定した提供票・明細書を人ごとに比べる） */
+      monthReconciliation: (facilityId: string, params: ClaimsFacilityMonthQuery) =>
+        tx.request<ClaimsFacilityMonthReconciliation>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/month-reconciliation${buildQueryString(params)}`),
+      /** GET /claims/facilities/:facilityId/iryo-month-actuals — 医療保険の月の実績のまとめ（訪問・明細の額・項目ごとの回数） */
+      iryoMonthActuals: (facilityId: string, params: ClaimsFacilityMonthQuery) =>
+        tx.request<ClaimsFacilityIryoMonthActuals>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/iryo-month-actuals${buildQueryString(params)}`),
+      /** GET /claims/facilities/:facilityId/iryo-month-reconciliation — 医療保険の月の突き合わせ（訪問・月の確定・明細を人ごとに比べる） */
+      iryoMonthReconciliation: (facilityId: string, params: ClaimsFacilityMonthQuery) =>
+        tx.request<ClaimsFacilityIryoMonthReconciliation>("GET", `/claims/facilities/${pathParam(facilityId, "facilityId")}/iryo-month-reconciliation${buildQueryString(params)}`),
     },
     teigen: {
       /** GET /claims/teigen-assignments/board — 居宅介護支援の逓減の割当ボード（facility × month） */
@@ -637,11 +692,14 @@ export function createClaimsNamespace(tx: SdkTransport) {
         tx.request<ClaimsKyotakuForm7Status>("GET", `/claims/teigen-assignments/form7-status${buildQueryString(params)}`),
       auto: (input: ComputeClaimsTeigenAutoInput) =>
         tx.request<ClaimsTeigenAutoResult>("POST", "/claims/teigen-assignments/auto", input),
-      /** PUT /claims/teigen-assignments/addition-confirmation — 初回・ターミナルの算定する / しないの確定 */
+      /** PUT /claims/teigen-assignments/addition-confirmation — 居宅の人の答え（加算・運営基準減算・実績の無い月の例外） */
       confirmAddition: (input: ConfirmClaimsKyotakuAdditionInput) =>
         tx.request<{ id: string }>("PUT", "/claims/teigen-assignments/addition-confirmation", input),
     },
     adjustments: {
+      /** GET /claims/adjustments — 是正の一覧（新しい順）。承認・解消に渡す caseId を引く */
+      list: (params?: ListClaimsAdjustmentCasesQuery) =>
+        tx.request<Record<string, unknown>[]>("GET", `/claims/adjustments${buildQueryString(params)}`),
       /** POST /claims/adjustments — 是正の手動起票（detected_by は起票経路が決める） */
       create: (input: CreateClaimsAdjustmentCaseInput) =>
         tx.request<Record<string, unknown>>("POST", "/claims/adjustments", input),
@@ -653,6 +711,9 @@ export function createClaimsNamespace(tx: SdkTransport) {
         tx.request<Record<string, unknown>>("POST", `/claims/adjustments/${pathParam(caseId, "caseId")}/settle`),
     },
     kago: {
+      /** GET /claims/kago — 過誤申立の一覧（新しい順）。決定の反映に渡す kagoClaimId を引く */
+      list: (params?: ListClaimsKagoClaimsQuery) =>
+        tx.request<Record<string, unknown>[]>("GET", `/claims/kago${buildQueryString(params)}`),
       /** POST /claims/kago — 過誤申立（paid → kago_pending） */
       submit: (input: SubmitClaimsKagoClaimInput) =>
         tx.request<{ kagoClaim: Record<string, unknown>; statement: Record<string, unknown> }>("POST", "/claims/kago", input),
@@ -763,6 +824,13 @@ export function createClaimsNamespace(tx: SdkTransport) {
       delete: (id: string) =>
         tx.request<{ id: string }>("DELETE", `/claims/receiving-accounts/${pathParam(id, "id")}`),
     },
+    invoiceDueRules: {
+      /** GET /claims/invoice-due-rules — 請求書の支払期日の、事業所ごとの既定（登録した事業所だけ） */
+      list: () => tx.request<ClaimsInvoiceDueRule[]>("GET", "/claims/invoice-due-rules"),
+      /** PUT /claims/invoice-due-rules/:facilityId — 支払期日の既定の保存（作成済みの請求書は変わらない） */
+      save: (facilityId: string, input: SaveClaimsInvoiceDueRuleInput) =>
+        tx.request<ClaimsInvoiceDueRule>("PUT", `/claims/invoice-due-rules/${pathParam(facilityId, "facilityId")}`, input),
+    },
     selfPayItems: {
       /** GET /claims/self-pay-items — 自費の項目の一覧（事業所ごと・使わなくしたものは出ない） */
       list: (params?: ListClaimsSelfPayItemsQuery) =>
@@ -780,6 +848,22 @@ export function createClaimsNamespace(tx: SdkTransport) {
       delete: (id: string) =>
         tx.request<{ id: string }>("DELETE", `/claims/self-pay-items/${pathParam(id, "id")}`),
     },
+    selfPayPurchases: {
+      /** GET /claims/self-pay-purchases — その日（date）かその月（ym）の自費の行と合計（client_id で利用者に絞れる） */
+      list: (params: DayserviceSelfPayPurchasesQuery) =>
+        tx.request<DayserviceSelfPayPurchaseList>("GET", `/claims/self-pay-purchases${buildQueryString(params)}`),
+      /** POST /claims/self-pay-purchases — 自費の行を足す（マスタの品目か、その 1 回限りの名前。発行済みの月は 409） */
+      create: (input: CreateDayserviceSelfPayPurchaseInput) =>
+        tx.request<DayserviceSelfPayPurchase>("POST", "/claims/self-pay-purchases", input),
+      /** POST /claims/self-pay-purchases/with-new-item — 品目をその場でマスタに登録して足す */
+      createWithNewItem: (input: CreateDayserviceSelfPayPurchaseWithNewItemInput) =>
+        tx.request<DayserviceSelfPayPurchase>("POST", "/claims/self-pay-purchases/with-new-item", input),
+      /** PATCH /claims/self-pay-purchases/:id — 数量・単価・一言を直す（発行済みの月は 409） */
+      update: (id: string, input: UpdateDayserviceSelfPayPurchaseInput) =>
+        tx.request<DayserviceSelfPayPurchase>("PATCH", `/claims/self-pay-purchases/${pathParam(id, "id")}`, input),
+      /** DELETE /claims/self-pay-purchases/:id — 消す（論理削除・user-billing:delete。発行済みの月は 409） */
+      delete: (id: string) => tx.request<null>("DELETE", `/claims/self-pay-purchases/${pathParam(id, "id")}`),
+    },
     billingSettings: {
       /** GET /claims/billing-settings/facilities — 事業所ごとの請求設定（billing-profile 所有） */
       listFacilities: () =>
@@ -796,6 +880,12 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** POST /claims/billing-settings/facilities/:facilityId/addition-filings — 体制届出の登録（算定開始月はサーバが導出） */
       saveAdditionFiling: (facilityId: string, input: SaveClaimsAdditionFilingInput) =>
         tx.request<{ id: string; billableFrom: string }>("POST", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filings`, input),
+      /** GET /claims/billing-settings/facilities/:facilityId/addition-requirement-checks — Qaito が判定しない要件の「できている」のチェック（今のものだけ） */
+      listAdditionRequirementChecks: (facilityId: string, query?: ListClaimsAdditionRequirementChecksQuery) =>
+        tx.request<ClaimsAdditionRequirementCheck[]>("GET", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-requirement-checks${buildQueryString(query)}`),
+      /** POST /claims/billing-settings/facilities/:facilityId/addition-requirement-checks — Qaito が判定しない要件に「できている」のチェックを付ける・外す（前の行は履歴に残る） */
+      setAdditionRequirementCheck: (facilityId: string, input: SetClaimsAdditionRequirementCheckInput) =>
+        tx.request<ClaimsAdditionRequirementCheck>("POST", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-requirement-checks`, input),
       /** PATCH /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId — 体制届出の変更（届出日・受理日・メモ。受理日を変えると算定開始月を作り直す） */
       updateAdditionFiling: (facilityId: string, filingId: string, input: UpdateClaimsAdditionFilingInput) =>
         tx.request<UpdateClaimsAdditionFilingResult>("PATCH", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filings/${pathParam(filingId, "filingId")}`, input),
@@ -805,6 +895,18 @@ export function createClaimsNamespace(tx: SdkTransport) {
       /** DELETE /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId — 算定がまだ始まっていない体制届出の取り下げ（届出を消す・一度も算定しない。始まっていれば 409） */
       withdrawAdditionFiling: (facilityId: string, filingId: string) =>
         tx.request<{ id: string }>("DELETE", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filings/${pathParam(filingId, "filingId")}`),
+      /** GET /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId/files — 体制届出の証跡の一覧 */
+      listAdditionFilingFiles: (facilityId: string, filingId: string) =>
+        tx.request<ClaimsAdditionFilingFile[]>("GET", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filings/${pathParam(filingId, "filingId")}/files`),
+      /** POST /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId/files — 体制届出の証跡を足す（staging の stagedId と表示の名前） */
+      attachAdditionFilingFile: (facilityId: string, filingId: string, input: AttachClaimsAdditionFilingFileInput) =>
+        tx.request<ClaimsAdditionFilingFile>("POST", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filings/${pathParam(filingId, "filingId")}/files`, input),
+      /** GET /claims/billing-settings/facilities/:facilityId/addition-filing-files/:fileId/download — 証跡を開く短期の URL（5 分） */
+      getAdditionFilingFileDownload: (facilityId: string, fileId: string) =>
+        tx.request<{ downloadUrl: string; fileName: string }>("GET", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filing-files/${pathParam(fileId, "fileId")}/download`),
+      /** DELETE /claims/billing-settings/facilities/:facilityId/addition-filing-files/:fileId — 証跡を消す（記録は残る） */
+      removeAdditionFilingFile: (facilityId: string, fileId: string) =>
+        tx.request<{ id: string }>("DELETE", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/addition-filing-files/${pathParam(fileId, "fileId")}`),
       /** GET /claims/billing-settings/facilities/:facilityId/compliance-periods — 月次コンプライアンス申告の期間 */
       listCompliancePeriods: (facilityId: string) =>
         tx.request<ClaimsCompliancePeriod[]>("GET", `/claims/billing-settings/facilities/${pathParam(facilityId, "facilityId")}/compliance-periods`),

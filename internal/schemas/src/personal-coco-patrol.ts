@@ -35,6 +35,7 @@ export type CocoSuggestionCategory = (typeof COCO_SUGGESTION_CATEGORIES)[number]
 /** 種類を導く（1 か所）。預かった仕事を指す物は報告・やる事（askText）が在れば提案・ほかは連絡（提案のつもりでも action が無ければ連絡に落ちる） */
 export function cocoSuggestionCategory(s: { readonly targetRef: string | null; readonly action: { readonly askText?: string | null } | null }): CocoSuggestionCategory {
   if (s.targetRef?.startsWith("task:")) return "report";
+  if (s.action && s.targetRef?.startsWith("memory:resume:")) return "proposal";
   if (s.action && typeof s.action.askText === "string" && s.action.askText.trim() !== "") return "proposal";
   return "notice";
 }

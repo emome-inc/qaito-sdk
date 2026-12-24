@@ -65,6 +65,7 @@
   border: var(--bf-border-w) solid var(--bf-border);
   background: var(--bf-surface);
   overflow-wrap: anywhere;
+  border-radius: var(--bf-radius-md);
 }
 
 .bf-md-editor__empty {

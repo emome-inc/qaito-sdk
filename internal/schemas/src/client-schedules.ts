@@ -24,16 +24,34 @@ export const scheduleStatusValues = [
 
 export type ScheduleStatus = (typeof scheduleStatusValues)[number];
 
+export const shortenReasonValues = ["health", "weather", "personal", "other"] as const;
+export type ShortenReason = (typeof shortenReasonValues)[number];
+export const SHORTEN_REASON_LABEL: Record<ShortenReason, string> = {
+  health: "体調",
+  weather: "天候（大雨・雷・道路の状態を含む）",
+  personal: "本人・家族の都合",
+  other: "その他",
+};
+
+/**
+ * 短くなっても計画の時間で算定する理由か（体調・天候だけ。老企 36 第二の 7(1)「やむを得ず短くなった場合」）。
+ * 本人・家族の都合（受診など当日の希望・R3 Q&A vol.3 問 26）・その他・理由なしは、実際の時間で算定する
+ */
+export function keepsPlannedTime(reason: string | null | undefined): boolean {
+  return reason === "health" || reason === "weather";
+}
+
 export const createClientScheduleSchema = z.object({
   clientId:           z.string().uuid("client_id は UUID 形式です"),
   facilityId:         z.string().uuid("facility_id は UUID 形式です"),
   serviceDate:        z.string().date("serviceDate は YYYY-MM-DD 形式です"),
 
-  serviceCategory:    z.enum(serviceCategoryValues).default("kaigo_hoken"),
-  serviceTypeCode:    z.string().max(2, "serviceTypeCode は 2 文字以内です"),
+  serviceCategory:    z.enum(serviceCategoryValues).optional(),
+  serviceTypeCode:    z.string().max(2, "serviceTypeCode は 2 文字以内です").optional(),
 
   startTime:          timeString.optional().nullable(),
   endTime:            timeString.optional().nullable(),
+  shortenReason:      z.enum(shortenReasonValues).optional().nullable(),
 
   source:             z.enum(scheduleSourceValues).default("regular"),
   status:             z.enum(scheduleStatusValues).default("scheduled"),
@@ -111,6 +129,12 @@ export const upsertScheduleChangeSchema = z
     startTime:   timeString.optional().nullable(),
     endTime:     timeString.optional().nullable(),
     reason:      z.string().max(1000).optional().nullable(),
+    /**
+     * 追加・日付変更で入れる予定の指定（区分 + 種類・組で渡す）。省くと予定を入れるときに schedule が決める
+     * （契約 → 認定の候補 → 事業所の指定が 1 つならそれ）。お試しはここに選んだ指定を持つ
+     */
+    serviceCategory: z.enum(serviceCategoryValues).optional().nullable(),
+    serviceTypeCode: z.string().max(2).optional().nullable(),
   })
   .superRefine((v, ctx) => {
     if (v.changeType === "date_change") {
@@ -400,6 +424,8 @@ export const registerTrialVisitSchema = z
     trialDate:      z.string().date("trialDate は YYYY-MM-DD 形式です"),
     startTime:      timeString.optional().nullable(),
     endTime:        timeString.optional().nullable(),
+    serviceCategory: z.enum(serviceCategoryValues).optional().nullable(),
+    serviceTypeCode: z.string().max(2).optional().nullable(),
   })
   .superRefine((v, ctx) => {
     if (v.startTime && v.endTime && v.startTime >= v.endTime) {
@@ -407,3 +433,23 @@ export const registerTrialVisitSchema = z
     }
   });
 export type RegisterTrialVisitInput = z.infer<typeof registerTrialVisitSchema>;
+
+export const scheduleDesignationOptionsQuerySchema = z.object({
+  facilityId: z.string().uuid("facilityId は UUID 形式です"),
+  date:       z.string().date("date は YYYY-MM-DD 形式です"),
+  clientId:   z.string().uuid().optional(),
+});
+export type ScheduleDesignationOptionsQuery = z.infer<typeof scheduleDesignationOptionsQuerySchema>;
+
+/** 期間は 1〜62 日（週間予定は 7 日・月なら 31 日）。事業所は必須（画面の絞り。認可は事業所の境界）。 */
+export const scheduleDesignationMismatchesQuerySchema = z
+  .object({
+    facilityId: z.string().uuid("facilityId は UUID 形式です"),
+    from:       z.string().date("from は YYYY-MM-DD 形式です"),
+    to:         z.string().date("to は YYYY-MM-DD 形式です"),
+  })
+  .superRefine((v, ctx) => {
+    const days = (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000;
+    if (!(days >= 0 && days <= 61)) ctx.addIssue({ code: "custom", path: ["to"], message: "期間は 1〜62 日です" });
+  });
+export type ScheduleDesignationMismatchesQuery = z.infer<typeof scheduleDesignationMismatchesQuerySchema>;

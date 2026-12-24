@@ -40,11 +40,14 @@ export type NursingReportBlocker = {
 };
 
 export type NursingReportStatusRow = {
+  /** 本人に紐づく職員が今日の前後14日に訪問する利用者。 */
+  isMine: boolean;
   clientId: string;
   clientName: string;
   visitDays: number;
   reportId: string | null;
   status: "missing" | "draft" | "issued";
+  written?: boolean;
   stage: NursingReportStage;
   /** 完了なら null */
   nextStep: NursingReportStep | null;

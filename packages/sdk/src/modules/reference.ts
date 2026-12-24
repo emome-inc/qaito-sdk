@@ -2,17 +2,27 @@
 import type {
   EefulFacilityMaster,
   EefulMasterSearchParams,
-  EefulOverlayView,
   ListNationalDiseaseModifiersParams,
   ListNationalDiseasesParams,
   ListNationalInstitutionsParams,
   ListNationalMedicationsParams,
+  ListRegulatoryParams,
   NationalDisease,
   NationalDiseaseModifier,
   NationalInstitution,
   NationalMedication,
-  SaveEefulOverlayInput,
-  SavedEefulOverlay,
+  RegulatoryAdditionGroup,
+  RegulatoryAdditionTable,
+  RegulatoryAdditionTableParams,
+  RegulatoryBaselineProcess,
+  RegulatoryEstablishmentBase,
+  RegulatoryOccupation,
+  RegulatoryOccupationQualification,
+  RegulatoryOperationItem,
+  RegulatoryProcess,
+  RegulatoryQualification,
+  RegulatoryRequirement,
+  RegulatoryServiceType,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -56,17 +66,71 @@ export function createReferenceNamespace(tx: SdkTransport) {
       search: (params: EefulMasterSearchParams) =>
         tx.request<EefulFacilityMaster[]>("GET", `/reference/eeful-facilities/search${buildQueryString(params)}`),
     },
-    /** 全国事業所データの Qaito 独自補正（自組織にリンクした事業所だけ） */
-    eefulOverlays: {
-      /** 全国事業所データ 1 件の元値・補正値・合成後の値と、自組織の紐付け状況 */
-      get: (eefulFacilityId: number) =>
-        tx.request<EefulOverlayView>("GET", `/reference/eeful-facilities/${pathParam(eefulFacilityId, "eefulFacilityId")}/overlay`),
-      /** 補正を保存する（空文字の項目は上書き解除）。自組織に登録済みの事業所だけ・人のトークンが要る */
-      save: (eefulFacilityId: number, input: SaveEefulOverlayInput) =>
-        tx.request<SavedEefulOverlay>("PUT", `/reference/eeful-facilities/${pathParam(eefulFacilityId, "eefulFacilityId")}/overlay`, input),
-      /** 補正をすべて外して全国データの値に戻す */
-      reset: (eefulFacilityId: number) =>
-        tx.request<SavedEefulOverlay>("POST", `/reference/eeful-facilities/${pathParam(eefulFacilityId, "eefulFacilityId")}/overlay/reset`),
+    /** 制度の固定マスタ: サービス種類（読むだけ） */
+    regulatoryServiceTypes: {
+      /** 制度の固定マスタ: サービス種類の一覧 GET /reference/regulatory/service-types */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryServiceType[]>("GET", `/reference/regulatory/service-types${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 加算と減算（読むだけ） */
+    regulatoryAdditionGroups: {
+      /** 制度の固定マスタ: 加算と減算の一覧 GET /reference/regulatory/addition-groups */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryAdditionGroup[]>("GET", `/reference/regulatory/addition-groups${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 工程（読むだけ） */
+    regulatoryProcesses: {
+      /** 制度の固定マスタ: 工程の一覧 GET /reference/regulatory/processes */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryProcess[]>("GET", `/reference/regulatory/processes${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 加算の要件（読むだけ） */
+    regulatoryRequirements: {
+      /** 制度の固定マスタ: 加算の要件の一覧 GET /reference/regulatory/requirements */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryRequirement[]>("GET", `/reference/regulatory/requirements${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 外せない工程（読むだけ） */
+    regulatoryBaselineProcesses: {
+      /** 制度の固定マスタ: 外せない工程の一覧 GET /reference/regulatory/baseline-processes */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryBaselineProcess[]>("GET", `/reference/regulatory/baseline-processes${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 職種（読むだけ） */
+    regulatoryOccupations: {
+      /** 制度の固定マスタ: 職種の一覧 GET /reference/regulatory/occupations */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryOccupation[]>("GET", `/reference/regulatory/occupations${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 資格（読むだけ） */
+    regulatoryQualifications: {
+      /** 制度の固定マスタ: 資格の一覧 GET /reference/regulatory/qualifications */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryQualification[]>("GET", `/reference/regulatory/qualifications${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 職種 × 資格（読むだけ） */
+    regulatoryOccupationQualifications: {
+      /** 制度の固定マスタ: 職種 × 資格の一覧 GET /reference/regulatory/occupation-qualifications */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryOccupationQualification[]>("GET", `/reference/regulatory/occupation-qualifications${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 設置の根拠（読むだけ） */
+    regulatoryEstablishmentBases: {
+      /** 制度の固定マスタ: 設置の根拠の一覧 GET /reference/regulatory/establishment-bases */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryEstablishmentBase[]>("GET", `/reference/regulatory/establishment-bases${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 提供の体制の設定項目（読むだけ） */
+    regulatoryOperationItems: {
+      /** 制度の固定マスタ: 提供の体制の設定項目の一覧 GET /reference/regulatory/operation-items */
+      list: (params?: ListRegulatoryParams) =>
+        tx.request<RegulatoryOperationItem[]>("GET", `/reference/regulatory/operation-items${buildQueryString(params)}`),
+    },
+    /** 制度の固定マスタ: 加算 × 要件の表（読むだけ） */
+    regulatoryAdditionTable: {
+      /** 制度の固定マスタ: 加算 × 要件の表（種別 × 月）GET /reference/regulatory/addition-table */
+      get: (params: RegulatoryAdditionTableParams) =>
+        tx.request<RegulatoryAdditionTable>("GET", `/reference/regulatory/addition-table${buildQueryString(params)}`),
     },
   };
 }

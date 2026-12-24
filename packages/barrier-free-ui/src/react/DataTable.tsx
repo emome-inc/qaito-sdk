@@ -11,8 +11,10 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 
+import { useBfTier } from "./breakpoints";
 import { Checkbox } from "./Checkbox";
 
 export type Column<T> = {
@@ -24,6 +26,7 @@ export type Column<T> = {
    */
   width?: string;
   align?: "start" | "end" | "center";
+  headerAlign?: "start" | "end";
   /**
    * true で 1 行固定 + はみ出しは省略記号（…）。
    * 既定は折返し許可（overflow-wrap で単語途中の不自然な改行は防ぐ）。
@@ -32,8 +35,11 @@ export type Column<T> = {
   /**
    * true で列を始端（左）に固定する。横に送る表（`minWidth` つき）で、どの行かを示す先頭の列（日付など）に使う。
    * **先頭の 1 列だけ**に付ける（2 列目以降の固定はしない。並べたい情報は先頭の列にまとめる）。
+   * `"narrow"` は、表の枠が列の `minWidth` の合計より狭い時だけ、この列を先頭に出して固定し、ほかの列も `minWidth` の幅で並べて横に送る
+   * （PC の幅でも効く。枠が足りる時は `columns` の並びと `width` の比のまま）。行を示す列が先頭に無い、列の多い表に使う。全部の列に
+   * `minWidth` を付ける。スマホの幅（〜639px）と、見出しが 2 行（`group`）の表では効かない。画面の側で幅を見て列を並べ替えない
    */
-  sticky?: boolean;
+  sticky?: boolean | "narrow";
   /**
    * 見出しを 2 行にするときの上の行の名前（まとまり）。続けて同じ `group` を持つ列が 1 つのまとまりになり、
    * 上の行に名前、下の行に各列の `header` を出す。`group` の無い列は 2 行ぶんの高さの見出しになる。
@@ -41,6 +47,8 @@ export type Column<T> = {
   group?: string;
   /** Opt-in mobile list layout: name, supplementary information, right-hand status, or hidden. */
   mobile?: "primary" | "secondary" | "trailing" | "hidden";
+  /** 一覧の形（表の `mobile`）のとき、値の前に列の見出しを出す。値だけでは何の数か分からない列（「0/27 人」など）に付ける */
+  mobileLabel?: boolean;
   tablet?: "hidden";
   /**
    * 列の最小の幅（CSS の長さ・rem）。札・日時・数・操作の列に `width`（%）と一緒に付けると、PC 未満（1024px 未満）では列の幅を
@@ -71,7 +79,8 @@ function isActionColumn<T>(c: Column<T>): boolean {
   return c.key === "actions" || headerText(c.header) === "操作";
 }
 
-function colStyle<T>(c: Column<T>): CSSProperties | undefined {
+function colStyle<T>(c: Column<T>, even: boolean): CSSProperties | undefined {
+  if (even && (!c.width || c.width.endsWith("%"))) return { width: c.minWidth ?? "8rem" };
   if (c.width && c.minWidth) return { "--bf-col-pc": c.width, "--bf-col-tab": c.minWidth } as CSSProperties;
   return c.width ? { width: c.width } : undefined;
 }
@@ -113,36 +122,14 @@ function readSavedWidths(persistKey: string, colKeys: readonly string[]): Record
   }
 }
 
-export function DataTable<T>({
-  columns,
-  rows,
-  getRowKey,
-  caption,
-  onRowClick,
-  rowHref,
-  resizable = true,
-  resizePersistKey,
-  selectable = false,
-  selectedKeys,
-  onSelectChange,
-  selectAllAriaLabel = "すべての行を選択",
-  rowSelectAriaLabel,
-  isRowSelectable,
-  density = "default",
-  isRowMuted,
-  isRowActive,
-  rowProps,
-  minWidth,
-  mobile = false,
-  hideHeader = false,
-}: {
+type DataTableProps<T> = {
   /**
    * 列名の行を見せない（読み上げには残す）。列が何かを中身で言える表（名前・進み具合・状態の札が並ぶ一覧など）に使う。
    * 見せないので列幅のドラッグ調整は出さない。
    * 行に乗ったときの色は、押せる行（`onRowClick` / `rowHref`）だけに付ける（押せない行は `InfoList` と同じく変えない）。
    */
   hideHeader?: boolean;
-  mobile?: boolean | "scroll";
+  mobile?: boolean | "list" | "scroll";
   columns: Column<T>[];
   rows: T[];
   getRowKey: (row: T, index: number) => string;
@@ -183,13 +170,84 @@ export function DataTable<T>({
    */
   minWidth?: string;
   /**
+   * 広い窓の余りを、主役の列だけに寄せず、全部の列に幅の割合で配り、表を上限の幅（100rem）で止める。列の少ない一覧で、
+   * 名前の列だけが広がって次の列と離れるのを防ぐ。列の `width` は長さ（rem・em）で書く（% か幅なしの列は `minWidth` を幅に使う）。
+   * 表の上の絞り込みやボタンも同じ幅でそろえるときは、囲みに `bf-even-width` を付ける。
+   */
+  evenColumns?: boolean;
+  /**
    * 行（`<tr>`）に広げる追加の属性。ドラッグで運ぶ（`onPointerDown` / `style`）・受け皿にする
    * （`data-*`）など、行そのものに付けたいときに使う。`onClick` / `onKeyDown` は行クリックと
    * 衝突するので渡さない（`onRowClick` を使う）。
    */
   rowProps?: (row: T) => Omit<HTMLAttributes<HTMLTableRowElement>, "onClick" | "onKeyDown"> &
     Record<`data-${string}`, string | undefined>;
-}) {
+};
+
+export function DataTable<T>(props: DataTableProps<T>) {
+  return props.columns.some((c) => c.sticky === "narrow") ? <NarrowStickyTable {...props} /> : <BaseTable {...props} />;
+}
+
+/** `sticky: "narrow"` の列がある表だけ、枠の幅を測る（ほかの表は CSS だけで済む） */
+function NarrowStickyTable<T>({ columns, ...rest }: DataTableProps<T>) {
+  const tier = useBfTier();
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  const grouped = columns.some((c) => c.group);
+  const visible = tier === "tablet" ? columns.filter((c) => c.tablet !== "hidden" || isActionColumn(c)) : columns;
+  const need = sumMinWidth(visible, rest.selectable && rest.onSelectChange ? "var(--bf-tap-min)" : null);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || !need) return;
+    const measure = () => {
+      const probe = document.createElement("div");
+      probe.style.cssText = `position:absolute;visibility:hidden;width:calc(${need})`;
+      frame.append(probe);
+      const needPx = probe.getBoundingClientRect().width;
+      probe.remove();
+      setTight((was) => frame.clientWidth < needPx + (was ? 20 : 0));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [need]);
+
+  const narrow = tight && !grouped && (tier === "tablet" || tier === "desktop");
+  const isTarget = (c: Column<T>) => c.sticky === "narrow";
+  const shown = narrow
+    ? [...columns.filter(isTarget).map((c) => ({ ...c, sticky: true })), ...columns.filter((c) => !isTarget(c))]
+    : columns.map((c) => (isTarget(c) ? { ...c, sticky: false } : c));
+  return <BaseTable {...rest} columns={shown} frameRef={frameRef} narrow={narrow} />;
+}
+
+function BaseTable<T>({
+  columns,
+  rows,
+  getRowKey,
+  caption,
+  onRowClick,
+  rowHref,
+  resizable = true,
+  resizePersistKey,
+  selectable = false,
+  selectedKeys,
+  onSelectChange,
+  selectAllAriaLabel = "すべての行を選択",
+  rowSelectAriaLabel,
+  isRowSelectable,
+  density = "default",
+  isRowMuted,
+  isRowActive,
+  rowProps,
+  minWidth,
+  evenColumns = false,
+  mobile = false,
+  hideHeader = false,
+  frameRef,
+  narrow = false,
+}: DataTableProps<T> & { frameRef?: Ref<HTMLDivElement>; narrow?: boolean }) {
   const clickable = !!(onRowClick || rowHref);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -236,7 +294,10 @@ export function DataTable<T>({
   const persistable = !!resizePersistKey && new Set(colKeys).size === colKeys.length;
 
   useLayoutEffect(() => {
-    if (!persistable) return;
+    if (!persistable) {
+      setUserWidths(null);
+      return;
+    }
     const saved = readSavedWidths(resizePersistKey!, colKeys);
     if (!saved) {
       setUserWidths(null);
@@ -353,8 +414,10 @@ export function DataTable<T>({
       scope="col"
       rowSpan={rowSpan}
       data-tablet={tabletHidden(c) ? "hidden" : undefined}
+      data-mobile={c.mobile}
       data-sticky={c.sticky || undefined}
       data-select={c.key === SELECT_COL_KEY || undefined}
+      data-header-align={c.headerAlign === "end" ? "end" : undefined}
     >
       {c.header}
       {canResize && c.key !== SELECT_COL_KEY && (
@@ -376,7 +439,7 @@ export function DataTable<T>({
   );
 
   return (
-    <div className="bf-table-wrap" data-mobile={mobile === "scroll" ? "scroll" : mobile && !selectable ? "list" : undefined} data-head={hideHeader ? "hidden" : undefined}>
+    <div ref={frameRef} className="bf-table-wrap" data-even={evenColumns || undefined} data-narrow={narrow || undefined} data-mobile={mobile === "scroll" ? "scroll" : mobile === "list" || (mobile && !selectable) ? "list" : undefined} data-head={hideHeader ? "hidden" : undefined}>
       <table
         ref={tableRef}
         className={density === "compact" ? "bf-table bf-table--compact" : "bf-table"}
@@ -387,7 +450,7 @@ export function DataTable<T>({
                 ...(totalWidth ? { width: `${totalWidth}px`, minWidth: minWidth && !minAll ? `max(100%, ${minWidth})` : "100%" } : {}),
                 ...(minWidth && !minAll && !totalWidth ? { minWidth } : {}),
                 ...(minAll
-                  ? { ...(minWidth ? { "--bf-table-min-pc": minWidth } : {}), "--bf-table-min-tablet": `calc(${minTablet ?? minAll})` }
+                  ? { ...(minWidth ? { "--bf-table-min-pc": minWidth } : {}), "--bf-table-min-tablet": `calc(${minTablet ?? minAll})`, ...(narrow ? { "--bf-table-min-all": `calc(${minAll})` } : {}) }
                   : {}),
               } as CSSProperties)
             : undefined
@@ -399,8 +462,8 @@ export function DataTable<T>({
             <col
               key={c.key}
               data-tablet={tabletHidden(c) ? "hidden" : undefined}
-              data-col-tier={!userWidths && c.width && c.minWidth ? true : undefined}
-              style={userWidths ? { width: `${userWidths[i]}px` } : colStyle(c)}
+              data-col-tier={!userWidths && c.width && c.minWidth && !(evenColumns && c.width.endsWith("%")) ? true : undefined}
+              style={userWidths ? { width: `${userWidths[i]}px` } : colStyle(c, evenColumns)}
             />
           ))}
         </colgroup>
@@ -443,6 +506,7 @@ export function DataTable<T>({
                 <td
                   key={c.key}
                   data-mobile={c.mobile ?? "secondary"}
+                  data-mobile-label={c.mobileLabel ? headerText(c.header) : undefined}
                   data-tablet={tabletHidden(c) ? "hidden" : undefined}
                   data-align={c.align ?? "start"}
                   data-nowrap={c.nowrap || undefined}

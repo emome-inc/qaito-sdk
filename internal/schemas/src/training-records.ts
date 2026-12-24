@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
+import { NOT_DONE_REASON_KEYS } from "./regulatory/__generated__/keys";
 
 /** 目標領域（機能訓練 3 領域: LIFE 対応） */
 export const goalDomainOptions = [
@@ -46,7 +47,7 @@ export const createTrainingRecordSchema = z.object({
   carePlanId:      z.string().uuid().optional(),
   serviceDate:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD 形式で入力してください"),
   serviceCategory: z.string().default("kaigo_hoken"),
-  serviceTypeCode: z.string().max(2).default("15"),
+  serviceTypeCode: z.string().max(2).optional(),
   goalDomain:      z.enum(["body_function", "activity", "participation"]).optional(),
   programName:     z.string().max(200).default(""),
   trainingMethod:  z.string().max(200).optional(),
@@ -62,6 +63,7 @@ export const createTrainingRecordSchema = z.object({
   templateId:      z.string().uuid().optional(),
   extraData:       z.record(z.string(), z.unknown()).optional(),
   exerciseMenuId:  z.string().uuid().optional(),
+  notDoneReason:   z.enum(NOT_DONE_REASON_KEYS).optional().nullable(),
 });
 
 export type CreateTrainingRecordInput = z.infer<typeof createTrainingRecordSchema>;
@@ -87,4 +89,57 @@ export function boardExerciseKind(r: { programName: string | null; achievement: 
   if (r.programName === BOARD_EXERCISE_PROGRAMS.foot) return "foot";
   if (r.programName === BOARD_EXERCISE_PROGRAMS.both) return "both";
   return "other";
+}
+
+export const FUNCTION_TRAINING_LINK_KIND = "function_training_link";
+
+/** 生活機能向上連携の機能訓練の行か（extra_data.kind） */
+export function isFunctionTrainingLinkRecord(extraData: unknown): boolean {
+  return typeof extraData === "object" && extraData !== null && (extraData as Record<string, unknown>).kind === FUNCTION_TRAINING_LINK_KIND;
+}
+
+/** 生活機能向上連携の機能訓練の工程が埋まるか: 時間（duration_min ≥ 1）・内容（program_name）・担当者（trainer_id）の 3 つ */
+export function isFunctionTrainingLinkFilled(r: {
+  extraData?: unknown;
+  durationMin?: number | null;
+  programName?: string | null;
+  trainerId?: string | null;
+}): boolean {
+  return (
+    isFunctionTrainingLinkRecord(r.extraData) &&
+    (r.durationMin ?? 0) >= 1 &&
+    (r.programName ?? "").trim() !== "" &&
+    typeof r.trainerId === "string" &&
+    r.trainerId !== ""
+  );
+}
+
+export const REHAB_PLAN_TRAINING_KIND = "rehab_plan_training";
+
+/** 行った人の職種（医師か、医師の指示を受けた理学療法士・作業療法士・言語聴覚士）。`extra_data.practitioner_role` */
+export const rehabPractitionerRoleValues = ["doctor", "pt", "ot", "st"] as const;
+export type RehabPractitionerRole = (typeof rehabPractitionerRoleValues)[number];
+
+/** 個別機能訓練ではない訓練の行の種類（null = 個別機能訓練の行）。読む所はどれもこれで分ける */
+export type SeparateTrainingKind = typeof FUNCTION_TRAINING_LINK_KIND | typeof REHAB_PLAN_TRAINING_KIND;
+export function separateTrainingKind(extraData: unknown): SeparateTrainingKind | null {
+  if (typeof extraData !== "object" || extraData === null) return null;
+  const kind = (extraData as Record<string, unknown>).kind;
+  return kind === FUNCTION_TRAINING_LINK_KIND || kind === REHAB_PLAN_TRAINING_KIND ? kind : null;
+}
+
+/** リハビリテーションの工程が埋まるか: 内容（program_name）・行った人（trainer_id）・その職種の 3 つ */
+export function isRehabPlanTrainingFilled(r: { extraData?: unknown; programName?: string | null; trainerId?: string | null }): boolean {
+  return (
+    separateTrainingKind(r.extraData) === REHAB_PLAN_TRAINING_KIND &&
+    (r.programName ?? "").trim() !== "" &&
+    typeof r.trainerId === "string" &&
+    r.trainerId !== "" &&
+    (rehabPractitionerRoleValues as readonly unknown[]).includes((r.extraData as Record<string, unknown>).practitioner_role)
+  );
+}
+
+/** 個別機能訓練の加算に数える行か（算定対象の印があり、生活機能向上連携・リハビリテーションの行でない）。請求の集め・工程の判定が同じ 1 本を使う */
+export function countsAsIndividualTraining(r: { additionEligible: boolean | null; extraData?: unknown }): boolean {
+  return r.additionEligible === true && separateTrainingKind(r.extraData) === null;
 }

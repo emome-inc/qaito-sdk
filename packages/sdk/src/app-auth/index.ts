@@ -362,12 +362,17 @@ export function createAppAuth(config: AppAuthConfig) {
    * 3 ができない（ブラウザが `Domain=.{appDomain}` の Set-Cookie を受け付けない）。効かない Set-Cookie は出さず、
    * 行き先を組織のポータルの**サインアウトの確認ページ**（`/signout`）にする。ポータルのログインは、そこで本人が
    * ボタンを押して終わらせる（GET では消さない。別サイトからの遷移で消せると CSRF になる）
+   *
+   * サーバー側で失効できなくても、ブラウザのサインアウトは止めない（200 で cookie を消す）。**デスクトップの殻**
+   * （印のヘッダー `X-Qaito-Desktop: logout`）にだけは、失効が済まなかった（失敗した・アプリのログインがまだ無い・もう
+   * 切れている）ことを 502 で返し、cookie を残す ── 殻は手元を自分で消すので、残した資格でポータルの口からやり直せる
    */
   async function logout(req: Request): Promise<Response> {
     const cookieHeader = req.headers.get("cookie") ?? "";
     const out: string[] = [];
     const oauth = oauthFor(parseCookie(cookieHeader, names.clientId) ?? config.app, cookieHeader, out);
-    if (await oauth.restore()) await oauth.revokeToken();
+    const revoked = (await oauth.restore()) && (await oauth.revokeToken());
+    if (!revoked && req.headers.get("x-qaito-desktop") === "logout") return json({ success: false, code: "REVOKE_FAILED" }, 502);
 
     for (const name of [names.access, names.refresh, names.clientId, names.state, names.verifier, names.next]) {
       out.push(clearCookie(name));

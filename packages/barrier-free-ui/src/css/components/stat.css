@@ -10,8 +10,11 @@
   flex-direction: column;
   gap: var(--bf-space-1);
   padding: var(--bf-pad-card);
-  border: var(--bf-border-w) solid var(--bf-border);
-  background: var(--bf-bg);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
 }
 a.bf-stat {
   color: var(--bf-fg);

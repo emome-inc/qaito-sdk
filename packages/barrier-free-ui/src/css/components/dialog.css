@@ -14,8 +14,10 @@
 .bf-dialog {
   width: 100%;
   max-width: 32rem;
-  background: var(--bf-bg);
-  border: var(--bf-border-w) solid var(--bf-border);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
   box-shadow: var(--bf-shadow-overlay);
   max-height: calc(100vh - var(--bf-space-4) * 2);
   max-height: calc(100dvh - var(--bf-space-4) * 2);
@@ -52,6 +54,36 @@
   font-size: var(--bf-font-lg);
   font-weight: var(--bf-weight-bold);
   overflow-wrap: anywhere;
+}
+.bf-dialog__close { display: none; }
+@media (max-width: 39.99rem) {
+  .bf-dialog__body {
+    --bf-dialog-close: max(44px, var(--bf-control-h));
+  }
+  .bf-dialog__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: sticky;
+    top: calc(var(--bf-space-2) * -1);
+    z-index: 2;
+    flex-shrink: 0;
+    align-self: flex-end;
+    width: var(--bf-dialog-close);
+    height: var(--bf-dialog-close);
+    margin: calc(var(--bf-space-2) * -1) calc(var(--bf-space-2) * -1) calc(var(--bf-dialog-close) * -1);
+    color: var(--bf-fg);
+    background: var(--bf-face-bg);
+    border: 0;
+    border-radius: var(--bf-radius-sm);
+    cursor: pointer;
+  }
+  .bf-dialog__close:hover { background: var(--bf-hover-bg); }
+  .bf-dialog__close:focus-visible { outline: 2px solid var(--bf-ring); outline-offset: -2px; }
+  .bf-dialog__close svg { width: var(--bf-icon); height: var(--bf-icon); }
+  .bf-dialog__close + .bf-dialog__title,
+  .bf-dialog__close + .bf-dialog__head { padding-inline-end: var(--bf-dialog-close); }
+  .bf-dialog:has(.bf-button[aria-busy="true"]) .bf-dialog__close { visibility: hidden; }
 }
 .bf-dialog__desc {
   font-size: var(--bf-font-base);

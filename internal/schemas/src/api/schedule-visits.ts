@@ -14,6 +14,7 @@ export {
   updateVisitPatternSchema as updateVisitPatternApiSchema,
   generateVisitScheduleSchema as generateVisitScheduleApiSchema,
   setupVisitPatternsSchema,
+  saveClientVisitPatternsSchema,
   listMyVisitsSchema as listMyVisitsQueryApiSchema,
   MY_VISITS_MAX_DAYS,
   visitIdParam as visitIdParamSchema,

@@ -59,6 +59,7 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+:where(.dark) .bf-link { color: color-mix(in oklch, var(--bf-primary), white 30%); }
 .bf-link:hover {
   text-decoration-thickness: 2px;
 }

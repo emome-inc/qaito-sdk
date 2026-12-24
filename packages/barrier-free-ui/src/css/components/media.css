@@ -84,14 +84,15 @@
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
-  background: var(--bf-bg);
-  border: var(--bf-border-w) solid var(--bf-border);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
   transition: border-color var(--bf-duration-fast) var(--bf-ease-standard),
     box-shadow var(--bf-duration-fast) var(--bf-ease-standard);
 }
 .bf-mediacard:hover {
   border-color: var(--bf-control-border);
-  box-shadow: var(--bf-shadow-raised);
 }
 .bf-mediacard[data-selected="true"] {
   border-color: var(--bf-primary);
@@ -99,6 +100,15 @@
 }
 .bf-mediacard__media {
   position: relative;
+}
+.bf-mediacard:not([data-plain="true"]) :is(.bf-mediacard__media, .bf-mediacard__open, .bf-mediacard__media .bf-mediathumb) {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.bf-mediacard:not([data-plain="true"]):has(> .bf-mediacard__media:last-child, .bf-mediacard__foot[data-placement="overlay"])
+  :is(.bf-mediacard__media, .bf-mediacard__open, .bf-mediacard__media .bf-mediathumb, .bf-mediacard__foot) {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }
 .bf-mediacard__open {
   display: block;
@@ -179,7 +189,9 @@
 }
 .bf-mediacard[data-plain="true"] {
   border: none;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 .bf-mediacard[data-plain="true"]:hover {
   box-shadow: none;
@@ -305,6 +317,7 @@
   border: var(--bf-border-w) solid var(--bf-border);
   min-block-size: calc(10rem * var(--bf-scale, 1));
   overflow: hidden;
+  border-radius: var(--bf-radius-md);
 }
 .bf-mediafigure[data-align="start"] {
   justify-items: start;

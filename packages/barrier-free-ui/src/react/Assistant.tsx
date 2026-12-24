@@ -31,6 +31,8 @@ export type AssistantAction = {
   primary?: boolean;
   highlighted?: boolean;
   disabled?: boolean;
+  /** 動いている物を止めるボタン。出た直後でも受け付ける（承認・送信には付けない） */
+  stops?: boolean;
   link?: boolean;
 };
 
@@ -50,27 +52,31 @@ export type AssistantBubbleProps = {
   confirmKey?: string;
   /** 文の上の小さな見出し（「提案」「連絡」「報告」など・色や印は付けない） */
   heading?: string;
+  /** 文の下の小さな添え書き（「なぜ: …」など） */
+  note?: string;
   /** 消えていく途中（ふわっと消える。呼ぶ側が少しあとで吹き出しを外す） */
   leaving?: boolean;
 };
 
 /** 吹き出し 1 つ（キャラクターの言葉）。時刻・送り手の名前・履歴を持たない */
-export function AssistantBubble({ text, actions = [], tone = "status", onClose, confirmKey: confirmId, heading, leaving = false }: AssistantBubbleProps) {
+export function AssistantBubble({ text, actions = [], tone = "status", onClose, confirmKey: confirmId, heading, note, leaving = false }: AssistantBubbleProps) {
   const groupRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const shownAt = useRef(0);
   const [announce, setAnnounce] = useState(false);
-  const confirmKey = confirmResetKey({ confirmKey: confirmId, text, labels: actions.map((a) => a.label) });
+  const stopsOnly = actions.length > 0 && actions.every((a) => a.stops);
+  const confirmKey = confirmResetKey({ confirmKey: confirmId, text, labels: actions.map((a) => a.label), stopsOnly });
   useEffect(() => {
     if (!confirmKey) return;
     shownAt.current = Date.now();
     const root = bubbleRef.current?.closest(".bf-assistant") ?? bubbleRef.current;
     const active = typeof document === "undefined" ? null : document.activeElement;
-    if (confirmFocusPlan(!!root && !!active && root.contains(active)) === "focus-group") groupRef.current?.focus();
-    else setAnnounce(true);
+    const plan = confirmFocusPlan(!!root && !!active && root.contains(active), stopsOnly, !!active?.matches("input, textarea"));
+    if (plan === "focus-group") groupRef.current?.focus();
+    setAnnounce(plan === "announce");
     const t = window.setTimeout(() => setAnnounce(false), 3000);
     return () => window.clearTimeout(t);
-  }, [confirmKey]);
+  }, [confirmKey, stopsOnly]);
   return (
     <div ref={bubbleRef} className="bf-assistant__bubble" data-tone={tone} data-leaving={leaving || undefined}>
       {onClose ? (
@@ -82,13 +88,14 @@ export function AssistantBubble({ text, actions = [], tone = "status", onClose, 
         {heading ? <span className="bf-assistant__heading">{heading}</span> : null}
         {text}
       </p>
+      {note ? <p className="bf-assistant__note">{note}</p> : null}
       {announce ? (
         <span className="bf-sr-only" role="alert">
           確かめがあります
         </span>
       ) : null}
       {actions.length > 0 ? (
-        <div ref={groupRef} className="bf-assistant__actions" role="group" aria-label="確かめ" tabIndex={-1}>
+        <div ref={groupRef} className="bf-assistant__actions" role="group" aria-label={stopsOnly ? "操作" : "確かめ"} tabIndex={-1}>
           {actions.slice(0, 3).map((a) => (
             <button
               key={a.label}
@@ -99,7 +106,7 @@ export function AssistantBubble({ text, actions = [], tone = "status", onClose, 
               data-link={a.link || undefined}
               disabled={a.disabled}
               onClick={() => {
-                if (acceptsAction(shownAt.current, Date.now())) a.onClick();
+                if (acceptsAction(shownAt.current, Date.now(), a.stops)) a.onClick();
               }}
             >
               {a.label}
@@ -238,13 +245,16 @@ export type AssistantProps = {
     maxLength?: number;
     disabled?: boolean;
   };
-  /** 声のボタン（押して話して、もう一度押して送る。録音は呼ぶ側） */
+  /** 声のボタン（押して話して、もう一度押して送る。または、聞き続けるかの切り替え。録音は呼ぶ側） */
   voice?: {
     supported: boolean;
     listening: boolean;
     /** 文字にしている間（押せない） */
     transcribing?: boolean;
     onToggle: () => void;
+    /** ボタンの名前（聞いていないとき・聞いているとき）。聞き続ける型はここで渡す */
+    startText?: string;
+    stopText?: string;
     /** 使えないときの文（「マイクが使えません」） */
     unavailableText?: string;
   };
@@ -285,8 +295,8 @@ export type AssistantProps = {
   /** 知らせの跳ねを出さない（もう出した声かけを読み直したあと。ゆっくりの揺れだけ）。motion のときだけ効く */
   calm?: boolean;
   /**
-   * 吹き出しのボタンを折り返す並べ方: 主のボタン（primary）は幅いっぱいで中で折り返し（高さが伸びる・44px は最小）、ほかは次の段に並べ、
-   * 最後の控えのボタン（〔見送る〕など）は地と枠を消した控えめな見た目。長い文のボタンがはみ出さない。省くと 1 段に並べる
+   * 吹き出しのボタンを、言葉に添える大きさ（見た目 32px・文字の幅・押せる所は 44px）で折り返して並べる。主（primary）は色の面・ほかは枠だけ。
+   * 長い文は中で折り返す。同じ見た目の単独のボタンは .bf-assistant-btn。省くと今までの大きさ
    */
   actionWrap?: boolean;
   working?: boolean;
@@ -467,7 +477,7 @@ export function Assistant({
               className="bf-assistant__icon bf-assistant__mic"
               data-listening={voice.listening || undefined}
               aria-pressed={voice.listening}
-              aria-label={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? "話し終えて送る" : "声で話しかける"}
+              aria-label={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? (voice.stopText ?? "話し終えて送る") : (voice.startText ?? "声で話しかける")}
               title={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : undefined}
               disabled={!voice.supported || voice.transcribing}
               onClick={voice.onToggle}
@@ -556,8 +566,8 @@ export function Assistant({
                     className="bf-assistant__icon bf-assistant__mic bf-assistant__round"
                     data-listening={voice.listening || undefined}
                     aria-pressed={voice.listening}
-                    aria-label={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? "話し終えて送る" : "声で頼む"}
-                    title={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? "話し終えて送る" : "声で頼む"}
+                    aria-label={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? (voice.stopText ?? "話し終えて送る") : (voice.startText ?? "声で頼む")}
+                    title={!voice.supported ? (voice.unavailableText ?? "マイクが使えません") : voice.listening ? (voice.stopText ?? "話し終えて送る") : (voice.startText ?? "声で頼む")}
                     disabled={!voice.supported || voice.transcribing}
                     onClick={voice.onToggle}
                   >

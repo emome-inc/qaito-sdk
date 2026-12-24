@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Breadcrumb, type Crumb } from "./AppTopbar";
+import { Menu, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { AppTopbar, type Crumb } from "./AppTopbar";
+import { PinnedTabs, usePinnedTabs, type AppShellPins } from "./PinnedTabs";
 import { Sidebar, type SidebarSection } from "./Sidebar";
+import { useNavDrawer } from "./use-nav-drawer";
 
 export type AppShellProps = {
   brand: ReactNode;
@@ -13,7 +16,7 @@ export type AppShellProps = {
   /** Topbar 右側のアクション（SizeToggle / 事業所表示等） */
   topbarActions?: ReactNode;
   /**
-   * サイドバー最下部。`SidebarUser`（氏名＋事業所＋メニュー）を置く枠。
+   * サイドバー最下部のアプリ固有の表示（E-CALL の電話番号など）。氏名・事業所名は置かない（ヘッダーのアカウントの箱）。
    */
   sidebarFooter?: ReactNode;
   /** サイドバー折りたたみ状態の localStorage キー */
@@ -30,6 +33,14 @@ export type AppShellProps = {
   asideOpen?: boolean;
   /** `aside` の読み上げ名（例「AI アシスタント」） */
   asideLabel?: string;
+  /**
+   * 本文の上の `PageHeader` の見せ方。"hidden" = 題と説明を目に見せない（題の h1 は読み上げに残る・画面の名前はパンくずで分かる）。
+   * `actions`・`titleAside` は残り、どちらも無ければ行ごと消える。画面の側は何も変えない。
+   * `DetailTemplate` の頭（人の名前と写真）は対象外
+   */
+  pageHeader?: "visible" | "hidden";
+  /** 自分で並べるタブ（本文の上）。渡すと、サイドバーの項目をつかんで落とすかピンで足せる。渡さなければ何も出ない */
+  pins?: AppShellPins;
   children?: ReactNode;
 };
 
@@ -45,81 +56,61 @@ export function AppShell({
   aside,
   asideOpen = false,
   asideLabel,
+  pageHeader = "visible",
+  pins,
   children,
 }: AppShellProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  useEffect(() => {
-    if (!drawerOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setDrawerOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+  const { open, setOpen, id, drawerRef, buttonRef } = useNavDrawer("(max-width: 63.99rem)");
+  const pinned = usePinnedTabs(pins, nav, drawerRef);
 
   return (
-    <div className={`bf-appshell bf-appshell--sidebar${drawerOpen ? " bf-appshell--drawer-open" : ""}`}>
-      {}
-      <div
-        className="bf-appshell__sidebar"
-        onClickCapture={(e) => {
-          if (!drawerOpen) return;
-          const el = e.target as HTMLElement | null;
-          if (el?.closest(".bf-sidebar__expander")) return;
-          if (el?.closest("a,button")) setDrawerOpen(false);
-        }}
-      >
-        <Sidebar
-          brand={brand}
-          brandHref={brandHref}
-          sections={nav}
-          footer={sidebarFooter}
-          persistKey={sidebarPersistKey}
-          renderLink={renderLink}
-        />
-      </div>
-
-      {}
-      <div
-        className="bf-appshell__scrim"
-        onMouseDown={() => setDrawerOpen(false)}
-        aria-hidden="true"
-      />
-
-      <div className="bf-appshell__main">
-        <header className="bf-topbar bf-appshell__topbar">
-          {}
+    <div className={`bf-appshell bf-appshell--sidebar${open ? " bf-appshell--drawer-open" : ""}`} data-page-header={pageHeader === "hidden" ? "hidden" : undefined}>
+      <AppTopbar
+        className="bf-appshell__topbar"
+        brand={brand}
+        brandHref={brandHref}
+        breadcrumb={breadcrumb}
+        menu={
           <button
             type="button"
+            ref={buttonRef}
             className="bf-appshell__drawer-toggle"
-            aria-label={drawerOpen ? "メニューを閉じる" : "メニューを開く"}
-            aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen((v) => !v)}
+            aria-label={open ? "メニューを閉じる" : "メニューを開く"}
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
+            {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           </button>
-          {breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
-          <div className="bf-topbar__right">{topbarActions}</div>
-        </header>
-        <main className="bf-appshell__content">{children}</main>
-        {aside !== undefined && (
-          <aside className="bf-appshell__aside" aria-label={asideLabel} hidden={!asideOpen}>
-            {aside}
-          </aside>
-        )}
+        }
+      >
+        {topbarActions}
+      </AppTopbar>
+      <div className="bf-appshell__row">
+        <div
+          className="bf-appshell__sidebar"
+          id={id}
+          ref={drawerRef}
+          onClickCapture={(e) => {
+            const hit = (e.target as HTMLElement | null)?.closest("a,button");
+            if (open && hit && !hit.hasAttribute("aria-expanded") && !hit.hasAttribute("aria-pressed")) setOpen(false);
+          }}
+          {...pinned.sidebarHandlers}
+        >
+          <Sidebar sections={nav} footer={sidebarFooter} persistKey={sidebarPersistKey} pins={pinned.sidebarPins} renderLink={renderLink} />
+        </div>
+        {}
+        <div className="bf-appshell__scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+        <div className="bf-appshell__main" inert={open || undefined}>
+          <PinnedTabs state={pinned} renderLink={renderLink} />
+          <main className="bf-appshell__content">{children}</main>
+        </div>
       </div>
+      {aside !== undefined && (
+        <aside className="bf-appshell__aside" aria-label={asideLabel} hidden={!asideOpen} inert={open || undefined}>
+          {aside}
+        </aside>
+      )}
     </div>
   );
 }

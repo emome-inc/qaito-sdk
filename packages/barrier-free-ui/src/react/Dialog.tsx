@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { X } from "lucide-react";
 
 /** ダイアログ幅。sm=24rem / md=32rem（既定）/ lg=48rem（入力フォーム）/ xl=64rem */
 export type DialogSize = "sm" | "md" | "lg" | "xl";
@@ -9,6 +10,8 @@ export function Dialog({
   open,
   title,
   titleAction,
+  closeButton = !titleAction,
+  closeLabel = "閉じる",
   description,
   body,
   children,
@@ -26,6 +29,16 @@ export function Dialog({
    * 「このダイアログ全体に効く操作」はここに置く。
    */
   titleAction?: ReactNode;
+  /**
+   * スマホ幅（40rem 未満）だけ、右上に「×」を出すか（押すと `onClose`）。背の高い窓は外側の余白がほとんど残らず、Esc も無いため。
+   * 既定は `titleAction` が無いとき true（自前の「×」を `titleAction` に置く窓で 2 つ並べない）。
+   * - `titleAction` が「×」でない部品（マイク等）なら `true` を渡す
+   * - 外側を押しても閉じない窓（`onClose` が何もしない）には `false` を渡す
+   * 送信中（窓の中に `loading` のボタンがある）は、部品の側で隠す。
+   */
+  closeButton?: boolean;
+  /** 「×」の読み上げの名前 */
+  closeLabel?: string;
   description?: ReactNode;
   /**
    * 本文スロット（入力フォーム等）。title/description の下・フッターの上に全幅で並ぶ。
@@ -136,6 +149,11 @@ export function Dialog({
         style={height ? ({ "--bf-dialog-h": height } as CSSProperties) : undefined}
       >
         <div className="bf-dialog__body">
+          {closeButton && (
+            <button type="button" className="bf-dialog__close" aria-label={closeLabel} onClick={() => onClose()}>
+              <X aria-hidden="true" />
+            </button>
+          )}
           {titleAction ? (
             <div className="bf-dialog__head">
               <h2 className="bf-dialog__title">{title}</h2>

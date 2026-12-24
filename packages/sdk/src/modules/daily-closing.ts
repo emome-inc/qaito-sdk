@@ -1,12 +1,15 @@
 
 import type {
+  ClosingBillingChangeInput,
   ClosingCompanyParams,
   ClosingCompanySummary,
   ClosingDayFlash,
   ClosingDayNoteSaved,
   ClosingDivision,
   ClosingDivisionInput,
+  ClosingEngineRefreshRequested,
   ClosingEntriesSaved,
+  ClosingEntryRevision,
   ClosingExport,
   ClosingInitiative,
   ClosingInitiativesParams,
@@ -33,6 +36,38 @@ import type { SdkTransport } from "../transport.js";
 
 export function createDailyClosingNamespace(tx: SdkTransport) {
   return {
+    days: {
+      /** 日の概算を確定 */
+      confirm: (id: string, date: string) =>
+        tx.request<{ confirmed: boolean }>("POST", `/daily-closing/units/${pathParam(id, "id")}/days/${pathParam(date, "date")}/confirmation`),
+    },
+    /** 部署 × 月 */
+    months: {
+      /** 請求確定値の取り込み依頼（管理本部） */
+      requestBillingConfirmation: (id: string, month: string, input: ClosingBillingChangeInput) =>
+        tx.request<null>("POST", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/billing-confirmation`, input),
+      /** 請求確定値の取り消し（管理本部） */
+      revokeBillingConfirmation: (id: string, month: string, input: ClosingBillingChangeInput) =>
+        tx.request<null>("POST", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/billing-confirmation/revoke`, input),
+      /** 部署 × 月の日別の行 GET /daily-closing/units/:id/months/:month */
+      get: (id: string, month: string) =>
+        tx.request<ClosingUnitMonth>("GET", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}`),
+      /** 補正のまとめ書き（count: null で外す）PUT /daily-closing/units/:id/months/:month/entries */
+      saveEntries: (id: string, month: string, input: SaveClosingEntriesInput) =>
+        tx.request<ClosingEntriesSaved>("PUT", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/entries`, input),
+      /** 備考（空で外す）PUT /daily-closing/units/:id/notes/:date */
+      saveNote: (id: string, date: string, input: SaveClosingDayNoteInput) =>
+        tx.request<ClosingDayNoteSaved>("PUT", `/daily-closing/units/${pathParam(id, "id")}/notes/${pathParam(date, "date")}`, input),
+      /** 手入力と補正の履歴（新しい順）GET /daily-closing/units/:id/months/:month/revisions */
+      listRevisions: (id: string, month: string) =>
+        tx.request<ClosingEntryRevision[]>("GET", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/revisions`),
+      /** 請求エンジンの再計算を頼む（当月と月初1日の前月・次のジョブの回。対象外・確定済みの月は 409）POST /daily-closing/units/:id/months/:month/engine-refresh */
+      requestEngineRefresh: (id: string, month: string) =>
+        tx.request<ClosingEngineRefreshRequested>("POST", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/engine-refresh`),
+      /** 月の自動の値を写す（確定の前・確定済みの月は 409）POST /daily-closing/months/:month/snapshot */
+      snapshot: (month: string) =>
+        tx.request<ClosingSnapshotResult>("POST", `/daily-closing/months/${pathParam(month, "month")}/snapshot`),
+    },
     /** 部署（1 事業所 1 部署） */
     units: {
       /** 部署の一覧と、部署をまだ作っていない事業所 GET /daily-closing/units */
@@ -46,21 +81,6 @@ export function createDailyClosingNamespace(tx: SdkTransport) {
       /** 部署を消す（論理削除）PATCH /daily-closing/units/:id/delete */
       delete: (id: string) => tx.request<null>("PATCH", `/daily-closing/units/${pathParam(id, "id")}/delete`),
     },
-    /** 部署 × 月 */
-    months: {
-      /** 部署 × 月の日別の行 GET /daily-closing/units/:id/months/:month */
-      get: (id: string, month: string) =>
-        tx.request<ClosingUnitMonth>("GET", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}`),
-      /** 補正のまとめ書き（count: null で外す）PUT /daily-closing/units/:id/months/:month/entries */
-      saveEntries: (id: string, month: string, input: SaveClosingEntriesInput) =>
-        tx.request<ClosingEntriesSaved>("PUT", `/daily-closing/units/${pathParam(id, "id")}/months/${pathParam(month, "month")}/entries`, input),
-      /** 備考（空で外す）PUT /daily-closing/units/:id/notes/:date */
-      saveNote: (id: string, date: string, input: SaveClosingDayNoteInput) =>
-        tx.request<ClosingDayNoteSaved>("PUT", `/daily-closing/units/${pathParam(id, "id")}/notes/${pathParam(date, "date")}`, input),
-      /** 月の自動の値を写す（確定の前・確定済みの月は 409）POST /daily-closing/months/:month/snapshot */
-      snapshot: (month: string) =>
-        tx.request<ClosingSnapshotResult>("POST", `/daily-closing/months/${pathParam(month, "month")}/snapshot`),
-    },
     /** 締まっていない日 */
     missing: {
       /** 締まっていない日（部署ごと）GET /daily-closing/missing?month=YYYY-MM */
@@ -69,7 +89,7 @@ export function createDailyClosingNamespace(tx: SdkTransport) {
     },
     /** その日の速報 */
     dayFlash: {
-      /** その日の速報（暫定売上。単価が無ければ null）GET /daily-closing/day-flash?facility_id=&date= */
+      /** その日の速報（計算済みならエンジンの金額、まだなら利用人数 × 単価の概算）GET /daily-closing/day-flash?facility_id=&date= */
       get: (facilityId: string, date: string) =>
         tx.request<ClosingDayFlash | null>("GET", `/daily-closing/day-flash${buildQueryString({ facility_id: facilityId, date })}`),
     },

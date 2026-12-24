@@ -1,28 +1,55 @@
 import type { ReactNode } from "react";
 
+/** 棒の上の目盛り（例: 予算ペースの 100%）。`value` は棒と同じ単位 */
+export type ProgressMark = { value: number; label: ReactNode };
+
 export function Progress({
   value,
   max = 100,
   label,
+  ariaLabel,
   animated = false,
+  marks,
 }: {
   value: number;
   max?: number;
   label?: ReactNode;
+  ariaLabel?: string;
   animated?: boolean;
+  /**
+   * 目盛り。棒に縦の線を引き、棒の下に名前を出す（目標の線など）。渡すと棒の下に 0 と max の端の値も出す
+   * （`max` が 100 を超える棒で、どこが 100% かを見せる）。目盛りは読み上げない（`label` に文で書く）
+   */
+  marks?: readonly ProgressMark[];
 }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const at = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
   return (
     <div className="bf-progress">
       <div
         className="bf-progress__bar"
         role="progressbar"
+        aria-label={ariaLabel}
         aria-valuenow={value}
         aria-valuemin={0}
         aria-valuemax={max}
       >
         <div className={animated ? "bf-progress__fill bf-progress__fill--animated" : "bf-progress__fill"} style={{ width: `${pct}%` }} />
+        {marks?.map((m, i) => (
+          <span key={i} className="bf-progress__mark" style={{ left: at(m.value) }} aria-hidden="true" />
+        ))}
       </div>
+      {marks && marks.length > 0 && (
+        <div className="bf-progress__scale" aria-hidden="true">
+          <span>0%</span>
+          {marks.map((m, i) => (
+            <span key={i} className="bf-progress__scale-mark" style={{ left: at(m.value) }}>
+              {m.label}
+            </span>
+          ))}
+          <span>{`${max}%`}</span>
+        </div>
+      )}
       <span className="bf-progress__label">{label ?? `${Math.round(pct)}%`}</span>
     </div>
   );

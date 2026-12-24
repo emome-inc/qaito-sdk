@@ -71,6 +71,15 @@ export const messageEventTypeValues = [
   /** チャンネルの削除（届いたら一覧から外す。以後そのチャンネルのイベントは来ない） */
   "channel_deleted",
   "favorite_updated",
+  /** ハドル（音声通話）の人が増えた・減った・終わった。`participant_count` が今の人数（0 = 終わった）。見える人の全員に届く */
+  "huddle_changed",
+  /** 自分が通話に呼び出された。**呼ばれた本人の接続にだけ**届く。名前と残りの秒数は `GET /message/huddle-rings` で引く */
+  "huddle_ring",
+  /**
+   * 呼び出しが終わった。呼ばれた本人の接続と、その通話に居る人の接続に届く。同じ `ring_id` の着信だけを止める。
+   * `outcome` が無いのは、本人が別の通話に出たので鳴りやんだとき（本人にだけ届く）
+   */
+  "huddle_ring_end",
 ] as const;
 export type MessageEventType = (typeof messageEventTypeValues)[number];
 
@@ -87,13 +96,21 @@ export type MessageEvent = {
   parent_id?: string;
   /** 操作した人の userId（ジョブの予約送信では予約した人） */
   actor_id?: string;
+  /** message_created で、会話の未読に数えない投稿（通話の不在の 1 行）なら false。無ければ数える */
+  counts_unread?: false;
+  /** huddle_changed のとき、今ハドルに居る人の数（端末でなく人で数える。0 = 終わった） */
+  participant_count?: number;
   /** membership_changed で出入りした人 */
   target_user_id?: string;
   /** membership_changed で出入りしたシステムのメンバー（招待・外す・自動の参加） */
   system_member_id?: string;
   /** notifications_read で、そのチャンネルの通知を既読にした件数 */
   read_count?: number;
-  /** notifications_created の宛先（配る側だけが使う。本人の接続へ流すときは外す） */
+  /** huddle_ring / huddle_ring_end の呼び出しの ID（続けて来た呼び出しと取り違えないため） */
+  ring_id?: string;
+  /** huddle_ring_end の結果 */
+  outcome?: MessageHuddleRingOutcome;
+  /** notifications_created・huddle_ring・huddle_ring_end の宛先（配る側だけが使う。本人の接続へ流すときは外す） */
   target_user_ids?: string[];
 };
 
@@ -625,6 +642,8 @@ export type MessageChannelListItem = MessageChannelView & {
   mentionCount: number;
   /** アーカイブした人の名前（アーカイブ済みのときだけ・分からなければ null） */
   archivedByName: string | null;
+  /** 進行中のハドル（音声通話）に居る人の数（端末でなく人で数える）。通話していなければ 0 */
+  huddleParticipantCount: number;
 };
 
 export type MessageChannelMemberView = { userId: string; name: string; joinedAt: string };
@@ -637,7 +656,7 @@ export function toMessageAuthorKind(v: unknown): MessageAuthorKind {
   return v === "qaito" || v === "system" ? v : "user";
 }
 
-export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception", "job_report", "place_member"] as const;
+export const MESSAGE_SYSTEM_SOURCES = ["phone", "release_note", "reception", "job_report", "webhook", "place_member", "huddle"] as const;
 export type MessageSystemSource = (typeof MESSAGE_SYSTEM_SOURCES)[number];
 
 /**
@@ -652,11 +671,11 @@ export function toMessageSystemSource(v: unknown): MessageSystemSource | null {
 
 /**
  * 返りの出どころ（REST・画面の view）を作る 1 本。ストアに出ている古い Piazza の殻（1.1.1 まで）は、殻に焼き込んだ表で
- * 名前・顔・印を引くので、知らない出どころ（place_member）は名前が空・人の顔になる。古い殻が知っている出どころに寄せ、
+ * 名前・顔・印を引くので、知らない出どころ（place_member・webhook・huddle）は名前が空・人の顔になる。古い殻が知っている出どころに寄せ、
  * 本当の出どころは `systemOrigin` で返す（新しい殻・Web の Piazza はこちらを先に見る）。DB の source・検索・重複の止め・AI の文脈は
  * 寄せない（DB の値のまま）。寄せ先は古い殻での見え方がリリースの知らせと同じ「CoCo・CoCo の顔・お知らせ」になる物
  */
-const LEGACY_WIRE_SOURCE: Partial<Record<MessageSystemSource, MessageSystemSource>> = { place_member: "release_note" };
+const LEGACY_WIRE_SOURCE: Partial<Record<MessageSystemSource, MessageSystemSource>> = { place_member: "release_note", webhook: "release_note", huddle: "release_note" };
 export function toWireSystemSource(v: unknown): { systemSource: MessageSystemSource | null; systemOrigin: MessageSystemSource | null } {
   const origin = toMessageSystemSource(v);
   return { systemSource: origin === null ? null : (LEGACY_WIRE_SOURCE[origin] ?? origin), systemOrigin: origin };
@@ -670,6 +689,268 @@ export const postSystemNoticeSchema = z.object({
   sourceId: z.string().uuid(),
 });
 export type PostSystemNoticeInput = z.infer<typeof postSystemNoticeSchema>;
+
+/** Webhook の名前の上限（DB の CHECK と同じ） */
+export const MESSAGE_WEBHOOK_NAME_MAX_LENGTH = 40;
+/** 1 つのチャンネルに置ける Webhook の数 */
+export const MESSAGE_WEBHOOKS_PER_CHANNEL_MAX = 20;
+/** 外からの投稿の本文（HTTP の body）の上限 */
+export const MESSAGE_WEBHOOK_BODY_MAX_BYTES = 64 * 1024;
+/** URL のトークンの形（256 bit の乱数の小文字 hex） */
+export const MESSAGE_WEBHOOK_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+
+export const messageWebhookStatusValues = ["active", "paused"] as const;
+export type MessageWebhookStatus = (typeof messageWebhookStatusValues)[number];
+
+const messageWebhookNameSchema = pgText(z.string().trim().min(1).max(MESSAGE_WEBHOOK_NAME_MAX_LENGTH));
+
+/** Webhook を作る（宛先のチャンネルはパスで決まる） */
+export const createMessageWebhookSchema = z.object({ name: messageWebhookNameSchema });
+export type CreateMessageWebhookInput = z.infer<typeof createMessageWebhookSchema>;
+
+/** 名前を変える・止める（`paused`）・再開する（`active`） */
+export const updateMessageWebhookSchema = z
+  .object({ name: messageWebhookNameSchema.optional(), status: z.enum(messageWebhookStatusValues).optional() })
+  .refine((v) => v.name !== undefined || v.status !== undefined, { message: "変更する項目がありません" });
+export type UpdateMessageWebhookInput = z.infer<typeof updateMessageWebhookSchema>;
+
+/** Webhook の設定。URL は載せない（作った・作り直した応答だけが持つ） */
+export type MessageWebhookView = {
+  id: string;
+  channelId: string;
+  name: string;
+  status: MessageWebhookStatus;
+  /** トークンの頭の 8 字（どの URL かを見分ける） */
+  tokenPrefix: string;
+  /** 作った人（退職・削除は null） */
+  createdBy: MessageAuthor | null;
+  /** 今の URL で最後に投稿が入った時刻（1 分単位・まだ無ければ null） */
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** 作った・URL を作り直したときの応答。`url` はこの 1 回だけ返す（あとから見る口は無い） */
+export type MessageWebhookWithUrl = MessageWebhookView & { url: string };
+
+/** 1 つのハドルに入れる人数 */
+export const MESSAGE_HUDDLE_PARTICIPANTS_MAX = 30;
+/** 1 つの組織で同時に開けるハドルの数 */
+export const MESSAGE_HUDDLES_PER_ORG_MAX = 20;
+/** 1 人が同時に入れる端末の数 */
+export const MESSAGE_HUDDLE_DEVICES_PER_USER_MAX = 3;
+
+export const messageHuddleClientKindValues = ["web", "desktop", "ios", "android"] as const;
+export type MessageHuddleClientKind = (typeof messageHuddleClientKindValues)[number];
+
+export const joinMessageHuddleSchema = z.object({ clientKind: z.enum(messageHuddleClientKindValues) });
+export type JoinMessageHuddleInput = z.infer<typeof joinMessageHuddleSchema>;
+/** 自分あてに今鳴っている呼び出しの条件。スマホが申告すると、着信を止めている間は空を返す（省けば全部） */
+export const listMessageHuddleRingsQuerySchema = z.object({ clientKind: z.enum(messageHuddleClientKindValues).optional() });
+export type ListMessageHuddleRingsQuery = z.infer<typeof listMessageHuddleRingsQuerySchema>;
+/** GET /message/permission-context。スマホが自分の種類を付けると、`phoneRings` がその種類の端末の答えになる */
+export const messagePermissionContextQuerySchema = listMessageHuddleRingsQuerySchema;
+export type MessagePermissionContextQuery = ListMessageHuddleRingsQuery;
+
+/** 出る端末（1 人が何台かで入れるので、参加の行の ID で指す） */
+export const leaveMessageHuddleSchema = z.object({ participantId: z.string().uuid() });
+export type LeaveMessageHuddleInput = z.infer<typeof leaveMessageHuddleSchema>;
+
+/** 入れない・続けられない理由（応答の `code`） */
+export const messageHuddleErrorCodeValues = [
+  /** 1 つのハドルの人数の上限 */
+  "HUDDLE_FULL",
+  /** 組織の同時のハドルの上限 */
+  "HUDDLE_LIMIT",
+  /** 1 人の同時の端末の上限 */
+  "HUDDLE_DEVICE_LIMIT",
+  /** 入る途中で終わった・外された（もう一度押せば入れる） */
+  "HUDDLE_ENDED",
+  /** 音声の中継が混み合っている */
+  "HUDDLE_BUSY",
+  /** 音声の中継が使えない */
+  "HUDDLE_UNAVAILABLE",
+  /** 一度に呼び出せる人数を超えた（30 − 今居る人） */
+  "HUDDLE_RING_TOO_MANY",
+  /** スマホからの通話を運営が止めている（`messageHuddleSwitchValues` の `mobile_stopped`） */
+  "HUDDLE_MOBILE_STOPPED",
+] as const;
+export type MessageHuddleErrorCode = (typeof messageHuddleErrorCodeValues)[number];
+
+export const messageHuddleSwitchValues = [
+  /** 動いている */
+  "running",
+  /** スマホの着信だけ止める（開いている間も鳴らさない。アプリを開けば通話に入れる） */
+  "ring_stopped",
+  /** スマホの着信も、スマホから通話に入るのも止める */
+  "mobile_stopped",
+] as const;
+export type MessageHuddleSwitch = (typeof messageHuddleSwitchValues)[number];
+export const MESSAGE_HUDDLE_SWITCH_REASON_MAX = 500;
+/** `from` = 画面に出ていた今の値（先にほかの人が変えていたら書かない） */
+export const setMessageHuddleSwitchSchema = z.object({
+  from: z.enum(messageHuddleSwitchValues),
+  to: z.enum(messageHuddleSwitchValues),
+  reason: z.string().trim().min(1).max(MESSAGE_HUDDLE_SWITCH_REASON_MAX),
+});
+
+/** ハドルに居る端末（同じ人が何台かで入ると、その数だけ並ぶ。顔は userId でまとめる） */
+export type MessageHuddleParticipantView = {
+  /** 参加の行の ID */
+  id: string;
+  userId: string;
+  name: string;
+  clientKind: MessageHuddleClientKind;
+  joinedAt: string;
+};
+
+export type MessageHuddleView = {
+  id: string;
+  channelId: string;
+  /** 始めた人（退職・削除は null） */
+  startedBy: string | null;
+  startedAt: string;
+  participants: MessageHuddleParticipantView[];
+  /** 呼び出した人と結果（人ごとに一番新しい 1 件・出た人は participants に居るので載らない）。今その通話に居る人にだけ返す（ほかの人には空） */
+  rings: MessageHuddleRingView[];
+};
+
+/** 鳴る秒数 */
+export const MESSAGE_HUDDLE_RING_SECONDS = 30;
+/** 「出る」を押してから入り終わるまで待つ秒数（この間は「出ませんでした」にしない） */
+export const MESSAGE_HUDDLE_RING_ANSWERING_SECONDS = 15;
+/** 鳴り終わってから「出ませんでした」にするまでの余裕の秒数（終わり際に押した「出る」が届くのを待つ） */
+export const MESSAGE_HUDDLE_RING_GRACE_SECONDS = 3;
+/** `@channel` を制限したチャンネルで、これ以上の人数を呼ぶには `@channel` を打てる人でなければならない */
+export const MESSAGE_HUDDLE_RING_BROADCAST_COUNT = 6;
+/** 同じ人が同じ人を呼べる回数と、数える分（出た呼び出しは数えない） */
+export const MESSAGE_HUDDLE_RING_REPEAT_LIMIT = { count: 3, minutes: 10 } as const;
+
+export const messageHuddleRingOutcomeValues = ["answered", "declined", "missed", "cancelled"] as const;
+export type MessageHuddleRingOutcome = (typeof messageHuddleRingOutcomeValues)[number];
+
+/** 呼び出す人（投稿欄の @ の候補から選ぶ） */
+export const ringMessageHuddleSchema = z.object({ userIds: z.array(z.string().uuid()).min(1).max(MESSAGE_HUDDLE_PARTICIPANTS_MAX) });
+export type RingMessageHuddleInput = z.infer<typeof ringMessageHuddleSchema>;
+
+/** 取り消す人（省くと、鳴っている全員） */
+export const cancelMessageHuddleRingSchema = z.object({ userIds: z.array(z.string().uuid()).min(1).max(MESSAGE_HUDDLE_PARTICIPANTS_MAX).optional() });
+export type CancelMessageHuddleRingInput = z.infer<typeof cancelMessageHuddleRingSchema>;
+
+/** 断る呼び出し（同じ会話から続けて来た次の呼び出しを断らないよう、ID で指す） */
+export const declineMessageHuddleRingSchema = z.object({ ringId: z.string().uuid() });
+export type DeclineMessageHuddleRingInput = z.infer<typeof declineMessageHuddleRingSchema>;
+
+/** 着信の鍵で見る・応答する・断れる、呼んでからの秒数（鳴る秒数に、押してから届くまでの余裕を足した物） */
+export const MESSAGE_HUDDLE_RING_KEY_SECONDS = 45;
+/** 着信の鍵の応答。`answerId` は端末が 1 件の着信に 1 つ作る（同じ ID のやり直しは同じ席に戻る） */
+export const answerKeyedHuddleRingSchema = z.object({ answerId: z.string().uuid() });
+/** 着信の鍵で出た席を抜ける。応答の返事を受け取れなかった端末は `participantId` を知らない */
+export const leaveKeyedHuddleRingSchema = answerKeyedHuddleRingSchema.extend({ participantId: z.string().uuid().optional() });
+/** 着信の鍵で見る 1 件。`answering` = 本人のどれかの端末が入る途中・`missed` = 鳴り終わった（少しの間はまだ出られる） */
+export type KeyedHuddleRingView = {
+  /** 呼んだ人の名前（退職・削除は null） */
+  callerName: string | null;
+  remainingSeconds: number;
+  status: "ringing" | "answering" | "missed";
+};
+/** 着信の鍵の応答。在室の人・ほかの呼び出しは載せない（ロックしたままの端末に渡すため） */
+export type AnswerKeyedHuddleRingResult = Pick<JoinMessageHuddleResult, "participantId" | "provider" | "meeting" | "attendee">;
+
+/**
+ * 呼んだ側から見た 1 件。鳴らしていない相手（ミュート・知らせない時間帯・別の通話中・参加していない）も、鳴っている相手と
+ * 同じ形で返る（理由は返さない）。`answering` = 「出る」を押して入る途中
+ */
+export type MessageHuddleRingView = {
+  id: string;
+  userId: string;
+  name: string;
+  /** 呼んだ人（退職・削除は null） */
+  callerId: string | null;
+  status: "ringing" | "answering" | "declined" | "missed";
+  /** 鳴り終わるまでの秒数（サーバーの時計・終わっていれば 0） */
+  remainingSeconds: number;
+};
+
+/** 呼び出した結果。`limitedUserIds` = 続けて呼びすぎたので呼ばなかった人 */
+export type RingMessageHuddleResult = { rings: MessageHuddleRingView[]; limitedUserIds: string[] };
+
+/** 自分あてに今鳴っている呼び出し。端末は `remainingSeconds` で自分のタイマーを掛ける（`expiresAt` を端末の時計と比べない） */
+export type IncomingMessageHuddleRing = {
+  id: string;
+  huddleId: string;
+  channelId: string;
+  channelType: ChannelType;
+  /** チャンネルの名前。DM は null・グループ DM は自分のほかの人の名前を「、」でつないだ物（一覧に無い事業所のチャンネルからも呼ばれるので、ここで返す） */
+  channelName: string | null;
+  /** チャンネルを作った人（出たあとに、人を出せるかの判定に使う） */
+  channelCreatedBy: string | null;
+  /** 呼んだ人（退職・削除は null） */
+  caller: { id: string; name: string } | null;
+  startedAt: string;
+  expiresAt: string;
+  remainingSeconds: number;
+};
+
+/**
+ * 音声の中継（Amazon Chime SDK）の会議。端末の SDK にそのまま渡せる形。
+ * 計測の自動送信の宛先（`EventIngestionUrl`）は持たない（端末から送らせない・ホストの実体が落とす）。
+ */
+export type MessageHuddleMediaMeeting = {
+  MeetingId: string;
+  MediaRegion: string;
+  MediaPlacement: {
+    AudioHostUrl: string;
+    AudioFallbackUrl: string;
+    SignalingUrl: string;
+    TurnControlUrl: string;
+  };
+};
+
+/** 端末ごとの札。⚠️ `JoinToken` は資格情報（入る応答の 1 回だけ。DB・ログ・監査・SSE・Push に載せない） */
+export type MessageHuddleMediaAttendee = { AttendeeId: string; ExternalUserId: string; JoinToken: string };
+
+/** 入ったときの応答。`provider` が `fake` のとき（手元）は音声につながらない */
+export type JoinMessageHuddleResult = {
+  huddle: MessageHuddleView;
+  /** 自分のこの端末の参加の行（出るときに渡す） */
+  participantId: string;
+  provider: "chime" | "fake";
+  meeting: MessageHuddleMediaMeeting;
+  attendee: MessageHuddleMediaAttendee;
+  /** この操作で呼び出した人（DM・グループ DM の通話を始めたときだけ。ほかは空） */
+  ring: RingMessageHuddleResult;
+};
+
+/** 中継に渡す参加者の名前: 組織の ID と参加の行の ID の hex をつないだ 64 字（中継の上限が 64 字。名前などは渡さない） */
+export function huddleExternalUserId(organizationId: string, participantId: string): string {
+  return `${organizationId}${participantId}`.replace(/-/g, "").toLowerCase();
+}
+
+/** `huddleExternalUserId` の逆。形が違えば null */
+export function parseHuddleExternalUserId(value: string): { organizationId: string; participantId: string } | null {
+  if (!/^[0-9a-f]{64}$/.test(value)) return null;
+  const uuid = (hex: string) => hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return { organizationId: uuid(value.slice(0, 32)), participantId: uuid(value.slice(32)) };
+}
+
+/** 中継の知らせる参加者（話している人など）→ 参加の行の ID（`MessageHuddleParticipantView.id`） */
+export function participantIdOfHuddleExternalUserId(value: string): string | null {
+  return parseHuddleExternalUserId(value)?.participantId ?? null;
+}
+
+/** 中継（Chime）の参加者の出入りの知らせ（EventBridge の本文のうち使う所だけ）。ほかの種類の知らせは形が合わない */
+export const messageHuddleMediaNotificationSchema = z.object({
+  source: z.literal("aws.chime"),
+  detail: z.object({
+    eventType: z.enum(["chime:AttendeeJoined", "chime:AttendeeLeft", "chime:AttendeeDropped"]),
+    /** 起きた時刻（ミリ秒） */
+    timestamp: z.number().int().positive(),
+    meetingId: z.string().min(1).max(64),
+    attendeeId: z.string().min(1).max(64),
+    externalUserId: z.string(),
+  }),
+});
 
 export const postAsMemberSchema = z.object({
   channelId: z.string().uuid(),
@@ -778,6 +1059,8 @@ export type MessageAuthorFields = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（寄せる前・DB の値）。新しい殻・Web は `systemSource` より先に見る。前の版の返り・system 以外は null か無し */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
 };
 
 /** 投稿そのもの（作成・編集・削除の応答） */
@@ -799,6 +1082,8 @@ export type MessageRowView = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（寄せる前・DB の値）。system 以外は null */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（一覧・1 件の口が付ける。Webhook 以外は null か無し） */
+  systemLabel?: string | null;
   /** Qaito の投稿が答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の投稿の根拠（Qaito 以外は null） */
@@ -1074,6 +1359,8 @@ export type MessagePermissionContext = {
   isAdmin: boolean;
   role: MessageRole;
   canWrite: boolean;
+  /** スマホの着信が動いているか（止めている間と、尋ねた端末の種類に着信の Push を送れない環境では false）。端末は true のときだけ着信の許可を尋ねる */
+  phoneRings: boolean;
 };
 
 /**

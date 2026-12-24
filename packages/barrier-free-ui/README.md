@@ -104,7 +104,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
 ## 画面の骨組み（AppShell）
 
-左のナビ・上のバー・本文の骨組みです。狭い画面では、ナビが引き出しになります。
+画面の幅いっぱいの上のバーと、その下の左のナビ・本文の骨組みです。狭い画面では、ナビが引き出しになり、上のバーの右端のボタンで開きます。
 
 ```tsx
 "use client";
@@ -223,3 +223,19 @@ import { Field, Input, Button } from "@qaito/barrier-free-ui/react";
 ## ライセンス
 
 MIT
+
+## 0.1.9 での変更
+
+今までの呼び方はそのまま動きます。見た目が変わる所があります。
+
+- **`AppShell` の上のバーが画面の幅いっぱいになりました**。`brand` は上のバーの左端に出て、左のナビはその下から始まります。狭い画面でナビを開くボタンは右端です。スマホの幅では `breadcrumb` を出しません
+- `AppTopbar` に `className`・`brandTitle`・`crumbs`・`menu`、パンくずの項目に `title`・`onClick` を足しました
+- プルダウン・日付・時刻の一覧（`BigSelect` `DateField` `DateInput` `TimeField`）を、ほかの要素の上に重ねて出すようにしました（モーダルの中で切れません）
+- **`SizeProvider` の既定が「中」から「小」になりました**（Qaito の全部の画面と同じ）。文字サイズを自分で選んだ人の大きさは変わりません。今までの大きさのままにするには `defaultSize="md"` を渡します
+- `Sidebar` のまとまりの見出しが 1 段大きく、小見出しが項目と同じ大きさの太字になりました
+- `StickyActionBar` に `overlay`、`Tooltip` に `quiet`、`AvatarMenu` に `tipSub`、`AppHeaderMenus` に `beforeLauncher` を足しました。`FacilityMark`（事業所のアイコン）を足しました
+- スマホの幅の窓（`Modal`・`Sheet`）に、閉じる「×」が付きました
+- 面を、枠線の代わりに、角の丸い薄い影で分けるようになりました
+- `DataTable` に `headerAlign`・`evenColumns`・先頭の列の固定を足しました。選んでいる行の見た目が変わりました
+- `AppShell` に `pins`（自分のタブ）を足しました
+- ヘッダーの右の印が線の印になり、アプリのアイコンが角丸と影になりました

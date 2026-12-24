@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { WEEKDAY_JA, addDays, parseYmd, todayLocal, weekdayOf, ymd } from "./date-ymd";
+import { useFloatingPanel } from "./floating-panel";
 
 /** チップの文字（「2026年11月1日(日)」） */
 export function dateFieldLabel(v: string): string {
@@ -50,20 +51,7 @@ export function DateField({
   const baseId = id ?? autoId;
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const [up, setUp] = useState(false);
-  useLayoutEffect(() => {
-    if (!open) {
-      setUp(false);
-      return;
-    }
-    const root = rootRef.current;
-    const panel = panelRef.current;
-    if (!root || !panel) return;
-    const rect = root.getBoundingClientRect();
-    const need = panel.offsetHeight + 8;
-    const below = window.innerHeight - rect.bottom;
-    setUp(need > below && rect.top > below);
-  }, [open]);
+  useFloatingPanel({ open, anchorRef: rootRef, panelRef, onAway: () => setOpen(false) });
 
   useEffect(() => {
     if (!open) return;
@@ -147,7 +135,7 @@ export function DateField({
         {value ? format ? format(value) : compact && parseYmd(value) ? `${Number(value.slice(5, 7))}/${Number(value.slice(8, 10))}（${WEEKDAY_JA[weekdayOf(value)]}）` : dateFieldLabel(value) : placeholder}
       </button>
       {open && (
-        <div ref={panelRef} className="bf-datefield__panel" data-placement={up ? "up" : undefined} role="dialog" aria-label={ariaLabel}>
+        <div ref={panelRef} className="bf-datefield__panel bf-floating" popover="manual" role="dialog" aria-label={ariaLabel}>
           <div className="bf-datefield__head">
             <button type="button" className="bf-datefield__nav" aria-label="前の月" onClick={() => shiftMonth(-1)}>
               <ChevronLeft aria-hidden="true" />

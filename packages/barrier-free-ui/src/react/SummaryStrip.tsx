@@ -30,9 +30,18 @@ function Meter({ value, max, label }: { value: number; max: number; label: strin
   );
 }
 
-export function SummaryStrip({ items, label }: { items: readonly SummaryStripItem[]; label?: string }) {
+export function SummaryStrip({
+  items,
+  label,
+  size = "md",
+}: {
+  items: readonly SummaryStripItem[];
+  label?: string;
+  /** "sm" = 名前と値を 1 行に並べた低い帯。一覧の上に置き、表を早く見せたいときに使う */
+  size?: "md" | "sm";
+}) {
   return (
-    <ul className="bf-summary-strip" aria-label={label}>
+    <ul className="bf-summary-strip" data-size={size === "sm" ? "sm" : undefined} aria-label={label}>
       {items.map((i) => (
         <li
           key={i.key}

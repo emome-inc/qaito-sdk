@@ -1,7 +1,7 @@
 
 export { BF_BREAKPOINTS, BF_TIER_QUERY, BF_COARSE_POINTER_QUERY, bfTier, useBfTier, type BfTier } from "./breakpoints";
 export { SizeProvider, SizeCookieProvider, useBfSize, useOptionalBfSize, type BfSize } from "./SizeProvider";
-export { BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize } from "./size-cookie";
+export { BF_DEFAULT_SIZE, BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize } from "./size-cookie";
 export { KanaRowFilter } from "./KanaRowFilter";
 export { ToggleChips, type ToggleChipOption } from "./ToggleChips";
 export { CalendarHostProvider, type CalendarLinkProps } from "./calendar/CalendarHost";
@@ -46,6 +46,9 @@ export { DateInput, dateInputNextValue, dateInputProblem } from "./DateInput";
 export { readDateInput, dateInputLabel, dateInputText, type DateInputRead } from "./date-input-parse";
 export { TimeField, timeFieldLabel, parseTimeInput } from "./TimeField";
 export { YearMonthSelect, YearMonthNav, shiftYearMonth, yearMonthLabel } from "./YearMonthSelect";
+export { DayPanel, DayCalendar, type DayPanelProps } from "./DayPanel";
+export { WeekPanel, WeekCalendar, type WeekPanelProps } from "./WeekPanel";
+export { MonthPanel, type MonthPanelProps } from "./MonthPanel";
 export { PhotoCapture, type PhotoCaptureResult } from "./PhotoCapture";
 export {
   HEIC_FILE_ACCEPT,
@@ -77,12 +80,14 @@ export {
 } from "./Media";
 export { MediaCard, MediaGrid, type MediaLinkRender } from "./MediaCard";
 export { MenuButton, type MenuButtonItem } from "./MenuButton";
+export { ContextMenu, contextMenuPoint, type ContextMenuPoint } from "./ContextMenu";
 
 export { Avatar, RecordCard, RecordGroup, RecordList } from "./RecordCard";
 export { DataTable, type Column } from "./DataTable";
 export { RowAction, RowActions, type RowActionKind } from "./RowAction";
 export { StickyActionBar, FlagTab, type FlagTabTone } from "./StickyActionBar";
 export { StatGrid, Stat, type StatTone } from "./Stat";
+export { HomeCover, HomeBoxes, HomeBox, HomeFlow, HomeRows, type HomeCoverContent, type HomeFlowStep, type HomeRow } from "./Home";
 export { CopyField } from "./CopyField";
 export { ChangeRow } from "./ChangeRow";
 export {
@@ -155,12 +160,13 @@ export {
 } from "./ListFilters";
 export { ListTemplate, type ListTemplateProps } from "./ListTemplate";
 export { ListUnavailable, type ListUnavailableProps } from "./ListUnavailable";
-export { DetailTemplate, DetailFields, DetailField, DetailPair, DetailColumn, DetailSection, DetailSub, DetailEmpty, DetailTable, DETAIL_NONE, type DetailTemplateProps } from "./DetailTemplate";
+export { DetailTemplate, DetailFields, DetailField, DetailPair, DetailColumn, DetailSection, DetailSub, DetailEmpty, DetailTable, DetailRowToggle, DETAIL_NONE, type DetailTemplateProps } from "./DetailTemplate";
+export { DetailExpandTable, type DetailExpandRow } from "./DetailExpandTable";
 export { FieldGrid } from "./FieldGrid";
 export { PickList, PickRow, FilteredPicks, PICK_FILTER_THRESHOLD } from "./PickList";
 export { ModuleHome, type HomeTile } from "./ModuleHome";
 export { AppTopbar, Breadcrumb, Clock, TopbarBrand, type Crumb } from "./AppTopbar";
-export { Sidebar, type SidebarItem, type SidebarSection, type SidebarProps } from "./Sidebar";
+export { Sidebar, type SidebarItem, type SidebarSection, type SidebarSubsection, type SidebarProps } from "./Sidebar";
 export { SidebarUser, type SidebarUserAction, type SidebarUserProps } from "./SidebarUser";
 export { UserPhoto, type UserPhotoProps } from "./UserPhoto";
 export { AvatarMenu, AvatarMenuSetting, type AvatarMenuItem, type AvatarMenuProps } from "./AvatarMenu";
@@ -171,8 +177,19 @@ export {
   type AppLauncherTile,
 } from "./AppLauncherMenu";
 export { PortalAccountMenu, type PortalAccountMenuEntry, type PortalAccountMenuProps } from "./PortalAccountMenu";
+export { FacilityMark, type FacilityMarkProps } from "./FacilityMark";
+export {
+  FacilityPicker,
+  FacilitySwitcher,
+  type FacilityPickerProps,
+  type FacilitySwitcherProps,
+  type FacilitySwitcherSelection,
+} from "./FacilitySwitcher";
 export { AppHeaderMenus, type AppHeaderMenusProps } from "./AppHeaderMenus";
 export { AppShell, type AppShellProps } from "./AppShell";
+export { type AppShellPins } from "./PinnedTabs";
+export { navPinKeys, pinKeyOf, pinKeysToSave } from "./pinned-tabs";
+export { savedPinsOf, useSavedPins, type SavedPins } from "./saved-pins";
 
 export { Checkbox, CheckboxGroup } from "./Checkbox";
 export { MultiSelect } from "./MultiSelect";
@@ -231,7 +248,7 @@ export {
 
 export { Dialog, type DialogSize } from "./Dialog";
 export { FullscreenDialog, type FullscreenDialogWidth } from "./FullscreenDialog";
-export { Progress, Spinner, Skeleton, PageSkeleton } from "./Progress";
+export { Progress, Spinner, Skeleton, PageSkeleton, type ProgressMark } from "./Progress";
 export { Tooltip } from "./Tooltip";
 export { HoverHint } from "./HoverHint";
 export { InfoHint } from "./InfoHint";

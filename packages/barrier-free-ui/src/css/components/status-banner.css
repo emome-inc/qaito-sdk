@@ -4,8 +4,11 @@
   flex-wrap: wrap;
   align-items: stretch;
   padding: var(--bf-space-3) var(--bf-space-4);
-  background: var(--bf-surface);
-  border: var(--bf-border-w) solid var(--bf-border);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
 }
 .bf-statusbanner__item {
   display: flex;

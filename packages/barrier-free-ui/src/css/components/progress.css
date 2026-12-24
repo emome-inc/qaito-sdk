@@ -15,6 +15,35 @@
   background: var(--bf-primary);
   transition: width var(--bf-duration-base) var(--bf-ease-standard);
 }
+.bf-progress__bar:has(.bf-progress__mark) {
+  position: relative;
+  overflow: visible;
+}
+.bf-progress__mark {
+  position: absolute;
+  top: calc(var(--bf-space-1) * -1);
+  bottom: calc(var(--bf-space-1) * -1);
+  width: 2px;
+  transform: translateX(-1px);
+  background: var(--bf-fg);
+}
+.bf-progress__scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  min-height: 1.5em;
+  font-size: var(--bf-font-sm);
+  color: var(--bf-muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+.bf-progress__scale-mark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--bf-fg);
+  font-weight: 600;
+}
 .bf-progress__label {
   font-size: var(--bf-font-sm);
   color: var(--bf-muted-fg);
@@ -88,6 +117,8 @@
 }
 .bf-page-skeleton .bf-skeleton {
   display: block;
+  opacity: 1;
+  animation: bf-shimmer 1.2s ease-in-out infinite;
 }
 .bf-page-skeleton__head {
   display: flex;
@@ -124,7 +155,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bf-skeleton {
+  .bf-skeleton,
+  .bf-page-skeleton .bf-skeleton {
     animation: none;
     opacity: 1;
     background: color-mix(in oklch, var(--bf-fg) 8%, transparent);

@@ -6,6 +6,7 @@ import type {
   ListMyDirectivesQuery,
   ListSentDirectivesQuery,
   MyDirective,
+  MyDirectiveCount,
   ReplyToDirectiveInput,
   SendDirectiveInput,
 } from "../types.js";
@@ -46,6 +47,8 @@ export function createDirectiveNamespace(tx: SdkTransport) {
         const q = qs.toString();
         return tx.request<MyDirective[]>("GET", `/directive/inbox${q ? `?${q}` : ""}`);
       },
+      /** 自分宛のまだ済んでいないものの件数 GET /directive/inbox/count */
+      count: () => tx.request<MyDirectiveCount>("GET", "/directive/inbox/count"),
       /** GET /directive/inbox/:id */
       get: (id: string) => tx.request<MyDirective>("GET", `/directive/inbox/${pathParam(id, "id")}`),
       /** 既読にする（冪等）POST /directive/inbox/:id/read */

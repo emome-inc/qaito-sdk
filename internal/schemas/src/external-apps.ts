@@ -233,7 +233,7 @@ export const BUILTIN_EXTERNAL_APPS = {
       iosBundleId: "com.eeful.qaitopiazza",
       scheme: "ai.qaito.piazza",
       appLinksPath: "/oauth/callback",
-      notificationTypes: ["message_mention", "message_dm"],
+      notificationTypes: ["message_mention", "message_dm", "huddle_ring"],
       easProjectId: "46b78230-960a-4b5f-a04e-e339b5d4f737",
       androidSha256CertFingerprints: [],
       appleTeamId: "Z4B4BL7D8C",
@@ -363,9 +363,37 @@ export const BUILTIN_EXTERNAL_APPS = {
       minSupportedVersion: { android: "1.0.0", ios: "1.0.0" },
     },
   },
+  nursing: {
+    name: "Qaito 訪問看護",
+    description: "訪問看護の訪問予定、利用者情報、記録書Ⅱ",
+    iconName: "Pill",
+    themeToken: "oklch(0.62 0.10 190)",
+    subdomain: "nursing-mobile",
+    localOrigin: (appDomain) => `http://nursing-mobile.${appDomain}:3000`,
+    callbackPaths: [],
+    keyPurpose: "nursing_oauth",
+    memberAppSet: { name: "訪問看護モバイル", description: "訪問看護のモバイルアプリ" },
+    mobile: {
+      name: "Qaito 訪問看護",
+      androidPackage: "ai.qaito.nursing",
+      iosBundleId: "ai.qaito.nursing",
+      scheme: "ai.qaito.nursing",
+      useAppLinks: false,
+      appLinksPath: "/oauth/callback",
+      notificationTypes: [],
+      easProjectId: "",
+      androidSha256CertFingerprints: [],
+      appleTeamId: "Z4B4BL7D8C",
+      iosAppStoreId: "",
+      minSupportedVersion: { android: "1.0.0", ios: "1.0.0" },
+    },
+  },
 } as const satisfies Record<string, BuiltinExternalAppDef>;
 
 export type BuiltinExternalAppKey = keyof typeof BUILTIN_EXTERNAL_APPS;
+
+/** 内部アプリと同じキーのモバイル専用 OAuth クライアント。表示権と棚は内部アプリを使う。 */
+export const INTERNAL_APP_MOBILE_KEYS: readonly BuiltinExternalAppKey[] = ["nursing"];
 export type ClientAppKey = BuiltinExternalAppKey | "web";
 
 /** 組み込みキーの一覧（組織作成・後付け・migration はこれを回す）。 */
@@ -510,16 +538,24 @@ export function builtinExternalAppRedirectUris(key: BuiltinExternalAppKey, appDo
 
 export const MOBILE_PUSH_OSES = ["android", "ios"] as const;
 export type MobilePushOs = (typeof MOBILE_PUSH_OSES)[number];
+/** Platform Application の単位。`ios_voip` は iOS の着信用（VoIP）で、着信（`huddle_ring`）を受けるアプリだけが持つ */
+export type MobilePushChannel = MobilePushOs | "ios_voip";
+
+/** push の登録の行に結び付いた鍵（通知の鍵・着信の鍵）の期限（日）。着信の Push は、着信の鍵がこの期限内の端末にだけ送る */
+export const PUSH_ROW_KEY_TTL_DAYS = 7;
 
 /**
  * `mobile` 項を持ち、通知を受ける（`notificationTypes` が空でない）アプリ × OS。PushStack が Platform Application を作る単位で、
  * api の ARN の表の行。通知を送らないアプリ（Qaito Record）は Platform Application を作らない。
  */
-export function mobilePushTargets(): { readonly key: BuiltinExternalAppKey; readonly os: MobilePushOs }[] {
+export function mobilePushTargets(): { readonly key: BuiltinExternalAppKey; readonly os: MobilePushChannel }[] {
   return BUILTIN_EXTERNAL_APP_KEY_LIST.filter(
     (key) => ((BUILTIN_EXTERNAL_APPS[key] as BuiltinExternalAppDef).mobile?.notificationTypes.length ?? 0) > 0,
   ).flatMap(
-    (key) => MOBILE_PUSH_OSES.map((os) => ({ key, os })),
+    (key) => [
+      ...MOBILE_PUSH_OSES.map((os) => ({ key, os })),
+      ...(mobileAppKeysForNotificationType("huddle_ring").includes(key) ? [{ key, os: "ios_voip" as const }] : []),
+    ],
   );
 }
 
@@ -534,7 +570,7 @@ export function mobileAppKeysForNotificationType(type: string): BuiltinExternalA
 }
 
 /** api に入る Platform Application の ARN の環境変数の名前（`SNS_PLATFORM_APP_ARN_{KEY}_{OS}`）。CDK の ComputeStack が同じ名前で入れる。 */
-export function snsPlatformAppArnEnvName(key: BuiltinExternalAppKey, os: MobilePushOs): string {
+export function snsPlatformAppArnEnvName(key: BuiltinExternalAppKey, os: MobilePushChannel): string {
   return `SNS_PLATFORM_APP_ARN_${key.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_${os.toUpperCase()}`;
 }
 
@@ -679,4 +715,8 @@ export const PORTAL_SESSION_COOKIES = {
 
 export const PORTAL_CONTEXT_COOKIES = {
   facilityId: "qaito_facility_id",
+} as const;
+
+export const PORTAL_UI_COOKIES = {
+  shortcutDock: "qaito_shortcut_dock",
 } as const;

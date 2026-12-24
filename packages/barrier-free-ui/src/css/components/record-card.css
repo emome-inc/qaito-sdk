@@ -2,7 +2,11 @@
 .bf-recordlist {
   display: flex;
   flex-direction: column;
-  border: var(--bf-border-w) solid var(--bf-border);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
 }
 
 .bf-record {
@@ -21,6 +25,12 @@
 }
 .bf-record:last-child {
   border-bottom: 0;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+.bf-record:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 .bf-record:hover {
   background: var(--bf-hover-bg);

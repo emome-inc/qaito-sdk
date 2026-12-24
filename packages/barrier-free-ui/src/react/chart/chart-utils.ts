@@ -173,6 +173,50 @@ export function approxTextWidth(text: string, fontPx: number): number {
   return w * fontPx;
 }
 
+/** 折り返してよい切れ目（カタカナ・漢字などの続き、かっこの中は分けない）。「・」と「、」は前の語に付ける */
+const LABEL_TOKEN = /(?:（[^）]*）|[ァ-ヺー]+|[\u4e00-\u9fff々]+|[ぁ-ん]+|[!-~]+|[^])[・、]?/gu;
+
+function packLines(parts: readonly string[], fontPx: number, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const part of parts) {
+    const last = lines.at(-1);
+    if (last !== undefined && approxTextWidth(last + part, fontPx) <= maxWidth) lines[lines.length - 1] = last + part;
+    else lines.push(part);
+  }
+  return lines;
+}
+
+/**
+ * 横棒の左に置く項目の名前を、幅に収まるよう折り返す（SVG の text は自分では折り返さず、入らない頭が枠の外に出る）。
+ * 語の切れ目で折り、それで `maxLines` に収まらなければ字で折る。それでも余る分は … にする（全文は読み上げと表にある）
+ */
+export function wrapChartLabel(label: string, fontPx: number, maxWidth: number, maxLines: number): string[] {
+  if (approxTextWidth(label, fontPx) <= maxWidth) return [label];
+  const byWord = packLines(label.match(LABEL_TOKEN) ?? [label], fontPx, maxWidth);
+  if (byWord.length <= maxLines && byWord.every((l) => approxTextWidth(l, fontPx) <= maxWidth)) return byWord;
+  const byChar = packLines([...label], fontPx, maxWidth);
+  if (byChar.length <= maxLines) return byChar;
+  const kept = byChar.slice(0, maxLines);
+  const tail = [...kept[maxLines - 1]];
+  while (tail.length > 0 && approxTextWidth(`${tail.join("")}…`, fontPx) > maxWidth) tail.pop();
+  kept[maxLines - 1] = `${tail.join("")}…`;
+  return kept;
+}
+
+/** 横棒の項目の名前の行と、名前の欄の幅。欄は枠の `maxRatio` までで、折り返した後のいちばん長い行に合わせる */
+export function layoutCategoryLabels(
+  labels: readonly string[],
+  { boxWidth, band, fontPx, scale, maxRatio = 0.45 }: { boxWidth: number; band: number; fontPx: number; scale: number; maxRatio?: number },
+): { lines: string[][]; width: number } {
+  const pad = 8 * scale;
+  const maxLines = Math.max(1, Math.floor(band / (fontPx * CHART_LABEL_LINE_HEIGHT)));
+  const lines = labels.map((l) => wrapChartLabel(l, fontPx, boxWidth * maxRatio - pad, maxLines));
+  return { lines, width: lines.flat().reduce((m, l) => Math.max(m, approxTextWidth(l, fontPx)), 0) + pad };
+}
+
+/** 折り返した名前の行の高さ（字の大きさに対する比） */
+export const CHART_LABEL_LINE_HEIGHT = 1.2;
+
 /** 全系列の x を昇順（文字列比較 = 日付文字列なら時系列順）で統合した X ドメイン */
 export function unionXDomain(series: ChartSeries[]): string[] {
   const set = new Set<string>();

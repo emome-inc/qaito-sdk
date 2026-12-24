@@ -30,3 +30,16 @@ export const clinicalSourceStagedIdsSchema = z.array(z.uuid()).max(4)
  */
 export const CLINICAL_RECORD_SOURCE_MIME: readonly string[] = ["application/pdf", "image/jpeg", "image/png"];
 export const CLINICAL_RECORD_SOURCE_MAX_BYTES = 18 * 1024 * 1024;
+
+/** 1 つの記録に付けられる原本の数（あとから足す分も含む） */
+export const CLINICAL_RECORD_SOURCE_MAX_PER_RECORD = 10;
+
+/**
+ * 保存済みの記録に原本を足す口の入力
+ * （`POST /clinical-record/:kind/clients/:clientId/:id/source-documents`）。
+ * 置き場（用途 `clinical_record_source`）へ上げたファイルの ID を渡す。1 回に 4 つまで。
+ */
+export const attachClinicalSourceDocumentsSchema = z.object({
+  sourceStagedIds: clinicalSourceStagedIdsSchema.min(1),
+}).strict();
+export type AttachClinicalSourceDocumentsInput = z.input<typeof attachClinicalSourceDocumentsSchema>;

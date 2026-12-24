@@ -19,8 +19,22 @@ a.bf-app-tile:hover {
 a.bf-app-tile:hover .bf-app-icon--plate {
   background: color-mix(in oklch, var(--bf-app-color, var(--bf-muted-fg)) 28%, var(--bf-bg));
 }
-a.bf-app-tile:hover .bf-app-icon--solid {
-  background: color-mix(in oklch, var(--bf-app-color, var(--bf-muted-fg)) 82%, #000);
+@media (hover: hover) {
+  a.bf-app-tile:hover .bf-app-icon--solid:not(.bf-app-icon--muted) {
+    transform: translateY(-2px) scale(1.04);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, #fff 38%, transparent),
+      inset 0 -1px 0 color-mix(in oklch, #000 10%, transparent),
+      0 2px 4px color-mix(in oklch, var(--bf-app-fill) 36%, transparent),
+      0 10px 20px color-mix(in oklch, var(--bf-app-fill) 30%, transparent);
+  }
+}
+a.bf-app-tile:active .bf-app-icon--solid:not(.bf-app-icon--muted) {
+  transform: scale(0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bf-app-icon--solid { transition: none; }
+  a.bf-app-tile:hover .bf-app-icon--solid, a.bf-app-tile:active .bf-app-icon--solid { transform: none; }
 }
 a.bf-app-tile:focus-visible {
   outline: none;

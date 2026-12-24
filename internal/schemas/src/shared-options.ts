@@ -1,4 +1,16 @@
 
+import { jstToday } from "./jst";
+import {
+  IRYO_HOMON_KANGO,
+  SERVICE_KINDS,
+  SERVICE_TYPE_CODES_BY_KIND,
+  SERVICE_TYPE_ROWS,
+  isKaigoOrSogoCategory,
+  isSelectableOn,
+  type ServiceCategory,
+  type ServiceKind,
+} from "./regulatory";
+
 export const prefectureOptions = [
   "北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県",
   "茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県",
@@ -33,23 +45,28 @@ export const serviceCategoryValues = [
   "sogo_jigyo",
 ] as const;
 
-export const serviceTypeCodeOptions = [
-  { value: "11", label: "訪問介護", category: "kaigo_hoken" },
-  { value: "13", label: "訪問看護", category: "kaigo_hoken" },
-  { value: "14", label: "訪問リハビリテーション", category: "kaigo_hoken" },
-  { value: "15", label: "通所介護", category: "kaigo_hoken" },
-  { value: "16", label: "短期入所生活介護", category: "kaigo_hoken" },
-  { value: "72", label: "認知症対応型通所介護", category: "kaigo_hoken" },
-  { value: "78", label: "地域密着型通所介護", category: "kaigo_hoken" },
-  { value: "21", label: "居宅介護", category: "shogai_fukushi" },
-  { value: "23", label: "行動援護", category: "shogai_fukushi" },
-  { value: "A1", label: "訪問型サービスA", category: "sogo_jigyo" },
-  { value: "A2", label: "通所型サービスA", category: "sogo_jigyo" },
-  { value: "A3", label: "生活支援サービス", category: "sogo_jigyo" },
-  { value: "A4", label: "訪問型サービスB", category: "sogo_jigyo" },
-  { value: "A5", label: "通所型サービスB", category: "sogo_jigyo" },
-  { value: "A6", label: "総合相談支援", category: "sogo_jigyo" },
-] as const;
+export const recordServiceCategoryValues = [...serviceCategoryValues, "iryo_hoken"] as const;
+
+/** 事業所の指定サービスの区分。契約・認定の区分に、医療保険（健康保険法の訪問看護）を足したもの */
+export const facilityServiceCategoryOptions = [...serviceCategoryOptions, { value: "iryo_hoken", label: "医療保険" }] as const;
+export const facilityServiceCategoryValues = [...serviceCategoryValues, "iryo_hoken"] as const;
+
+/** 事業所の登録で選べるサービス種別（区分ごと）。`asOf` は YYYY-MM-DD（JST の業務日）。 */
+export function serviceTypeCodeOptionsAsOf(
+  asOf: string,
+): readonly { value: string; label: string; category: ServiceCategory }[] {
+  return SERVICE_TYPE_ROWS.filter((r) => isSelectableOn(r, asOf)).map((r) => ({
+    value: r.code,
+    label: r.name,
+    category: r.serviceCategory,
+  }));
+}
+
+/**
+ * 選べるサービス種別のうち、介護保険・総合事業（このプロセスを読み込んだ日の JST の業務日の時点）。ケアプランの種別など、
+ * 区分を持たずにコードだけで選ぶ所が使う。障害福祉はコードが介護保険と重なる（22 など）ので入れない（区分つきは `serviceTypeCodeOptionsAsOf`）
+ */
+export const serviceTypeCodeOptions = serviceTypeCodeOptionsAsOf(jstToday()).filter((o) => isKaigoOrSogoCategory(o.category));
 
 /**
  * 要介護度コード → 和文ラベル（例: care_3 → 要介護3）。
@@ -66,35 +83,43 @@ export function careLevelLabel(value: string | null | undefined): string | null 
   return value;
 }
 
-/** 訪問看護のサービス種類。医療保険のみの事業所も13で登録する（保険の別は訪問ごとに持つ）。 */
-export const NURSING_SERVICE_TYPE_CODES = ["13", "63"] as const;
+/** 種類（請求の系統）のうち、ある制度区分のコード。並びは固定マスタの並び */
+function codesOfKindIn(kind: ServiceKind, category: ServiceCategory): readonly string[] {
+  return SERVICE_TYPE_ROWS.filter((r) => r.serviceKind === kind && r.serviceCategory === category).map((r) => r.code);
+}
+
+/** 訪問看護のサービス種類（訪問・予定・契約・記録の行）。医療保険の訪問も 13・63 で持つ（保険の別は区分）。事業所の種類は `isNursingFacilityType` で見る */
+export const NURSING_SERVICE_TYPE_CODES = SERVICE_TYPE_CODES_BY_KIND.homon_kango;
 export function isNursingServiceType(code: string | null | undefined): boolean {
   return NURSING_SERVICE_TYPE_CODES.some((value) => value === code);
 }
 
-export const KYOTAKU_SERVICE_TYPE_CODES = ["43", "46"] as const;
+/** 事業所の主の種類が訪問看護か（13・63 と、医療保険の指定だけの事業所の M6）。行の種類は `isNursingServiceType` で見る */
+export const NURSING_FACILITY_TYPE_CODES: readonly string[] = [...NURSING_SERVICE_TYPE_CODES, IRYO_HOMON_KANGO.serviceTypeCode];
+export function isNursingFacilityType(code: string | null | undefined): boolean {
+  return NURSING_FACILITY_TYPE_CODES.some((value) => value === code);
+}
+
+export const KYOTAKU_SERVICE_TYPE_CODES = SERVICE_TYPE_CODES_BY_KIND.kyotaku_shien;
 export function isKyotakuServiceType(code: string | null | undefined): boolean {
   return KYOTAKU_SERVICE_TYPE_CODES.some((value) => value === code);
 }
 
+/** 居宅の事業所か。障害福祉の 43・46（就労移行支援・就労継続支援 B 型）とコードが重なるので、区分も見る */
+export function isKyotakuOffice(facility: { readonly serviceCategory: string; readonly serviceTypeCode: string | null }): boolean {
+  return facility.serviceCategory === "kaigo_hoken" && isKyotakuServiceType(facility.serviceTypeCode);
+}
+
 /** 通所介護（15）・地域密着型通所介護（78）。総合事業の通所型（A5・A6）は含まない */
-export const TSUSHO_KAIGO_SERVICE_TYPE_CODES = ["15", "78"] as const;
+export const TSUSHO_KAIGO_SERVICE_TYPE_CODES: readonly string[] = codesOfKindIn("tsusho_kaigo", "kaigo_hoken");
 export function isTsushoKaigoServiceType(code: string | null | undefined): boolean {
   return TSUSHO_KAIGO_SERVICE_TYPE_CODES.some((value) => value === code);
 }
 
 /** 総合事業の通所型（独自 A5・通所型 A6） */
-export const SOGO_TSUSHO_SERVICE_TYPE_CODES = ["A5", "A6"] as const;
+export const SOGO_TSUSHO_SERVICE_TYPE_CODES: readonly string[] = codesOfKindIn("tsusho_kaigo", "sogo_jigyo");
 
-export const SERVICE_TYPE_FAMILIES: readonly (readonly string[])[] = [
-  [...TSUSHO_KAIGO_SERVICE_TYPE_CODES, ...SOGO_TSUSHO_SERVICE_TYPE_CODES],
-  [...NURSING_SERVICE_TYPE_CODES],
-  ["11", "A2"],
-  [...KYOTAKU_SERVICE_TYPE_CODES],
-  ["16", "66"],
-  ["14", "64"],
-  ["17", "67"],
-];
+export const SERVICE_TYPE_FAMILIES: readonly (readonly string[])[] = SERVICE_KINDS.filter((kind) => kind !== "shogai_tsusho" && kind !== "iryo_homon_kango").map((kind) => SERVICE_TYPE_CODES_BY_KIND[kind]);
 
 /** コード → 同じ組の種類（知らない・無いなら undefined） */
 export function serviceTypeFamilyOf(code: string | null | undefined): readonly string[] | undefined {

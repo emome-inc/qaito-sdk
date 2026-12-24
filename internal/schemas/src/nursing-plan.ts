@@ -157,6 +157,32 @@ export const nursingPlannedStaffTypeLabels: Record<NursingPlannedStaffType, stri
   st: "言語聴覚士",
 };
 
+/** standard = 訪問看護計画書（別紙様式1）/ psychiatric = 精神科訪問看護計画書（別紙様式3） */
+export const nursingPlanForms = ["standard", "psychiatric"] as const;
+export type NursingPlanForm = (typeof nursingPlanForms)[number];
+export const nursingPlanFormLabels: Record<NursingPlanForm, string> = {
+  standard: "訪問看護計画書",
+  psychiatric: "精神科訪問看護計画書",
+};
+/** 精神科の計画書で選べる訪問予定の職種（リハ職は作業療法士だけ・別紙様式3） */
+export const NURSING_PSYCHIATRIC_STAFF_TYPES: readonly NursingPlannedStaffType[] = ["nurse", "ot"];
+/** 作成者②の職種で選べるもの（精神科は作業療法士だけ） */
+export const nursingPlanSecondOccupations: Record<NursingPlanForm, readonly string[]> = {
+  standard: ["理学療法士", "作業療法士", "言語聴覚士"],
+  psychiatric: ["作業療法士"],
+};
+/** 様式に合わない訪問予定の職種・作成者②の職種があれば、その欄の名前を返す（無ければ null） */
+export function nursingPlanFormMismatch(
+  form: NursingPlanForm,
+  printDetails: { plannedStaffTypes?: readonly string[]; secondOccupation?: string } | null | undefined,
+): "plannedStaffTypes" | "secondOccupation" | null {
+  if (form !== "psychiatric") return null;
+  if ((printDetails?.plannedStaffTypes ?? []).some((t) => !(NURSING_PSYCHIATRIC_STAFF_TYPES as readonly string[]).includes(t))) return "plannedStaffTypes";
+  const second = printDetails?.secondOccupation?.trim();
+  if (second && !nursingPlanSecondOccupations.psychiatric.includes(second)) return "secondOccupation";
+  return null;
+}
+
 /** 訪問の担当の資格（`schedule_visit_providers.qualification`）→ 計画書の職種。看護職員以外・リハ職以外は null */
 export function nursingPlannedStaffTypeOf(qualification: string): NursingPlannedStaffType | null {
   if (qualification === "nurse" || qualification === "associate_nurse") return "nurse";

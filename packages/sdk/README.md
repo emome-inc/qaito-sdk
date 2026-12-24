@@ -487,6 +487,30 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.4.0 での変更
+
+**そのままでは動かなくなる呼び方があります**（一緒に出す `@qaito/barrier-free-ui` は 0.1.9 です）。
+
+- **訪問看護の 24時間対応の記録は「経過記録」になりました**: `nursing.oncallRecords` は `nursing.progressNotes` です。型の名前も `NursingProgressNote…` になりました
+- **全国の事業所マスタから事業所を作る・紐づける口を無くしました**: `facility.master.import` / `link` と、`reference.eefulOverlays` がありません
+- **通所介護のボードの設定の口を無くしました**: `dayservice.boardSettings` がありません。実績表の設定は `dayservice.recordSheets`、出す画面は `dayservice.navScreens` で読みます
+- **請求の設定の応答の `designation_kind` の値が変わりました**: `standard` / `minashi` / `kyosei` / `kijun_gaito`（未設定は `null`）。直すのは `facility.services` です
+- **事業所の指定サービスと設置の根拠**: `facility.services.*`・`facility.establishmentFilings.*`・`facility.setup` を足しました
+- **制度の固定マスタ**: `reference.regulatoryServiceTypes.list()` ほか、加算・要件・工程・職種・資格・設置の根拠を読む口を足しました
+- **障害福祉**: 受給者証の `disabilitySupport`、請求の `disabilityClaims`、個別支援計画の口を足しました
+- **通所介護**: 実績表・工程の判定・加算の記録の口を足しました
+- **Qaito Piazza の通話**: `message.huddle.*`・`message.huddleRings.list()` を足しました
+- **自分のタブとショートカット**: `organization.appTabs`・`organization.shortcuts`、本人の設定事業所 `accessControl.myFacility` を足しました
+- `@qaito/barrier-free-ui` 0.1.9: `AppShell` の上のバーが幅いっぱいになり、`SizeProvider` の既定が「小」になりました（くわしくは `@qaito/barrier-free-ui` の README）
+
+## 0.3.13 での変更
+
+今までの呼び方はそのまま動きます（`@qaito/barrier-free-ui` は 0.1.8 のままです）。
+
+- **Qaito Piazza の受ける Webhook を管理できるようになりました**: `message.channels.webhooks.list(channelId)` / `message.channels.webhooks.create(channelId, data)`（発行した `url` は、作ったときの応答でだけ返ります）/ `message.webhooks.update(id, data)`（名前を変える・止める・再開する）ほか、URL の作り直しと削除の口を足しました
+- **業務連絡の済んでいない数を読めるようになりました**: `directive.inbox.count()` を足しました
+- **利用者に「利用を止めた日」を足しました**: 利用者の入力と出力に `status_since`（日付。未設定は `null`）を足しました
+
 ## 0.3.12 での変更
 
 今までの呼び方はそのまま動きます（`@qaito/barrier-free-ui` は 0.1.8 のままです）。
@@ -495,7 +519,7 @@ export const GET = qaitoAppManifest({
 - **介護予防の利用者基本情報を今の台帳から出せるようになりました**: `yoboBasicInfos.livePdf(clientId)`（版を使わず、その日の台帳から組み立てた PDF）を足しました
 - **利用者の情報に暮らしの欄を足しました**: `housing_environment` / `economic_status` / `current_life` / `daily_schedule`（時間・本人・介護者と家族の行）/ `community_relations` / `third_party_consent`（未設定は `null`）/ `third_party_consent_on`
 - 相談受付の一覧を `clientId` で絞れるようになりました
-- **居宅のモニタリングに短期目標ごとの評価を足しました**: 作る・直す入力と出力に `short_goal_evaluations`（短期目標の文・期間・実践の状況・達成の状況の行）を足しました
+- **居宅のモニタリングに短期目標ごとの評価を足しました**: 作る・直す入力と出力に `short_goal_evaluations`（行は `needId`・`goal`・`periodFrom`・`periodTo`・`practice`〔`practiced` / `partly` / `not_practiced`〕・`achievement`〔`achieved` / `partly` / `not_achieved`〕・`note`）を足しました
 
 ## 0.3.11 での変更
 
@@ -635,11 +659,11 @@ export const GET = qaitoAppManifest({
 - **計画書の作成・更新の入力の型を、API の形（camelCase）にそろえました。** 通所介護計画書・個別機能訓練計画書は、担当の居宅とケアマネを
   `careOfficeId`・`careManagerId` で渡せます（省けば利用者の今の担当）
 - **通所介護の口を足しました**（足しただけで、今の呼び方はそのまま動きます）
-  - 自費購入: `dayserviceDaily.selfPay.*`（品目・一覧・足す・直す・取り消す）。請求書への取り込み直しは `claims.invoices.syncSelfPayPurchases`、ずれの数は `claims.invoices.selfPayPurchaseNotice`
+  - 自費購入: `dayserviceDaily.selfPay.*`（品目・一覧・足す・直す・取り消す）。請求書への再取り込みは `claims.invoices.syncSelfPayPurchases`、ずれの数は `claims.invoices.selfPayPurchaseNotice`
   - 個別機能訓練: `dayserviceDaily.exerciseBoard.*`（運動メニュー・割り当て・チェック・まとめて付ける）
   - まとめて付ける: `carerecord.dailyChecks.bulkSet`・`dayserviceDaily.statusRecords.bulkSetFlags`
   - 送迎: 送迎の向き `transportPlan.settings.setDirections`、送迎表から送迎のチェックを合わせる `transportLog.logs.recordDayLegsFromSheet`
-  - ボードの個人設定: `dayserviceDaily.boardSettings.*`
+  - 利用者 × 工程の「やらない」: `dayserviceDaily.processSettings.*`（一覧・置き換え）
 - **応答の型に欄が増えました。** 週間予定の確定の結果（`keptRecorded`・`unrecorded`・notes の `closed`）、週の表示（`closedDates`）、
   送迎表の利用者（`absent`）、送迎の記録（`origin`）、送迎設定（`transport_directions`）ほか。知らない欄を無視していれば、そのまま動きます
 - `@qaito/barrier-free-ui` 0.1.2: 権限が無い操作を灰色と理由で見せる `GatedHint` を足しました。`KanaRowFilter`・`NoticeBar`・`UserPhoto`・`FlowTree` などを直しました

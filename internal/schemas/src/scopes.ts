@@ -17,6 +17,8 @@ export const SENSITIVE_MODULES = [
   "client-sensitive",
   "client-billing",
   "staff-sensitive",
+  "disability-support",
+  "disability-claims",
   "phone-recording",
   "meeting-recording",
   "nursing",
@@ -42,6 +44,8 @@ export const SCOPED_MODULES = [
   "daily-closing-budget",
   "dayservice",
   "directive",
+  "disability-claims",
+  "disability-support",
   "equipment-rental",
   "facility",
   "feedback",
@@ -147,7 +151,7 @@ export function scopeFor(
 export const ACTIVE_SCOPES_STRING = ACTIVE_SCOPES.join(" ");
 
 /** 「閲覧のみ」（READ_ONLY_SCOPES）に混ぜないモジュール。 */
-const READ_ONLY_EXCLUDED_MODULES: readonly string[] = ["phone-recording", "meeting-recording", "video-analysis"];
+const READ_ONLY_EXCLUDED_MODULES: readonly string[] = ["phone-recording", "meeting-recording", "video-analysis", "disability-support", "disability-claims"];
 
 export const READ_ONLY_SCOPES = ACTIVE_SCOPES.filter(
   (s) => s.endsWith(":read") && !READ_ONLY_EXCLUDED_MODULES.some((m) => s.startsWith(`${m}:`)),

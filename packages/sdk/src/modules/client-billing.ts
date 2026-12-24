@@ -2,6 +2,8 @@
 import type {
   ClientBankAccount,
   ClientBilling,
+  ClientDesignation,
+  ClientDesignationsQuery,
   ClientServiceDays,
   ClientServiceDaysQuery,
   ClientServicePlan,
@@ -10,6 +12,8 @@ import type {
   CreateClientServicePlanInput,
   RevealBankAccountResult,
   SetClientServiceScheduleInput,
+  UndesignatedServicePlans,
+  UndesignatedServicePlansQuery,
   UpdateClientServicePlanInput,
   UpsertClientBillingInput,
 } from "../types.js";
@@ -34,6 +38,16 @@ export function createContractsNamespace(tx: SdkTransport) {
       /** GET /client/service-days — 利用者ごとの現在の利用曜日（有効な契約が無い利用者は載らない） */
       list: (params?: ClientServiceDaysQuery) =>
         tx.request<ClientServiceDays[]>("GET", `/client/service-days${buildQueryString(params)}`),
+    },
+    serviceDesignations: {
+      /** GET /client/service-designations — 利用者がその日その事業所でどの指定で使うか（予定 → 契約 → 認定の候補 → 主の指定〔未決〕） */
+      list: (params: ClientDesignationsQuery) =>
+        tx.request<ClientDesignation[]>("GET", `/client/service-designations${buildQueryString(params)}`),
+    },
+    undesignatedServicePlans: {
+      /** GET /client/service-plans/undesignated — 指定（区分 + 種類）の決まっていない契約（事業所ごとの件数と行・候補が 1 つなら fillable。自動では埋めない） */
+      list: (params?: UndesignatedServicePlansQuery) =>
+        tx.request<UndesignatedServicePlans>("GET", `/client/service-plans/undesignated${buildQueryString(params)}`),
     },
     /** 通所契約（contracts:read / contracts:write）*/
     servicePlans: {

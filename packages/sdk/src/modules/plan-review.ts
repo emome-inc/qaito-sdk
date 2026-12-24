@@ -7,8 +7,10 @@ import type {
   DayserviceReportTarget,
   DraftDayserviceReportInput,
   DraftEvaluationInput,
+  EditEvaluationWithAiInput,
   Evaluation,
   EvaluationDraft,
+  FormAiEdit,
   Monitoring,
   MonitoringMissingCount,
   SaveEvaluationInput,
@@ -74,6 +76,8 @@ export function createEvaluationNamespace(tx: SdkTransport) {
       delete: (id: string) => tx.request<void>("DELETE", `/plan-review/evaluations/${pathParam(id, "id")}`),
       draft: (input: DraftEvaluationInput) =>
         tx.request<EvaluationDraft>("POST", "/plan-review/evaluations/draft", input),
+      editWithAi: (input: EditEvaluationWithAiInput) =>
+        tx.request<FormAiEdit>("POST", "/plan-review/evaluations/ai-edit", input),
       save: (input: SaveEvaluationInput) =>
         tx.request<SavedEvaluation>("POST", "/plan-review/evaluations/save", input),
     },

@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { partialForUpdate } from "./partial-for-update";
-import { NURSING_VISIT_RECORD_LIMITS, totalChars } from "./nursing-paper-limits";
+import { NURSING_VISIT_RECORD_LIMITS, NURSING_VISIT_CARE_HARD_CAP, totalChars } from "./nursing-paper-limits";
+import { nursingVisitStructuredSchema, composeVisitCare, composeVisitCondition, type NursingVisitStructured } from "./nursing-visit-record-structured";
 const content = z.object({
+  structured: nursingVisitStructuredSchema.optional(),
   visitId: z.string().uuid(),
   /** この訪問で測ったバイタルを追加する。既存の接続は維持する。 */
   measuredVitalIds: z.array(z.string().uuid()).max(100).optional(),
@@ -25,15 +27,14 @@ const CARE_KEYS = [
   "careGuidance",
   "careManagement",
 ] as const;
-const hasCare = (v: Record<string, unknown>) =>
-  CARE_KEYS.some((k) => typeof v[k] === "string" && (v[k] as string).trim().length > 0);
-/** 実施した看護・リハの 6 欄は記録書Ⅱの 1 つの欄に並べて印字する。合計の字数で見る */
-function checkCareTotal(v: Partial<Record<(typeof CARE_KEYS)[number], string | null | undefined>>, ctx: z.RefinementCtx) {
-  if (totalChars(CARE_KEYS.map((k) => v[k])) > NURSING_VISIT_RECORD_LIMITS.careTotal)
-    ctx.addIssue({ code: "custom", path: ["careDailyLiving"], message: `実施した看護・リハの内容は合わせて${NURSING_VISIT_RECORD_LIMITS.careTotal}字以内` });
+function checkCareTotal(v: Partial<Record<(typeof CARE_KEYS)[number], string | null | undefined>> & { condition?: string; structured?: NursingVisitStructured }, ctx: z.RefinementCtx) {
+  if (totalChars(Object.values(composeVisitCare(v, v.structured?.care))) > NURSING_VISIT_CARE_HARD_CAP)
+    ctx.addIssue({ code: "custom", path: ["careDailyLiving"], message: `実施した看護・リハの内容は合わせて${NURSING_VISIT_CARE_HARD_CAP}字以内` });
+  if (composeVisitCondition(v.condition ?? "", v.structured?.observation).length > NURSING_VISIT_RECORD_LIMITS.condition)
+    ctx.addIssue({ code: "custom", path: ["condition"], message: "観察事項と状態は合わせて700字以内" });
 }
 export const createNursingVisitRecordSchema = content.refine(
-  (v) => v.status === "draft" || (v.condition.length > 0 && hasCare(v)),
+  (v) => v.status === "draft" || (composeVisitCondition(v.condition, v.structured?.observation).trim().length > 0 && Object.values(composeVisitCare(v, v.structured?.care)).some(t => t.trim())),
   {
     path: ["careDailyLiving"],
     message: "実施内容を1つ以上入力してください",
@@ -70,3 +71,5 @@ export type UpdateNursingVisitRecordInput = z.infer<
 export type ListNursingVisitRecordsQuery = z.infer<
   typeof listNursingVisitRecordsQuerySchema
 >;
+
+export const previousNursingVisitRecordQuerySchema = z.object({ clientId: z.string().uuid(), visitId: z.string().uuid() }).strict();

@@ -28,6 +28,8 @@ import type {
   RiyohyoMonthBoardQuery,
   RiyohyoMonthDetail,
   RiyohyoMonthOpInput,
+  RiyohyoPlannedDays,
+  RiyohyoPlannedDaysQuery,
   SaveRiyohyoMonthGridInput,
   SavedRiyohyoMonthGrid,
   SearchNationalServiceOfficesQuery,
@@ -93,6 +95,9 @@ export function createRiyohyoNamespace(tx: SdkTransport) {
       tx.requestBlob("GET", `/care-plan/riyohyo/print${buildQueryString(params)}`),
     linkage: (params: RiyohyoLinkageQuery) =>
       tx.request<RiyohyoLinkage>("GET", `/care-plan/riyohyo/linkage${buildQueryString(params)}`),
+    /** GET /care-plan/riyohyo/planned-days — 事業所の、提供票の予定の日（利用者ごと） */
+    plannedDays: (params: RiyohyoPlannedDaysQuery) =>
+      tx.request<RiyohyoPlannedDays>("GET", `/care-plan/riyohyo/planned-days${buildQueryString(params)}`),
     drafts: {
       create: (input: DraftRiyohyoMonthInput) =>
         tx.request<DraftedRiyohyoMonth>("POST", "/care-plan/riyohyo/drafts", input),

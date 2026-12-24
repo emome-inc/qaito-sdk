@@ -2,6 +2,7 @@
 import type {
   ApplyDiagnosisCodesInput,
   ApplyDiagnosisCodesResult,
+  AttachClinicalSourceDocumentsInput,
   ClinicalConditionPeriod,
   ClinicalDiagnosis,
   ClinicalDoctorExam,
@@ -27,11 +28,13 @@ import type {
   DiagnosisMatchOutcome,
   DismissConditionCandidateInput,
   DismissedConditionCandidate,
+  InstructionRequestQuery,
   ListDayNursingProgressQuery,
   MatchDiagnosisNamesInput,
   NursingChart,
   NursingChartQuery,
   NursingPrevious,
+  PrintableDocument,
   SaveDischargeGuidanceInput,
   SaveDischargeGuidanceResult,
   SetVitalRecheckThresholdsInput,
@@ -64,6 +67,12 @@ export function createClinicalRecordNamespace(tx: SdkTransport) {
       /** 原本のページと種類だけ（URL なし）。 */
       sourcePages: (clientId: string, id: string) =>
         tx.request<ClinicalSourceDocumentPage[]>("GET", `/clinical-record/instructions/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents/pages`),
+      /** 保存済みの記録に原本を足す（置き場へ上げたファイルの ID。確定した連携の記録は 409）。 */
+      attachSourceDocuments: (clientId: string, id: string, input: AttachClinicalSourceDocumentsInput) =>
+        tx.request<ClinicalSourceDocumentPage[]>("POST", `/clinical-record/instructions/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents`, input as unknown as Record<string, unknown>),
+      /** 記録から原本を 1 つ外す（置き場のファイルは残る）。 */
+      detachSourceDocument: (clientId: string, id: string, documentId: string) =>
+        tx.request<null>("DELETE", `/clinical-record/instructions/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents/${pathParam(documentId, "documentId")}`),
       /** GET /clinical-record/instructions/clients/:clientId */
       list: (clientId: string, params?: ClinicalRecordListQuery) =>
         tx.request<ClinicalDoctorInstruction[]>("GET", `/clinical-record/instructions/clients/${pathParam(clientId, "clientId")}${buildQueryString(params)}`),
@@ -88,6 +97,12 @@ export function createClinicalRecordNamespace(tx: SdkTransport) {
       /** 原本のページと種類だけ（URL なし）。 */
       sourcePages: (clientId: string, id: string) =>
         tx.request<ClinicalSourceDocumentPage[]>("GET", `/clinical-record/renkei-events/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents/pages`),
+      /** 保存済みの記録に原本を足す（置き場へ上げたファイルの ID。確定した連携の記録は 409）。 */
+      attachSourceDocuments: (clientId: string, id: string, input: AttachClinicalSourceDocumentsInput) =>
+        tx.request<ClinicalSourceDocumentPage[]>("POST", `/clinical-record/renkei-events/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents`, input as unknown as Record<string, unknown>),
+      /** 記録から原本を 1 つ外す（置き場のファイルは残る）。 */
+      detachSourceDocument: (clientId: string, id: string, documentId: string) =>
+        tx.request<null>("DELETE", `/clinical-record/renkei-events/clients/${pathParam(clientId, "clientId")}/${pathParam(id, "id")}/source-documents/${pathParam(documentId, "documentId")}`),
       /** GET /clinical-record/renkei-events/clients/:clientId */
       list: (clientId: string, params?: ClinicalRecordListQuery) =>
         tx.request<ClinicalRenkeiEvent[]>("GET", `/clinical-record/renkei-events/clients/${pathParam(clientId, "clientId")}${buildQueryString(params)}`),
@@ -254,6 +269,12 @@ export function createClinicalRecordNamespace(tx: SdkTransport) {
       /** DELETE /clinical-record/clients/:client_id/vital-recheck-thresholds — 全体の基準に戻す */
       delete: (clientId: string) =>
         tx.request<null>("DELETE", `/clinical-record/clients/${pathParam(clientId, "clientId")}/vital-recheck-thresholds`),
+    },
+    /** 訪問看護指示書の交付依頼書（読むだけ・一括印刷が使う） */
+    instructionRequest: {
+      /** GET /clinical-record/clients/:client_id/instruction-request/printable — 指示書の交付依頼書の PDF の本文 */
+      printable: (clientId: string, query: InstructionRequestQuery) =>
+        tx.request<PrintableDocument>("GET", `/clinical-record/clients/${pathParam(clientId, "clientId")}/instruction-request/printable${buildQueryString(query)}`),
     },
   };
 }

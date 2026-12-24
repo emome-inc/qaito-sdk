@@ -84,11 +84,6 @@
 
 .bf-datefield__panel,
 .bf-timefield__panel {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 100%;
-  margin-top: var(--bf-space-1);
-  z-index: 40;
   border: var(--bf-border-w) solid var(--bf-control-border);
   border-radius: var(--bf-radius-control);
   background: var(--bf-bg);
@@ -107,12 +102,6 @@
   gap: var(--bf-space-1);
   margin-block-end: var(--bf-space-1);
   padding-inline-start: var(--bf-space-2);
-}
-.bf-datefield__panel[data-placement="up"] {
-  top: auto;
-  bottom: 100%;
-  margin-top: 0;
-  margin-bottom: var(--bf-space-1);
 }
 .bf-datefield__month {
   order: -1;
@@ -209,18 +198,12 @@
   background: var(--bf-primary);
 }
 
-.bf-timefield[data-placement="up"] > .bf-timefield__panel {
-  top: auto;
-  bottom: 100%;
-  margin-top: 0;
-  margin-bottom: var(--bf-space-1);
-}
 .bf-timefield__panel {
-  min-inline-size: 100%;
+  min-inline-size: var(--bf-anchor-w);
   inline-size: max-content;
   max-block-size: calc(var(--bf-control-h) * 6);
   overflow-y: auto;
-  padding-block: var(--bf-space-1);
+  padding: var(--bf-space-1) 0;
 }
 .bf-timefield__option {
   display: flex;

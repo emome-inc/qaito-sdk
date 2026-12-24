@@ -2,7 +2,11 @@
 .bf-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: var(--bf-border-w) solid var(--bf-border);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-md); 
+  box-shadow: var(--bf-shadow-tile);
 }
 
 .bf-table {
@@ -28,21 +32,44 @@
   --bf-table-pad-y: var(--bf-space-1);
 }
 
+.bf-table--grid.bf-table--grid { table-layout: auto; border-collapse: separate; border-spacing: 0; }
+.bf-table--grid.bf-table--grid tr > :is(th, td) {
+  border: 0 solid var(--bf-grid-line, var(--bf-border));
+  border-inline-start-width: var(--bf-border-w);
+  border-top-width: var(--bf-border-w);
+}
+.bf-table--grid.bf-table--grid tr > :first-child { border-inline-start-width: 0; }
+.bf-table--grid.bf-table--grid tr:has(> [rowspan]:not([rowspan="1"])) + tr > :first-child { border-inline-start-width: var(--bf-border-w); }
+.bf-table--grid.bf-table--grid > :first-child > tr:first-child > *,
+.bf-table--grid.bf-table--grid > caption.bf-sr-only + * > tr:first-child > * { border-top-width: 0; }
+.bf-table-wrap.bf-table-wrap:has(> .bf-table--grid) { border: var(--bf-border-w) solid var(--bf-grid-line, var(--bf-border)); box-shadow: none; }
+
 .bf-table thead th {
   position: relative; 
   height: var(--bf-table-head-h);
   padding: 0 var(--bf-table-pad-x);
   text-align: start;
   font-weight: var(--bf-weight-bold);
-  background: color-mix(in oklch, var(--bf-primary) 7%, var(--bf-bg));
-  border-bottom: var(--bf-border-w-strong) solid color-mix(in oklch, var(--bf-primary) 35%, var(--bf-border));
+  background: color-mix(in oklch, var(--bf-primary) 5%, var(--bf-bg));
+  border-bottom: var(--bf-border-w) solid color-mix(in oklch, var(--bf-primary) 22%, var(--bf-border));
   white-space: nowrap;
+}
+
+.bf-table thead th[data-header-align="end"] {
+  text-align: end;
 }
 
 .bf-table thead th[data-group] {
   text-align: center;
   border-bottom: var(--bf-border-w) solid color-mix(in oklch, var(--bf-primary) 25%, var(--bf-border));
   border-inline: var(--bf-border-w) solid var(--bf-border);
+}
+
+.bf-density-compact .bf-table:not(.bf-table--grid) thead tr:has(> th[data-group]) > th,
+.bf-density-compact .bf-table:not(.bf-table--grid) thead tr:has(> th[data-group]) + tr > th,
+.bf-table--compact:not(.bf-table--grid) thead tr:has(> th[data-group]) > th,
+.bf-table--compact:not(.bf-table--grid) thead tr:has(> th[data-group]) + tr > th {
+  height: calc(1.75rem * var(--bf-scale));
 }
 
 .bf-table__resize {
@@ -117,6 +144,19 @@
   z-index: 1;
   box-shadow: inset calc(-1 * var(--bf-border-w)) 0 0 var(--bf-border);
 }
+.bf-table:has(th[data-sticky]) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.bf-table:where(:not(.bf-table--grid):has(th[data-sticky])) tbody td {
+  border-bottom: 0;
+}
+.bf-table:where(:not(.bf-table--grid):has(th[data-sticky])) tbody :where(tr + tr) > td {
+  border-top: var(--bf-border-w) solid var(--bf-border);
+}
+.bf-table:not(.bf-table--grid):has(th[data-sticky]) thead th[data-group] + th[data-group] {
+  border-inline-start: 0; 
+}
 .bf-table thead th[data-sticky] {
   z-index: 2;
 }
@@ -156,6 +196,13 @@
   text-decoration: none;
   text-underline-offset: 0.2em;
 }
+.bf-table tbody td a.bf-link:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)) {
+  color: var(--bf-primary);
+  text-decoration: underline;
+}
+:where(.dark) .bf-table tbody td a.bf-link:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)) {
+  color: color-mix(in oklch, var(--bf-primary), white 30%);
+}
 .bf-table tbody td a:not(.bf-button):not(.bf-rowaction):not(:has(.bf-button)) {
   position: relative;
 }
@@ -190,16 +237,17 @@
 .bf-cell-num {
   font-variant-numeric: tabular-nums;
 }
-
-.bf-density-compact .bf-table-wrap {
-  border: none;
+.bf-cell-strong {
+  font-size: var(--bf-font-lg);
+  font-weight: var(--bf-weight-bold);
+  font-variant-numeric: tabular-nums;
 }
 
 .bf-table tbody tr[data-active] > td {
-  background: color-mix(in oklch, var(--bf-primary) 10%, transparent);
+  background: color-mix(in oklch, var(--bf-primary) 12%, transparent);
 }
-.bf-table tbody tr[data-active] > td:first-child {
-  box-shadow: inset 3px 0 0 0 var(--bf-primary);
+.bf-table tbody tr[data-active] > td[data-sticky] {
+  background: color-mix(in oklch, var(--bf-primary) 12%, var(--bf-bg));
 }
 
 .bf-table tbody tr[data-tone="danger"] > td {
@@ -224,6 +272,10 @@
 .bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td { background: transparent; }
 .bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td[data-sticky] { background: var(--bf-bg); }
 
+.bf-table-wrap[data-head="hidden"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td { background: transparent; }
+.bf-table-wrap[data-head="hidden"] .bf-table tbody tr:not([data-clickable]):hover td[data-sticky] { background: var(--bf-bg); }
+
 @media (max-width: 39.99rem) {
   .bf-table-wrap[data-mobile="list"] .bf-table { display: block; width: 100% !important; min-width: 0 !important; }
   .bf-table-wrap[data-mobile="list"] colgroup { display: none; }
@@ -241,8 +293,27 @@
   }
   .bf-table-wrap[data-mobile="list"] td[data-mobile="primary"] { font-weight: var(--bf-weight-semibold); grid-row: 1; }
   .bf-table-wrap[data-mobile="list"] td[data-mobile="secondary"] { font-size: var(--bf-font-sm); color: var(--bf-muted-fg); }
+  .bf-table-wrap[data-mobile="list"] td[data-mobile-label] { display: flex; gap: var(--bf-space-2); }
+  .bf-table-wrap[data-mobile="list"] td[data-mobile-label]:has(> [data-mobile-skip]) { display: none; }
+  .bf-table-wrap[data-mobile="list"] td[data-mobile-label]::before { content: attr(data-mobile-label); flex-shrink: 0; }
   .bf-table-wrap[data-mobile="list"] td[data-mobile="trailing"] { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .bf-table-wrap[data-mobile="list"] td[data-mobile="hidden"] { display: none; }
+
+  .bf-table-wrap[data-mobile="list"] tr:has(> [data-select]) {
+    display: grid; grid-template-columns: var(--bf-tap-min) minmax(0, 1fr) auto; align-items: center;
+    gap: 0 var(--bf-space-2); padding: var(--bf-space-2) var(--bf-space-2) var(--bf-space-2) 0;
+  }
+  .bf-table-wrap[data-mobile="list"] tr:has(> [data-select]) > td { grid-column: 2; }
+  .bf-table-wrap[data-mobile="list"] tr:has(> [data-select]) > td[data-select] { grid-column: 1; grid-row: 1 / span 2; }
+  .bf-table-wrap[data-mobile="list"] tr:has(> [data-select]) > td[data-mobile="trailing"] { grid-column: 3; }
+  .bf-table-wrap[data-mobile="list"] tbody tr:has(> [data-select]):hover { background: var(--bf-hover-bg); }
+  .bf-table-wrap[data-mobile="list"] tbody tr:has(> [data-select]):hover > td { background: transparent; }
+  .bf-table-wrap[data-mobile="list"] thead:has(th[data-select]) {
+    display: block; position: static; width: auto; height: auto; overflow: visible; clip-path: none;
+  }
+  .bf-table-wrap[data-mobile="list"] thead tr:has(> th[data-select]) { padding: 0; background: color-mix(in oklch, var(--bf-primary) 7%, var(--bf-bg)); border-bottom: var(--bf-border-w-strong) solid color-mix(in oklch, var(--bf-primary) 35%, var(--bf-border)); }
+  .bf-table-wrap[data-mobile="list"] thead tr:has(> th[data-select]) > th { display: flex; align-items: center; padding: 0; border: 0; background: none; }
+  .bf-table-wrap[data-mobile="list"] thead tr:has(> th[data-select]) > th:not([data-select], [data-mobile="primary"]) { display: none; }
 }
 
 .bf-compact-link-list { list-style: none; padding: 0; margin: 0; }
@@ -256,6 +327,8 @@
 .bf-compact-link-list__trailing, .bf-compact-link-list__link > svg { flex-shrink: 0; }
 @media (max-width: 39.99rem) { .bf-compact-link-list__link { padding: var(--bf-space-3); } }
 
+.bf-table-wrap[data-even], .bf-even-width { max-width: calc(100rem * var(--bf-scale)); }
+
 .bf-table col[data-col-tier] { width: var(--bf-col-pc); }
 @media (min-width: 40rem) and (max-width: 63.99rem) {
   .bf-table col[data-col-tier] { width: var(--bf-col-tab); }
@@ -263,6 +336,8 @@
 
 @media (min-width: 64rem) {
   .bf-table[data-col-min] { min-width: var(--bf-table-min-pc, auto); }
+  .bf-table-wrap[data-narrow] .bf-table col[data-col-tier] { width: var(--bf-col-tab); }
+  .bf-table-wrap[data-narrow] .bf-table[data-col-min] { min-width: var(--bf-table-min-all); }
 }
 @media (min-width: 40rem) and (max-width: 63.99rem) {
   .bf-table[data-col-min] { min-width: var(--bf-table-min-tablet); }

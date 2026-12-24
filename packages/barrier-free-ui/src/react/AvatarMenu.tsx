@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tooltip } from "./Tooltip";
 import { UserPhoto } from "./UserPhoto";
 
 export type AvatarMenuItem = {
@@ -22,6 +23,11 @@ export type AvatarMenuProps = {
   avatarUrl?: string | null;
   /** 名前の下に出す文脈（事業所名・組織名など） */
   sub?: ReactNode;
+  /**
+   * カーソル・焦点の吹き出しと読み上げ名で、氏名に添える文字（事業所名）。省くと `sub`（文字のとき）。
+   * null = 氏名だけ（`sub` が組織名などのとき）
+   */
+  tipSub?: string | null;
   items: AvatarMenuItem[];
   /** 名前の下・項目の上に置く表示の設定の行（`AvatarMenuSetting` を並べる。押してもメニューは閉じない） */
   settings?: ReactNode;
@@ -41,6 +47,7 @@ export function AvatarMenu({
   name,
   avatarUrl,
   sub,
+  tipSub,
   items,
   settings,
   renderLink,
@@ -49,8 +56,10 @@ export function AvatarMenu({
   placement = "below-end",
 }: AvatarMenuProps) {
   const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const displayName = name.trim() ? name.trim() : "ユーザー";
+  const place = tipSub === undefined ? (typeof sub === "string" ? sub : null) : tipSub;
 
   useEffect(() => {
     if (!open) return;
@@ -83,18 +92,38 @@ export function AvatarMenu({
           {trigger.icon}
         </button>
       ) : (
-        <button
-          type="button"
-          className="bf-avatarmenu__button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={`${menuAriaLabel}: ${displayName}`}
-          title={displayName}
-          onClick={() => setOpen((v) => !v)}
+        <Tooltip
+          id="bf-avatarmenu-tip"
+          quiet={open || pressed}
+          label={
+            place ? (
+              <>
+                {displayName}
+                <br />
+                {place}
+              </>
+            ) : (
+              displayName
+            )
+          }
         >
-          {}
-          <UserPhoto src={avatarUrl} size="100%" className="bf-avatarmenu__photo" />
-        </button>
+          <button
+            type="button"
+            className="bf-avatarmenu__button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label={`${menuAriaLabel}: ${displayName}${place ? `・${place}` : ""}`}
+            onClick={() => {
+              setPressed(true);
+              setOpen((v) => !v);
+            }}
+            onMouseEnter={() => setPressed(false)}
+            onBlur={() => setPressed(false)}
+          >
+            {}
+            <UserPhoto src={avatarUrl} size="100%" className="bf-avatarmenu__photo" />
+          </button>
+        </Tooltip>
       )}
 
       {open && (

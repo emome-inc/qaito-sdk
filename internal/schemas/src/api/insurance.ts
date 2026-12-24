@@ -82,11 +82,36 @@ export const deceasedPlaceOptions = [
   { value: "other", label: "その他" },
 ] as const;
 
+/**
+ * 場所が「施設等」のときの種別。コードは訪問看護の記録条件仕様（令和8年8月版）別表16 の場所コード。
+ * 保存するのは表示名（`deceased_facility_kind` は文字の列）。
+ */
+export const deceasedFacilityKindOptions = [
+  { code: "16", label: "介護老人福祉施設（特別養護老人ホーム）" },
+  { code: "14", label: "認知症対応型グループホーム" },
+  { code: "15", label: "特定施設" },
+  { code: "17", label: "有料老人ホーム（特定施設を除く）" },
+  { code: "18", label: "サービス付き高齢者向け住宅" },
+  { code: "12", label: "小規模多機能型居宅介護" },
+  { code: "13", label: "複合型サービス" },
+  { code: "11", label: "社会福祉施設・身体障害者施設" },
+] as const;
+/** 看取り介護加算等の有無でターミナルケア療養費が分かれる施設（保発0305第19号 第8の3「特別養護老人ホーム等」） */
+export const END_OF_LIFE_FACILITY_CODES: ReadonlySet<string> = new Set(["14", "15", "16"]);
+export const deceasedFacilityCode = (label: string | null | undefined): string | null =>
+  deceasedFacilityKindOptions.find((o) => o.label === label?.trim())?.code ?? null;
+/** 亡くなった場所の場所コード（別表16）。施設等の種別が決まらなければ null */
+export function deceasedPlaceCode(place: string | null | undefined, facilityKind: string | null | undefined): string | null {
+  if (place === "facility") return deceasedFacilityCode(facilityKind);
+  return { home: "01", hospital: "31", clinic: "32", other: "99" }[place ?? ""] ?? null;
+}
+
 export const recordClientDeathSchema = z.object({
   deceasedAt: z.string().date(), deceasedTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).nullish(),
   deceasedPlace: z.enum(["home", "facility", "hospital", "clinic", "other"]),
+  /** 施設等のときは種別（deceasedFacilityKindOptions の label）、その他のときは場所の名前 */
   deceasedFacilityKind: z.string().trim().min(1).max(100).nullish(),
-}).refine(r => r.deceasedPlace === "facility" || !r.deceasedFacilityKind, {path:["deceasedFacilityKind"]});
+}).refine(r => r.deceasedPlace === "facility" || r.deceasedPlace === "other" || !r.deceasedFacilityKind, {path:["deceasedFacilityKind"]});
 
 export const stationAdditionLabels = {
   emergency: "緊急時訪問看護", special_management: "特別管理", terminal: "ターミナルケア",

@@ -20,6 +20,8 @@ export type PortalAccountMenuProps = {
   avatarUrl?: string | null;
   /** 名前の下（事業所名など） */
   sub?: ReactNode;
+  /** 吹き出しと読み上げ名で氏名に添える文字（`AvatarMenu` の `tipSub`） */
+  tipSub?: string | null;
   entries: readonly PortalAccountMenuEntry[];
   /** アプリだけの操作（書き出し・設定など）。サインアウトの前に区切って並べる */
   extraItems?: readonly AvatarMenuItem[];
@@ -40,6 +42,7 @@ export function PortalAccountMenu({
   name,
   avatarUrl,
   sub,
+  tipSub,
   entries,
   extraItems = [],
   onSignout,
@@ -72,6 +75,7 @@ export function PortalAccountMenu({
       name={name}
       avatarUrl={avatarUrl}
       sub={sub}
+      tipSub={tipSub}
       items={items}
       settings={
         settings != null || hasSize ? (

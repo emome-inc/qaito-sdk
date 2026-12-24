@@ -5,8 +5,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--bf-bg);
-  border: var(--bf-border-w) solid color-mix(in oklch, var(--bf-primary) 30%, var(--bf-border));
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
 }
 .bf-section-card__head {
   display: flex;
@@ -14,9 +16,13 @@
   justify-content: space-between;
   gap: var(--bf-space-3);
   flex-wrap: wrap;
-  padding: var(--bf-space-3) var(--bf-section-pad-x);
-  background: color-mix(in oklch, var(--bf-primary) 7%, var(--bf-bg));
-  border-bottom: var(--bf-border-w-strong) solid color-mix(in oklch, var(--bf-primary) 35%, var(--bf-border));
+  padding: var(--bf-space-4) var(--bf-section-pad-x) 0;
+}
+.bf-section-card__head:has(> .bf-section-card__actions) {
+  padding-bottom: var(--bf-space-2);
+}
+.bf-section-card:not(.bf-section-card--plain) {
+  --bf-bg: var(--bf-face-bg);
 }
 .bf-section-card__heading {
   min-width: 0;
@@ -75,6 +81,11 @@
 .bf-section-card__body > .bf-accordion > .bf-accordion__item:last-child {
   border-bottom: 0;
 }
+.bf-section-card__body > .bf-accordion:last-child > .bf-accordion__item:last-child,
+.bf-section-card__body > .bf-accordion:last-child > .bf-accordion__item:last-child > :last-child {
+  border-end-start-radius: var(--bf-radius-tile);
+  border-end-end-radius: var(--bf-radius-tile);
+}
 .bf-section-card__body > .bf-accordion .bf-accordion__trigger {
   padding-inline: var(--bf-section-pad-x);
 }
@@ -92,7 +103,9 @@
 
 .bf-section-card .bf-section-card {
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 .bf-section-card .bf-section-card > .bf-section-card__head {
   padding: 0 0 var(--bf-space-2);
@@ -130,6 +143,26 @@
 .bf-page-header__actions {
   display: inline-flex;
   gap: var(--bf-space-2);
+}
+
+.bf-appshell[data-page-header="hidden"] .bf-page-header:not(.bf-detail-template__who > *) :is(.bf-page-header__desc, .bf-page-header__info) {
+  display: none;
+}
+.bf-appshell[data-page-header="hidden"] .bf-page-header:not(.bf-detail-template__who > *) .bf-page-header__title,
+.bf-appshell[data-page-header="hidden"] .bf-page-header:not(.bf-detail-template__who > *):not(:has(.bf-page-header__title-row, .bf-page-header__actions > *, .bf-page-header__mobile-actions > *)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.bf-appshell[data-page-header="hidden"] .bf-page-header__title-row > :not(.bf-page-header__title) { flex-shrink: 1; min-width: 0; }
+.bf-appshell[data-page-header="hidden"] .bf-page-header:not(.bf-detail-template__who > *) .bf-page-header__actions {
+  margin-inline-start: auto;
 }
 
 .bf-divider {
@@ -220,6 +253,28 @@
   .bf-section-card__cols[data-layout="split"] { grid-template-columns: minmax(0, 1fr); }
 }
 
+:is(.bf-section-card__body, .bf-dialog, .bf-fsdialog, .bf-peek, .bf-foldertabs__panel, .bf-detail-section, .bf-home-box, .bf-assistant)
+  :is(.bf-section-card:not(.bf-section-card--plain), .bf-table-wrap, .bf-recordlist, .bf-summary-strip, .bf-statusbanner, .bf-stat, .bf-tile, .bf-mediacard) {
+  border-radius: var(--bf-radius-md);
+  box-shadow: none;
+}
+:is(.bf-section-card__body, .bf-dialog, .bf-fsdialog, .bf-peek, .bf-foldertabs__panel, .bf-detail-section, .bf-home-box, .bf-assistant)
+  :is(.bf-section-card, .bf-recordlist, .bf-summary-strip, .bf-statusbanner, .bf-stat, .bf-tile, .bf-mediacard) {
+  border-color: var(--bf-border);
+}
+@media print {
+  :root .bf-section-card:not(.bf-section-card--plain):not(.bf-section-card .bf-section-card),
+  :root :is(.bf-recordlist, .bf-summary-strip, .bf-statusbanner, .bf-stat, .bf-mediacard, .bf-home-box) {
+    border-color: var(--bf-border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :root :is(.bf-table-wrap, .bf-tile, .bf-dialog) {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 .bf-section-stack {
   display: flex;
   flex-direction: column;
@@ -229,7 +284,9 @@
 
 .bf-section-card--plain {
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 .bf-section-card--plain > .bf-section-card__head {
   padding: 0 0 var(--bf-space-3);

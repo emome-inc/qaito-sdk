@@ -2,6 +2,7 @@
 import type {
   AssignMessageRoleInput,
   BulkUpdateMessageChannelsInput,
+  CancelMessageHuddleRingInput,
   CreateMessageAttachmentUploadInput,
   CreateMessageChannelInput,
   CreateMessageCustomEmojiInput,
@@ -11,8 +12,15 @@ import type {
   CreateMessageInput,
   CreateMessageReminderInput,
   CreateMessageScheduledInput,
+  CreateMessageWebhookInput,
+  DeclineMessageHuddleRingInput,
+  IncomingMessageHuddleRing,
+  JoinMessageHuddleInput,
+  JoinMessageHuddleResult,
+  LeaveMessageHuddleInput,
   ListMessageAttachmentsQuery,
   ListMessageChannelsQuery,
+  ListMessageHuddleRingsQuery,
   ListMessageRemindersQuery,
   ListMessageThreadsQuery,
   ListMessagesQuery,
@@ -39,6 +47,7 @@ import type {
   MessageDirectoryUser,
   MessageFacility,
   MessageFacilityFilterQuery,
+  MessageHuddle,
   MessageInvitableSystemMember,
   MessageMentionTarget,
   MessageMessage,
@@ -46,6 +55,7 @@ import type {
   MessageMutedUser,
   MessageNotification,
   MessagePermissionContext,
+  MessagePermissionContextQuery,
   MessagePersonPhoto,
   MessagePhotoTicket,
   MessagePin,
@@ -61,7 +71,11 @@ import type {
   MessageTypingInput,
   MessageUnreadSummary,
   MessageUserPrefs,
+  MessageWebhook,
+  MessageWebhookWithUrl,
   MoveMessageChannelPlaceInput,
+  RingMessageHuddleInput,
+  RingMessageHuddleResult,
   SearchMessagesQuery,
   SetMessageChannelFavoriteInput,
   SetMessageChannelNicknameInput,
@@ -70,6 +84,7 @@ import type {
   UpdateMessageChannelInput,
   UpdateMessageInput,
   UpdateMessageUserPrefsInput,
+  UpdateMessageWebhookInput,
 } from "../types.js";
 import { pathParam } from "../path-param.js";
 import { buildQueryString } from "../serialize.js";
@@ -132,6 +147,39 @@ export function createMessageNamespace(tx: SdkTransport) {
         remove: (channelId: string, systemMemberId: string) =>
           tx.request<null>("DELETE", `/message/channels/${pathParam(channelId, "channelId")}/system-members/${pathParam(systemMemberId, "systemMemberId")}`),
       },
+      webhooks: {
+        /** チャンネルの受ける Webhook の一覧（URL は載らない）GET /message/channels/:id/webhooks */
+        list: (id: string) =>
+          tx.request<MessageWebhook[]>("GET", `/message/channels/${pathParam(id, "id")}/webhooks`),
+        /** 受ける Webhook を作る（チャンネルの作成者かモデレーター以上・既定のチャンネルは Piazza の管理者だけ）。`url` はこの応答でだけ返る POST /message/channels/:id/webhooks */
+        create: (id: string, data: CreateMessageWebhookInput) =>
+          tx.request<MessageWebhookWithUrl>("POST", `/message/channels/${pathParam(id, "id")}/webhooks`, data),
+      },
+      huddle: {
+        /** 進行中のハドル（音声通話）と今いる人。通話していなければ null GET /message/channels/:id/huddle */
+        get: (id: string) =>
+          tx.request<MessageHuddle | null>("GET", `/message/channels/${pathParam(id, "id")}/huddle`),
+        /** ハドルを始める・入る（チャンネルに参加している人だけ）。`attendee.JoinToken` は資格情報（この応答でだけ返る・保存やログに残さない）POST /message/channels/:id/huddle/join */
+        join: (id: string, data: JoinMessageHuddleInput) =>
+          tx.request<JoinMessageHuddleResult>("POST", `/message/channels/${pathParam(id, "id")}/huddle/join`, data),
+        /** 自分のこの端末が出る（もう出ていても成功）POST /message/channels/:id/huddle/leave */
+        leave: (id: string, data: LeaveMessageHuddleInput) =>
+          tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/huddle/leave`, data),
+        /** 全員を出して終える（始めた人・チャンネルの作成者か、モデレーター以上）POST /message/channels/:id/huddle/end */
+        end: (id: string) => tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/huddle/end`),
+        /** ほかの人をハドルから出す（その人の端末を全部）POST /message/channels/:id/huddle/members/:userId/remove */
+        removeMember: (id: string, userId: string) =>
+          tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/huddle/members/${pathParam(userId, "userId")}/remove`),
+        /** 選んだ人を通話に呼び出す（今その通話に居て、投稿できる人だけ）POST /message/channels/:id/huddle/ring */
+        ring: (id: string, data: RingMessageHuddleInput) =>
+          tx.request<RingMessageHuddleResult>("POST", `/message/channels/${pathParam(id, "id")}/huddle/ring`, data),
+        /** 呼び出しを取り消す（userIds を省くと、鳴っている全員）POST /message/channels/:id/huddle/ring/cancel */
+        cancelRing: (id: string, data: CancelMessageHuddleRingInput) =>
+          tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/huddle/ring/cancel`, data),
+        /** 自分あての呼び出しに出ない（もう終わっていても成功）POST /message/channels/:id/huddle/ring/decline */
+        declineRing: (id: string, data: DeclineMessageHuddleRingInput) =>
+          tx.request<null>("POST", `/message/channels/${pathParam(id, "id")}/huddle/ring/decline`, data),
+      },
       /** このチャンネルの自分の通知の段（all / direct / none）PUT /message/channels/:id/notify-level */
       setNotifyLevel: (id: string, input: SetMessageChannelNotifyLevelInput) =>
         tx.request<MessageChannelNotifyLevelResult>("PUT", `/message/channels/${pathParam(id, "id")}/notify-level`, input),
@@ -152,6 +200,21 @@ export function createMessageNamespace(tx: SdkTransport) {
       /** 事業所の列の本人の並びを保存する（範囲外・重複は捨てる・空は名前順に戻す）PUT /message/facilities/order */
       setOrder: (input: SetMessageFacilityOrderInput) =>
         tx.request<MessageFacility[]>("PUT", "/message/facilities/order", input),
+    },
+    huddleRings: {
+      /** 自分あてに今鳴っている通話の呼び出し GET /message/huddle-rings */
+      list: (params?: ListMessageHuddleRingsQuery) =>
+        tx.request<IncomingMessageHuddleRing[]>("GET", `/message/huddle-rings${buildQueryString(params)}`),
+    },
+    webhooks: {
+      /** 名前を変える・止める・再開する PATCH /message/webhooks/:id */
+      update: (id: string, data: UpdateMessageWebhookInput) =>
+        tx.request<MessageWebhook>("PATCH", `/message/webhooks/${pathParam(id, "id")}`, data),
+      /** URL を作り直す（前の URL はその場で無効）。`url` はこの応答でだけ返る POST /message/webhooks/:id/regenerate */
+      regenerate: (id: string) =>
+        tx.request<MessageWebhookWithUrl>("POST", `/message/webhooks/${pathParam(id, "id")}/regenerate`),
+      /** 消す（URL はその場で無効・過去の投稿は残る）DELETE /message/webhooks/:id */
+      delete: (id: string) => tx.request<null>("DELETE", `/message/webhooks/${pathParam(id, "id")}`),
     },
     systemMembers: {
       /** 招待できるシステムのメンバー GET /message/system-members */
@@ -357,7 +420,8 @@ export function createMessageNamespace(tx: SdkTransport) {
     /** 権限の材料（画面の出し分け用。規則は @qaito/modules/message/permissions） */
     permissions: {
       /** 画面の出し分けに使う権限の材料（自分のこと）GET /message/permission-context */
-      context: () => tx.request<MessagePermissionContext>("GET", "/message/permission-context"),
+      context: (params?: MessagePermissionContextQuery) =>
+        tx.request<MessagePermissionContext>("GET", `/message/permission-context${buildQueryString(params)}`),
     },
     /** Piazza の役（管理者・モデレーター）の割り当て。Piazza の管理者だけが使える */
     roles: {

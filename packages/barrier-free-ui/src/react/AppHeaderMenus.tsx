@@ -16,6 +16,8 @@ export type AppHeaderMenusProps = {
   /** 名前の下（事業所名など） */
   sub?: ReactNode;
   accountEntries: readonly PortalAccountMenuEntry[];
+  /** アプリ一覧の左に置く物（`FacilityMark`） */
+  beforeLauncher?: ReactNode;
   /** アプリだけの操作（サインアウトの前に並ぶ） */
   extraItems?: readonly AvatarMenuItem[];
   onSignout: () => void;
@@ -32,6 +34,7 @@ export function AppHeaderMenus({
   avatarUrl,
   sub,
   accountEntries,
+  beforeLauncher,
   extraItems,
   onSignout,
   colorMode = false,
@@ -39,6 +42,7 @@ export function AppHeaderMenus({
 }: AppHeaderMenusProps) {
   return (
     <>
+      {beforeLauncher}
       <AppLauncherMenu sections={sections} pillars={pillars} currentKey={currentKey} />
       <PortalAccountMenu
         name={name}

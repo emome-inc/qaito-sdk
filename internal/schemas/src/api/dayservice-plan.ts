@@ -74,6 +74,11 @@ export const createDayservicePlanApiSchema = z.object({
   dropoffEnabled: z.boolean().optional(),
   dailyProgram: z.array(dailyProgramItemApiSchema).max(20).optional(),
   specialNote: z.string().max(2000).optional(),
+  /** 個別の入浴計画（入浴介助加算（Ⅱ）。様式に欄が無いので、書いた計画書だけ特記事項の上に出す） */
+  bathPlan: z.string().max(2000).optional(),
+  /** 栄養ケア計画に相当する内容（栄養改善加算）と、口腔機能改善管理指導計画に相当する内容（口腔機能向上加算）。様式に欄が無いので、書いた計画書だけに出す */
+  nutritionPlan: z.string().max(2000).optional(),
+  oralFunctionPlan: z.string().max(2000).optional(),
   outcomeSummary: z.string().max(5000).optional(),
   reevaluatedOn: z.string().date().optional(),
   explainerName: z.string().max(200).optional(),
@@ -89,7 +94,7 @@ export const DAYSERVICE_PLAN_CLEARABLE_KEYS = [
   "socialParticipation", "homeEnvironment", "healthCondition", "medicalRisk",
   "longGoal", "longGoalSetOn", "longGoalDueOn", "longGoalAchievement",
   "shortGoal", "shortGoalSetOn", "shortGoalDueOn", "shortGoalAchievement",
-  "specialNote", "outcomeSummary", "reevaluatedOn", "explainerName", "explainedOn",
+  "specialNote", "bathPlan", "nutritionPlan", "oralFunctionPlan", "outcomeSummary", "reevaluatedOn", "explainerName", "explainedOn",
   "assessmentId", "serviceDaysPerWeek", "careManagerId", "careOfficeId",
 ] as const satisfies readonly (keyof typeof createDayservicePlanApiSchema.shape)[];
 

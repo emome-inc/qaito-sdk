@@ -1,6 +1,8 @@
 
 import type {
   AcknowledgeVisitTimeDeviationInput,
+  AlignVisitInsuranceInput,
+  AlignVisitInsuranceResult,
   AssignVisitStaffInput,
   AssignVisitStaffResult,
   CancelScheduleVisitInput,
@@ -35,9 +37,15 @@ import type {
   RegisterTrialVisitInput,
   RegisteredTrialVisit,
   RemovedScheduleChange,
+  SaveClientVisitPatternsInput,
+  SaveClientVisitPatternsResult,
   SaveScheduleTemplateEntriesInput,
   SavedScheduleChange,
   ScheduleChange,
+  ScheduleDesignationMismatches,
+  ScheduleDesignationMismatchesQuery,
+  ScheduleDesignationOptions,
+  ScheduleDesignationOptionsQuery,
   ScheduleTemplate,
   ScheduleTemplateEntry,
   ScheduleVisit,
@@ -86,7 +94,7 @@ export function createScheduleNamespace(tx: SdkTransport) {
       /** GET /schedule/visits — 訪問一覧（snake_case クエリ） */
       list: (params?: ListScheduleVisitsQuery) =>
         tx.request<ScheduleVisit[]>("GET", `/schedule/visits${buildQueryString(params)}`),
-      /** GET /schedule/visits/mine — 自分が担当の訪問（期間 62 日まで・取り消しは除く。staff:read も要る。利用者の氏名・ID は無い） */
+      /** GET /schedule/visits/mine — 自分が担当の訪問（期間 62 日まで・取り消しは除く。staff:read も要る。利用者の氏名は出す〔自分が担当の訪問だけ〕。利用者の ID は無い） */
       listMine: (params: ListMyScheduleVisitsQuery) =>
         tx.request<MyScheduleVisit[]>("GET", `/schedule/visits/mine${buildQueryString(params)}`),
       listTimeDeviations: (params: ListVisitTimeDeviationsInput) =>
@@ -141,6 +149,9 @@ export function createScheduleNamespace(tx: SdkTransport) {
       delete: (id: string) => tx.request<null>("DELETE", `/schedule/visit-patterns/${pathParam(id, "id")}`),
       setup: (input: SetupVisitPatternsInput) =>
         tx.request<VisitGenerationResult>("POST", "/schedule/visit-patterns/setup", input as unknown as Record<string, unknown>),
+      /** POST /schedule/visit-patterns/save — 作る・直す・消すを 1 つのトランザクションで */
+      save: (input: SaveClientVisitPatternsInput) =>
+        tx.request<SaveClientVisitPatternsResult>("POST", "/schedule/visit-patterns/save", input as unknown as Record<string, unknown>),
       /** POST /schedule/visit-patterns/generate — 有効パターンから当月分を展開 */
       generate: (input: GenerateVisitScheduleInput) =>
         tx.request<VisitGenerationResult>("POST", "/schedule/visit-patterns/generate", input as unknown as Record<string, unknown>),
@@ -168,6 +179,16 @@ export function createScheduleNamespace(tx: SdkTransport) {
       /** GET /schedule/weeks/members — 週の予定行（regular + spot） */
       members: (params: WeekQuery) =>
         tx.request<WeeklyScheduleMember[]>("GET", `/schedule/weeks/members${buildQueryString(params)}`),
+    },
+    designationMismatches: {
+      /** GET /schedule/designation-mismatches — 予定の指定が、その日に効く契約の指定と違う予定（事業所・1〜62 日） */
+      list: (params: ScheduleDesignationMismatchesQuery) =>
+        tx.request<ScheduleDesignationMismatches>("GET", `/schedule/designation-mismatches${buildQueryString(params)}`),
+    },
+    designationOptions: {
+      /** GET /schedule/designation-options — 予定に入れる指定（区分 + 種類）の選択肢と初期値（契約 → 認定の候補 → 指定が 1 つの事業所・決まらなければ initial = null） */
+      get: (params: ScheduleDesignationOptionsQuery) =>
+        tx.request<ScheduleDesignationOptions>("GET", `/schedule/designation-options${buildQueryString(params)}`),
     },
     weekPlans: {
       /** GET /schedule/week-plans — 事業所の週の一覧（下書き / 確定 / 編集中・新しい順） */
@@ -254,10 +275,12 @@ export function createScheduleNamespace(tx: SdkTransport) {
       delete: (id: string) => tx.request<null>("DELETE", `/schedule/visit-providers/${pathParam(id, "id")}`),
     },
     visitInsurance: {
-      /** GET /schedule/clients/:clientId/visit-insurance — 訪問看護の月の保険（区間・訪問ごとの自動 / 手の直し / 効く値）。根拠は臨床情報を読める人にだけ返る */
+      /** GET /schedule/clients/:clientId/visit-insurance — 訪問看護の月の保険（区間・訪問ごとの登録区分 / 自動判定 / 決めた印）。根拠は臨床情報を読める人にだけ返る */
       get: (clientId: string, params: GetClientVisitInsuranceParams) =>
         tx.request<ClientVisitInsurance>("GET", `/schedule/clients/${pathParam(clientId, "clientId")}/visit-insurance${buildQueryString(params)}`),
-      /** PUT /schedule/visits/:id/insurance-override — 訪問の保険を手で直す（理由必須・insurance=null で自動に戻す）。医療を確定した月は 409 */
+      align: (clientId: string, input: AlignVisitInsuranceInput) =>
+        tx.request<AlignVisitInsuranceResult>("POST", `/schedule/clients/${pathParam(clientId, "clientId")}/visit-insurance/align`, input as unknown as Record<string, unknown>),
+      /** PUT /schedule/visits/:id/insurance-override — 訪問の登録区分を変更する（自動判定と異なる場合は理由必須・insurance=null で自動判定に合わせる）。医療を確定した月は 409 */
       setOverride: (visitId: string, input: SetVisitInsuranceOverrideInput) =>
         tx.request<VisitInsuranceOverrideResult>("PUT", `/schedule/visits/${pathParam(visitId, "visitId")}/insurance-override`, input as unknown as Record<string, unknown>),
     },

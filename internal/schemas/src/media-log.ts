@@ -105,6 +105,8 @@ export const recordClientPhotoSchema = shareUserFileSchema.extend({
    * 連絡帳で「ドライブの写真を選ぶ」だけのときは false（選んだことと良い 1 枚は別の話）。
    */
   dailyPick: z.boolean().optional(),
+  /** 看護経過の処置の写真か（傷など）。true ならその日の 1 枚にせず、写真の画面・連絡帳の写真選びにも出さない */
+  treatment: z.boolean().optional(),
 });
 
 export type RecordClientPhotoInput = z.infer<typeof recordClientPhotoSchema>;
@@ -116,9 +118,11 @@ export const mediaLogUpdateSchema = z
     /** null = 紐付け解除（事業所の記録に戻す） */
     clientId: uuidField.nullable().optional(),
     recordedOn: dateField.optional(),
+    /** 看護経過の処置の写真か。true にすると、その日の 1 枚からも外れる */
+    isTreatment: z.boolean().optional(),
   })
   .refine(
-    (v) => v.caption !== undefined || v.clientId !== undefined || v.recordedOn !== undefined,
+    (v) => v.caption !== undefined || v.clientId !== undefined || v.recordedOn !== undefined || v.isTreatment !== undefined,
     { message: "変更する項目がありません" },
   );
 export type MediaLogUpdateInput = z.infer<typeof mediaLogUpdateSchema>;

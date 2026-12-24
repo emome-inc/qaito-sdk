@@ -59,6 +59,8 @@ export type Client = {
   client_number: string;
   legacy_client_number: string | null;
   status: import("@qaito/schemas/clients").ClientStatus;
+  /** 利用を止めた日（一時停止・利用中止・入院中で来なくなった最初の日・YYYY-MM-DD）。分からない人と、止めていない人は null */
+  status_since: string | null;
   family_name: string;
   given_name: string | null;
   family_name_kana: string | null;
@@ -249,6 +251,8 @@ export type ListRecentClientsQuery = {
 export type CreateClientInput = {
   legacy_client_number?: string | null;
   status?: import("@qaito/schemas/clients").ClientStatus;
+  /** 利用を止めた日（今日まで）。省くと、来ている状態から止めるときは今日・止めている状態どうしは前の日付のまま。null は消す */
+  status_since?: string | null;
   family_name: string;
   given_name?: string;
   family_name_kana?: string;
@@ -711,8 +715,9 @@ export type Facility = {
   is_active: boolean;
   /** 利用定員（国保連請求の規模区分・定員超過の判定に使う）。未入力は null */
   capacity: number | null;
-  /** EEFUL DB 全国事業所マスタ（tool.eeful_facilities）へのリンク ID（取込済みの事業所のみ） */
   eeful_facility_id: number | null;
+  /** 拠点の区分（service = 事業所 / non_service = 本社・本部など / null = 未設定） */
+  site_kind: "service" | "non_service" | null;
   created_at: string;
   updated_at: string;
 };
@@ -738,9 +743,255 @@ export type CreateFacilityInput = {
   phone?: string;
   fax?: string;
   memo?: string;
+  /** 拠点の区分（既定 service）。指定サービスがある間は non_service にできない */
+  site_kind?: "service" | "non_service";
+  /** 定員（主の指定サービスの定員と同じ値になる）。空にするなら null */
+  capacity?: number | null;
 };
 
 export type UpdateFacilityInput = Partial<CreateFacilityInput>;
+
+/** 指定サービスの 1 行（GET/PUT /facility/facilities/:id/services の services の要素・snake_case） */
+export type FacilityService = {
+  id: string;
+  organization_id: string;
+  facility_id: string;
+  service_category: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo" | "iryo_hoken";
+  service_type_code: string;
+  /** 事業所番号（10 桁）。移した既存の行と、医療保険の訪問看護（iryo_hoken）は null */
+  office_number: string | null;
+  is_primary: boolean;
+  designation_kind: "standard" | "minashi" | "kyosei" | "kijun_gaito";
+  capacity: number | null;
+  designated_from: string | null;
+  designated_until: string | null;
+  designation_valid_until: string | null;
+  insurer_number: string | null;
+  /** 医療保険の訪問看護だけ: ステーションコード 7 桁・都道府県番号 2 桁 */
+  iryo_station_code: string | null;
+  iryo_prefecture_code: string | null;
+  /** 届け出たステーションの名称（医療保険の訪問看護だけ・任意） */
+  iryo_station_name: string | null;
+  /** 人がまだ確かめていない行（移しで立てた・withIryoMinashi で足した）。1 件の口で番号を入れて保存すると false */
+  needs_confirmation: boolean;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+  /** 土台の設置の根拠の id（facility.establishmentFilings の filings[].id） */
+  establishment_filing_ids: string[];
+};
+
+/** 事業所の指定サービスの一覧と拠点の区分 */
+export type FacilityServices = {
+  facility_id: string;
+  site_kind: "service" | "non_service" | null;
+  /** 主の行が先頭 */
+  services: FacilityService[];
+  /** 保存（PUT）のときだけ: 利用票・提供票の事業所の名簿に置けなかった事業所番号（空なら全部そろった） */
+  roster_missing?: string[];
+  /** 保存のときだけ: 止めずに知らせること（設置の根拠が確かめていない対応だけ・総合事業の conditional） */
+  notices?: string[];
+};
+
+/** 指定サービスの提供の体制（GET/PUT /facility/facility-services/:id/operation・snake_case） */
+export type FacilityServiceOperation = {
+  facility_service_id: string;
+  facility_id: string;
+  units: Array<{
+    id: string;
+    unit_no: number;
+    /** 単位の名前（午前の部・2 階など） */
+    name: string | null;
+    capacity: number | null;
+    /** HH:MM:SS */
+    start_time: string | null;
+    end_time: string | null;
+    /** 0 = 日〜6 = 土。null = 営業日すべて */
+    weekdays: number[] | null;
+    valid_from: string | null;
+    valid_to: string | null;
+  }>;
+  hours: Array<{
+    id: string;
+    weekday: number;
+    open_time: string | null;
+    close_time: string | null;
+    valid_from: string | null;
+    valid_to: string | null;
+  }>;
+  areas: Array<{
+    id: string;
+    municipality_code: string;
+    municipality_name: string | null;
+    area_note: string | null;
+    valid_from: string | null;
+    valid_to: string | null;
+  }>;
+};
+
+/** PUT /facility/facility-services/:id/operation の body（camelCase・3 つとも渡した一覧に置き換える） */
+export type SetFacilityServiceOperationInput = {
+  units: Array<{
+    unitNo: number;
+    /** 単位の名前（任意・空欄は null） */
+    name?: string | null;
+    capacity?: number | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    weekdays?: number[] | null;
+    validFrom?: string | null;
+    validTo?: string | null;
+  }>;
+  hours: Array<{ weekday: number; openTime?: string | null; closeTime?: string | null; validFrom?: string | null; validTo?: string | null }>;
+  areas: Array<{
+    municipalityCode: string;
+    municipalityName?: string | null;
+    areaNote?: string | null;
+    validFrom?: string | null;
+    validTo?: string | null;
+  }>;
+};
+
+/** 設置の根拠の証跡のファイル 1 件（GET /facility/facilities/:id/establishment-filings/:filingId/files・置き場の鍵は返さない） */
+export type EstablishmentFilingFile = {
+  id: string;
+  filing_id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+};
+
+/** 証跡を足す body（ファイルは先に staging の用途 establishment_filing_evidence へ置く） */
+export type AttachEstablishmentFilingFileInput = { stagedId: string; fileName: string };
+
+/** 証跡を開く短期の URL */
+export type EstablishmentFilingFileDownload = { download_url: string; file_name: string };
+
+/** 事業所を段を追って作る body（POST /facility/facilities/setup・camelCase。facility は snake_case でも受ける） */
+export type SetupFacilityInput = {
+  /** 基本情報（種別・事業所番号・定員は持たない・住所は必須） */
+  facility: Omit<CreateFacilityInput, "serviceCategory" | "serviceTypeCode" | "officeNumber" | "capacity"> & {
+    prefecture: string;
+    city: string;
+    addressLine: string;
+  };
+  /** 設置の根拠（ref はこの呼び出しの中だけの仮の名前） */
+  establishmentFilings?: Array<SaveEstablishmentFilingInput & { ref: string }>;
+  /** 指定サービス（establishmentRefs は establishmentFilings の ref・operation を省けば初めの値） */
+  services?: Array<
+    Omit<FacilityServiceItemInput, "establishmentFilingIds"> & {
+      establishmentRefs?: string[];
+      operation?: SetFacilityServiceOperationInput;
+    }
+  >;
+  /** 介護保険の訪問看護（13・63）と一緒に、医療保険のみなし指定も足す（足した行は番号が空の「要確認」） */
+  withIryoMinashi?: boolean;
+};
+
+/** 事業所を段を追って作る口が断ったときの QaitoError.details（分かるときだけ） */
+export type SetupFacilityFailureDetails = {
+  step: "basic" | "establishment" | "services" | "operation";
+  /** その段の何件目か（0 始まり・送った並び） */
+  index?: number;
+  /** 設置の根拠の仮の名前（step が establishment のとき） */
+  ref?: string;
+};
+
+/** 事業所を段を追って作った結果 */
+export type SetupFacilityResult = {
+  facility: Facility;
+  facility_id: string;
+  filings: EstablishmentFiling[];
+  services: FacilityService[];
+  roster_missing: string[];
+  notices?: string[];
+};
+
+/** 指定サービス 1 件の足す・直すの body（camelCase・id は持たない。直すときは URL の serviceId） */
+export type FacilityServiceItemInput = {
+  serviceCategory: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo" | "iryo_hoken";
+  serviceTypeCode: string;
+  officeNumber?: string | null;
+  isPrimary?: boolean;
+  designationKind?: "standard" | "minashi" | "kyosei" | "kijun_gaito";
+  capacity?: number | null;
+  designatedFrom?: string | null;
+  designatedUntil?: string | null;
+  designationValidUntil?: string | null;
+  insurerNumber?: string | null;
+  /** 医療保険の訪問看護（iryo_hoken）だけ: ステーションコード 7 桁・都道府県番号 2 桁（省けば今のまま） */
+  iryoStationCode?: string | null;
+  iryoPrefectureCode?: string | null;
+  /** 届け出たステーションの名称（医療保険の訪問看護だけ・任意） */
+  iryoStationName?: string | null;
+  /** 土台の設置の根拠の id（足すとき省けば無し・直すとき省けば今のまま・[] で全部外す） */
+  establishmentFilingIds?: string[];
+};
+
+/** 指定サービス 1 件の追加の body。withIryoMinashi = 介護保険の訪問看護（13・63）を足すとき、医療保険のみなし指定も一緒に足す */
+export type AddFacilityServiceInput = FacilityServiceItemInput & { withIryoMinashi?: boolean };
+
+/** 設置の根拠 1 件（GET /facility/facilities/:id/establishment-filings の filings[]・snake_case） */
+export type EstablishmentFiling = {
+  id: string;
+  organization_id: string;
+  facility_id: string;
+  /** 制度（固定マスタ tool.reg_establishment_bases の key） */
+  basis_key: string;
+  /** その制度の種類（tool.reg_establishment_kinds の key）。種類の一覧の無い制度は null */
+  kind_key: string | null;
+  /** 届出日・許可日・指定日（YYYY-MM-DD） */
+  established_on: string;
+  authority: string | null;
+  receipt_number: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  /** つながる指定サービスの id */
+  facility_service_ids: string[];
+};
+
+/** 事業所の設置の根拠の一覧 */
+export type EstablishmentFilings = { facility_id: string; filings: EstablishmentFiling[] };
+
+/** 設置の根拠の作成・更新の body（camelCase・更新は全項目の上書き） */
+export type SaveEstablishmentFilingInput = {
+  basisKey: string;
+  kindKey?: string | null;
+  establishedOn: string;
+  authority?: string | null;
+  receiptNumber?: string | null;
+  note?: string | null;
+};
+
+/** PUT /facility/facilities/:id/services の body（API が受ける casing = camelCase） */
+export type SetFacilityServicesInput = {
+  services: Array<{
+    /** 既存の行を直すときの ID（足すときは省く） */
+    id?: string;
+    serviceCategory: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo" | "iryo_hoken";
+    serviceTypeCode: string;
+    /** 事業所番号（iryo_hoken は持たない・ほかは要る） */
+    officeNumber?: string | null;
+    isPrimary?: boolean;
+    designationKind?: "standard" | "minashi" | "kyosei" | "kijun_gaito";
+    capacity?: number | null;
+    designatedFrom?: string | null;
+    designatedUntil?: string | null;
+    designationValidUntil?: string | null;
+    insurerNumber?: string | null;
+    /** 医療保険の訪問看護（iryo_hoken）だけ（省けば今のまま） */
+    iryoStationCode?: string | null;
+    iryoPrefectureCode?: string | null;
+    /** 届け出たステーションの名称（医療保険の訪問看護だけ・任意） */
+    iryoStationName?: string | null;
+    /** 土台の設置の根拠の id（省けば今ある行は今のまま・[] で全部外す） */
+    establishmentFilingIds?: string[];
+  }>;
+};
 
 export type FacilityVehicle = {
   id: string;
@@ -834,9 +1085,6 @@ export type FacilityRoomInput = {
 /** POST /facility/rooms の body */
 export type CreateFacilityRoomInput = FacilityRoomInput & { facilityId: string };
 
-/** POST /facility/facilities/:id/link-master の body */
-export type LinkFacilityToMasterInput = { eefulFacilityId: number };
-
 export type EefulFacilityMaster = {
   /** EEFUL DB 側の事業所 ID。取込（import）で指定する安定キー */
   id: number;
@@ -880,75 +1128,6 @@ export type EefulMasterSearchParams = {
   facility_code?: string;
   /** 返却件数上限（1〜50、既定 50） */
   limit?: number;
-};
-
-/** 補正（overlay）で上書きできる項目（DB 列名）。 */
-export type EefulOverlayField =
-  | "facility_name"
-  | "facility_kana"
-  | "service_type"
-  | "prefecture_name"
-  | "city_name"
-  | "address"
-  | "address_detail"
-  | "phone_number"
-  | "fax_number"
-  | "operator_name"
-  | "available_days"
-  | "available_days_detail"
-  | "max_capacity"
-  | "url"
-  | "latitude"
-  | "longitude";
-
-/** 補正対象の項目の値の組（未設定は null）。 */
-export type EefulOverlayValues = Record<EefulOverlayField, string | number | null>;
-
-/**
- * 全国事業所データ 1 件の補正の見え方（GET /reference/eeful-facilities/:eeful_facility_id/overlay）。
- * API は camelCase で返す（core の戻り値そのまま）。
- */
-export type EefulOverlayView = {
-  eefulFacilityId: number;
-  /** 全国データ（厚労省の公表データ）の元値 */
-  source: EefulOverlayValues;
-  /** Qaito で入れた補正値（未設定は null） */
-  overlay: EefulOverlayValues;
-  /** 実際に見えている値（Qaito 優先の合成後） */
-  effective: EefulOverlayValues;
-  overriddenFields: EefulOverlayField[];
-  note: string | null;
-  updatedAt: string | null;
-  facilityCode: string | null;
-  operatorNumber: string | null;
-  kourouUrl: string | null;
-  /** 公表データ側で廃止された事業所 */
-  deactivated: boolean;
-  /** 自組織がこの事業所を登録済みなら、その自社事業所。**null なら補正を編集できない** */
-  linkedFacility: { id: string; name: string } | null;
-};
-
-/**
- * 補正の保存入力（PUT /reference/eeful-facilities/:eeful_facility_id/overlay）。
- * **空文字は「上書き解除」**（全国データの値に戻る）。未指定の項目も上書きしない。
- * 緯度・経度も文字列で渡す（空文字で解除できるように）。
- */
-export type SaveEefulOverlayInput = Partial<Record<EefulOverlayField, string>> & {
-  /** 修正理由（任意） */
-  note?: string;
-};
-
-/** 補正の保存・解除の結果。 */
-export type SavedEefulOverlay = {
-  /** 紐付いている自組織事業所の id */
-  facilityId: string;
-  /** 実際に上書きが効いている項目。空なら補正なし */
-  overriddenFields: EefulOverlayField[];
-};
-
-/** マスタ行から自 org の事業所を作成する入力（API が受ける casing = camelCase） */
-export type ImportFacilityFromMasterInput = {
-  eefulFacilityId: number;
 };
 
 export type ClientFamily = {
@@ -2149,6 +2328,15 @@ export type BuiltinAppMember = {
   role: "admin" | "member";
 };
 
+/** GET /access-control/my-facility — 本人の設定事業所と、選べる事業所（切り替えが無ければ空） */
+export type MyFacilitySelection = {
+  current_id: string | null;
+  facilities: { id: string; name: string; office_number: string | null }[];
+};
+
+/** PUT /access-control/my-facility の本文（応答も同じ形） */
+export type SetMyFacilityInput = { facility_id: string };
+
 /**
  * GET /integration/working-facility?id= — いま作業している事業所（ポータルが置いた事業所の cookie の値を渡す）。
  * 認可の範囲の外・無効・UUID でない・他の組織は区別せず `facility: null`。`facility:read` は要らない。
@@ -2320,6 +2508,12 @@ export type RegisterPushTokenInput = {
   platform: "ios" | "android" | "web";
   device_token: string;
   app_version?: string;
+  /** iOS の着信用（VoIP）のトークン。書かなければ今のまま、null なら消す */
+  voip_token?: string | null;
+  /** 着信を出せる端末か（許可がそろっている）。書かなければ今のまま */
+  can_ring?: boolean;
+  /** 端末に着信の鍵が在るか。着信の鍵を扱える版だけが付ける。`none` なら作り直す */
+  call_key?: "have" | "none";
 };
 
 export type RegisterPushTokenResult = {
@@ -2327,6 +2521,8 @@ export type RegisterPushTokenResult = {
   sns_endpoint_arn: string | null;
   /** 通知の鍵（`qaito_npk_…`）。この行に有効な鍵が無かったときだけ・生の値はこの 1 回だけ。端末の共有の Keychain に置く */
   preview_key?: string;
+  /** 着信の鍵（`qaito_crk_…`）。新しく出したときだけ・生の値はこの 1 回だけ。着信に出る口（`/huddle-ring/*`）だけに効く */
+  call_key?: string;
 };
 
 /** 自分の push トークンをすべて失効させた件数（全製品・全端末） */
@@ -2502,7 +2698,10 @@ export type AlertItem = {
   due_date?: string | null;
   days_left?: number | null;
   count?: number | null;
+  /** 遷移先。行き先のアプリが準備中のときは空文字で、理由は link_note */
   link: string;
+  /** 押せないときの理由の文（例「訪問介護は準備中です」） */
+  link_note?: string | null;
   module_slug: string;
 };
 
@@ -2861,13 +3060,29 @@ export type Monitoring = {
   service_status_level: ServiceStatusLevel | null;
   satisfaction_status: SatisfactionStatus | null;
   condition_change_status: ConditionChangeStatus | null;
-  plan_change_required: boolean;
+  /** 計画の見直しが要るか。null = 選んでいない */
+  plan_change_required: boolean | null;
   plan_change_reason: string | null;
   assessor_id: string | null;
   memo: string | null;
   extra_data: Record<string, unknown>;
+  /** 短期目標ごとの評価（居宅のモニタリング・その回の写し） */
+  short_goal_evaluations: MonitoringShortGoalEvaluation[];
   created_at: string;
   updated_at: string;
+};
+
+/** 短期目標ごとの評価の 1 行（目標の字と期間はその回の写し・送るときに省けば計画書の第 2 表から写す） */
+export type MonitoringShortGoalEvaluation = {
+  needId?: string | null;
+  goal?: string;
+  periodFrom?: string | null;
+  periodTo?: string | null;
+  /** 実践の状況（実践されている / 実践されていない事がある / 実践されていない） */
+  practice?: "practiced" | "partly" | "not_practiced" | null;
+  /** 達成の状況（達成 / 未達成あり / 未達成） */
+  achievement?: "achieved" | "partly" | "not_achieved" | null;
+  note?: string | null;
 };
 
 /**
@@ -2899,11 +3114,14 @@ export type CreateMonitoringInput = {
   service_status_level?: ServiceStatusLevel;
   satisfaction_status?: SatisfactionStatus;
   condition_change_status?: ConditionChangeStatus;
-  plan_change_required?: boolean;
+  /** 計画の見直しが要るか。送らない・null = 選んでいない */
+  plan_change_required?: boolean | null;
   plan_change_reason?: string;
   assessor_id?: string;
   memo?: string;
   extra_data?: Record<string, unknown>;
+  /** 短期目標ごとの評価（並び = 計画書の第 2 表の短期目標の並び・全部を送る） */
+  short_goal_evaluations?: MonitoringShortGoalEvaluation[];
 };
 
 export type UpdateMonitoringInput = Partial<Omit<CreateMonitoringInput, "care_plan_id" | "facility_id">>;
@@ -2964,15 +3182,19 @@ export type DraftEvaluationInput = {
   planType: "tsusho" | "kunren";
 };
 
+export type EditEvaluationWithAiInput = DraftEvaluationInput & FormAiEditInput;
+
 export type EvaluationDraft = {
   /** 評価の欄（キーは保存の入力と同じ camelCase: longGoalAchievement・shortGoalAchievement・outcomeSummary） */
   fields: Record<string, unknown>;
   /** サービス提供内容 ①〜⑤ の評価（no は計画の番号 1〜5）。通所だけ */
   services: { no: number; evalImplemented?: string; evalAchieved?: string; effectNote?: string }[];
-  /** 欄ごとの根拠（材料の種類と時点・キーは欄のキーか services.<番号>） */
-  evidence: Record<string, { source: string; asOf: string | null }[]>;
+  /** 欄ごとの根拠（キーは欄のキーか services.<番号>）。kind と rowId は元の記録 */
+  evidence: Record<string, { source: string; asOf: string | null; kind?: string; rowId?: string | null; ref?: string }[]>;
   /** 人が確かめる点 */
   checks: string[];
+  /** 見た記録の全部（current = 今の事実 / history = 経過 / unused = 使わなかった）と理由。版には残さない */
+  used: DraftUsedMaterial[];
 };
 
 export type SaveEvaluationInput = {
@@ -3292,6 +3514,64 @@ export type ScheduleWeekState = "none" | "draft" | "confirmed" | "editing";
 /** 週の作り方。blank = 新しく作る / contract = 契約の利用曜日 / template = 型紙 / copy = 過去から複製 */
 export type ScheduleWeekCreatedFrom = "blank" | "contract" | "template" | "copy";
 
+/** GET /schedule/designation-mismatches のクエリ（期間は 1〜62 日）。 */
+export type ScheduleDesignationMismatchesQuery = {
+  facility_id: string;
+  /** YYYY-MM-DD */
+  from: string;
+  /** YYYY-MM-DD */
+  to: string;
+};
+
+/** GET /schedule/designation-mismatches — 予定の指定が、その日に効く契約の指定と違う予定。 */
+export type ScheduleDesignationMismatches = {
+  /** 見た予定の数 */
+  checked: number;
+  /** 効く契約があるのに、予定の指定がどの契約とも違う数 */
+  mismatched: number;
+  /** その日に効く契約が無い予定の数（食い違いには数えない） */
+  noContract: number;
+  /** 食い違いの予定（日付の古い順・最大 2000 件） */
+  samples: {
+    clientId: string;
+    clientName: string;
+    facilityId: string;
+    serviceDate: string;
+    serviceCategory: string;
+    serviceTypeCode: string;
+    /** その日に効く契約の指定（"区分:種類"） */
+    contractDesignations: string[];
+  }[];
+};
+
+/** GET /schedule/designation-options のクエリ（client_id を省くと選択肢だけ）。 */
+export type ScheduleDesignationOptionsQuery = {
+  facility_id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  client_id?: string;
+};
+
+/** 予定の指定の組（区分 + 種類コード）。 */
+export type ScheduleDesignationKey = {
+  serviceCategory: string;
+  serviceTypeCode: string;
+};
+
+/**
+ * GET /schedule/designation-options — 予定に入れる指定の選択肢と初期値。
+ * basis: contract（契約）/ certification_candidate（認定からの候補）/ only_designation（事業所の指定が 1 つ）/ unresolved（決まらない・選んでもらう）
+ */
+export type ScheduleDesignationOptions = {
+  /** その日に効く事業所の指定（主が先） */
+  options: ScheduleDesignationKey[];
+  /** 初期値（決まらなければ null） */
+  initial: ScheduleDesignationKey | null;
+  basis: "contract" | "certification_candidate" | "only_designation" | "unresolved";
+  /** 絞れなかったときの候補 */
+  candidates: ScheduleDesignationKey[];
+};
+
 /** GET /schedule/week-plans の 1 行（新しい順）。casing=camelCase */
 export type ScheduleWeekPlanSummary = {
   /** 週の月曜（YYYY-MM-DD） */
@@ -3448,13 +3728,19 @@ export type ScheduleWeekApplyResult = {
   deleted: number;
   unrecorded: number;
   keptRecorded: number;
+  autoUnrecordedClients?: number;
   /** CLIENT_NOT_MEMBER = 事業所に所属していないので予定を足さなかったマス */
-  notes: { clientId: string; serviceDate: string; reason: "recorded" | "occupied" | "deleted" | "closed" | "CLIENT_NOT_MEMBER" }[];
+  notes: { clientId: string; serviceDate: string; reason: "recorded" | "occupied" | "deleted" | "closed" | "CLIENT_NOT_MEMBER" | "designation_unresolved" }[];
 };
 
 /** 契約を週に当てた結果（変わった週だけ）。 */
 export type ContractWeekApplyResult = {
-  weeks: (ScheduleWeekApplyResult & { facilityId: string; state: "none" | "draft" | "confirmed" | "editing" })[];
+  weeks: (ScheduleWeekApplyResult & {
+    facilityId: string;
+    state: "none" | "draft" | "confirmed" | "editing";
+    /** 契約から外れたのに、出席・欠席（または実績の確定）があるので予定を残した日（YYYY-MM-DD・今日以降） */
+    keptDates: string[];
+  })[];
 };
 
 /** 型紙の中身 1 人分。days は通う曜日（1=月〜7=日）、空配列 = 休み */
@@ -3550,6 +3836,9 @@ export type UpsertScheduleChangeInput = {
   startTime?: string | null;
   endTime?: string | null;
   reason?: string | null;
+  /** 追加・日付変更で入れる予定の指定（区分 + 種類・組で）。省くと予定を入れるときに 契約 → 認定の候補 → 事業所の指定が 1 つならそれ で決まる */
+  serviceCategory?: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo" | null;
+  serviceTypeCode?: string | null;
 };
 
 export type RegisterTrialVisitInput = {
@@ -3568,6 +3857,9 @@ export type RegisterTrialVisitInput = {
   trialDate: string;
   startTime?: string | null;
   endTime?: string | null;
+  /** 体験日の予定の指定（区分 + 種類・組で）。省けるのは事業所のその日の指定が 1 つだけのとき */
+  serviceCategory?: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo" | null;
+  serviceTypeCode?: string | null;
 };
 
 /**
@@ -3578,7 +3870,7 @@ export type RegisterTrialVisitInput = {
 export type ScheduleChangeReflection = {
   reflectedWeeks: string[];
   failedWeeks: string[];
-  keptDays?: { serviceDate: string; reason: "closed" | "occupied" | "deleted" | "recorded" }[];
+  keptDays?: { serviceDate: string; reason: "closed" | "occupied" | "deleted" | "recorded" | "designation_unresolved" }[];
 };
 
 export type SavedScheduleChange = { id: string; reflection: ScheduleChangeReflection };
@@ -3603,6 +3895,8 @@ export type ClientSchedule = {
   start_time: string | null;
   /** 提供時間（終了）"HH:MM" or "HH:MM:SS"。未設定は null */
   end_time: string | null;
+  /** 提供時間が予定より短くなった理由（体調・天候なら計画の時間の区分で算定する）。null = 記録なし */
+  shorten_reason: "health" | "weather" | "personal" | "other" | null;
   source: "regular" | "substitute" | "spot" | "trial";
   status: "scheduled" | "attended" | "absent" | "cancelled";
   absence_reason: string | null;
@@ -3623,12 +3917,15 @@ export type CreateClientScheduleInput = {
   client_id: string;
   facility_id: string;
   service_date: string;
+  /** 区分と種類は組で。両方省くと 契約 → 認定の候補 → 事業所の指定が 1 つならそれ で決まり、決まらなければ断られる（designationRequired） */
   service_category?: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo";
-  service_type_code: string;
+  service_type_code?: string;
   /** 提供時間（開始）"HH:MM" */
   start_time?: string | null;
   /** 提供時間（終了）"HH:MM" */
   end_time?: string | null;
+  /** 提供時間が予定より短くなった理由（体調・天候なら計画の時間の区分で算定する。2 時間未満は算定しない） */
+  shorten_reason?: "health" | "weather" | "personal" | "other" | null;
   source?: "regular" | "substitute" | "spot" | "trial";
   status?: "scheduled" | "attended" | "absent" | "cancelled";
   substituted_for_date?: string | null;
@@ -3668,8 +3965,8 @@ export type ListClientSchedulesQuery = {
 export type GenerateMonthlyScheduleResult = {
   generated_count: number;
   skipped_count: number;
-  /** 事業所に所属していないので予定を作らなかった利用者（reason は CLIENT_NOT_MEMBER） */
-  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
+  /** 予定を作らなかった利用者（CLIENT_NOT_MEMBER = 事業所に所属していない / designation_unresolved = 予定の指定が決まらない日があった） */
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" | "designation_unresolved" }[];
 };
 
 export type ClientOcrDocumentType = "iryo_insurance_card" | "insurance_card" | "certification" | "face_sheet" | "medication_notebook";
@@ -4258,7 +4555,7 @@ export type TrainingRecord = {
   service_date: string;
   recorded_at: string;
   service_category: string;
-  service_type_code: string;
+  service_type_code: string | null;
   goal_domain: "body_function" | "activity" | "participation" | null;
   program_name: string;
   training_method: string | null;
@@ -4328,6 +4625,10 @@ export type WeightTrend = { months: WeightTrendMonth[] };
 export type WeightTrendQuery = { months?: number; to?: string };
 
 export type VitalRecord = {
+  arrhythmia: boolean | null;
+  lung_adventitious: boolean | null;
+  lung_adventitious_note: string | null;
+  unmeasured_items: string[];
   id: string;
   organization_id: string;
   client_id: string;
@@ -4342,7 +4643,7 @@ export type VitalRecord = {
   service_date: string;
   recorded_at: string;
   service_category: string;
-  service_type_code: string;
+  service_type_code: string | null;
   bp_systolic: number | null;
   bp_diastolic: number | null;
   pulse: number | null;
@@ -4351,6 +4652,8 @@ export type VitalRecord = {
   blood_glucose: number | null;
   blood_glucose_timing: "fasting" | "before_meal" | "after_meal" | "random" | null;
   weight_kg: string | null;
+  /** 体重を知られたくない本人の意向を確かめた（生活介護・体重の代わりの記録） */
+  weight_intent_confirmed: boolean;
   life_linked_at: string | null;
   memo: string | null;
   created_at: string;
@@ -4381,6 +4684,10 @@ export type VitalRecheckOutcome =
 
 /** POST /care-record/vitals/clients/:clientId/vitals リクエスト */
 export type CreateVitalInput = {
+  arrhythmia?: boolean | null;
+  lungAdventitious?: boolean | null;
+  lungAdventitiousNote?: string | null;
+  unmeasuredItems?: ("tempCelsius" | "bp" | "pulse" | "respiratoryRate" | "spo2")[];
   source?: "measured" | "transcribed";
   sourceNote?: string | null;
   respiratoryRate?: number | null;
@@ -4399,6 +4706,8 @@ export type CreateVitalInput = {
   bloodGlucose?: number | null;
   bloodGlucoseTiming?: "fasting" | "before_meal" | "after_meal" | "random" | null;
   weightKg?: number | null;
+  /** 体重を知られたくない本人の意向を確かめた（生活介護）。true の行に体重は入れない。外すときは false */
+  weightIntentConfirmed?: boolean;
   memo?: string | null;
 };
 
@@ -4666,7 +4975,7 @@ export type TransportRoute = {
   facilityId: string | null;
   routeName: string;
   serviceCategory: string;
-  serviceTypeCode: string;
+  serviceTypeCode: string | null;
   weekdaysActive: boolean[];
   departTime: string;
   returnTime: string | null;
@@ -5043,6 +5352,8 @@ export type TransportSheetEntry = {
   /** キャンセルにした時刻（ISO）と理由 */
   canceledAt?: string | null;
   canceledReason?: string | null;
+  /** 送迎の記録（請求が読む）の乗降ステータス（boarded / walk / contracted / family / absent / cancelled）。記録が無ければ null */
+  legStatus?: string | null;
   clientName: string;
 };
 
@@ -5306,9 +5617,14 @@ export type CareRecordType =
   | "nutrition"
   | "oral"
   | "recreation"
-  | "snack";
+  | "snack"
+  | "screening"
+  | "excretion"
+  | "sputum_suction"
+  | "emergency_night_support"
+  | "intensive_support";
 
-export type BathType = "full" | "partial" | "wiping" | "none";
+export type BathType = "full" | "partial" | "shower" | "wiping" | "none";
 export type ExcretionType = "toilet" | "portable" | "diaper" | "catheter" | "none";
 export type ExcretionStool = "yes" | "no" | "unknown";
 
@@ -5322,11 +5638,11 @@ export type CareRecord = {
   service_date: string;
   recorded_at: string;
   service_category: "kaigo_hoken" | "shogai_fukushi" | "sogo_jigyo";
-  service_type_code: string;
+  service_type_code: string | null;
   record_type: CareRecordType;
   bath_type: BathType | null;
   /** 入浴方法（浴槽形態。bath_type〔体の範囲〕とは別の軸。footbath は足浴の印） */
-  bath_method: "general" | "individual" | "shower" | "machine" | "other" | "footbath" | "cancelled" | null;
+  bath_method: "general" | "individual" | "machine" | "other" | "footbath" | "cancelled" | null;
   bath_memo: string | null;
   meal_intake_pct: number | null;
   /** 主食・副食・おやつの個別の摂取率（meal_intake_pct は総合値） */
@@ -5572,7 +5888,7 @@ export type TransportLog = {
   driver_staff_id: string | null;
   service_date: string;
   service_category: string;
-  service_type_code: string;
+  service_type_code: string | null;
   transport_type: "pickup" | "dropoff";
   scheduled_time: string | null;
   actual_time: string | null;
@@ -5582,7 +5898,7 @@ export type TransportLog = {
   dropoff_address: string | null;
   dropoff_latitude: string | null;
   dropoff_longitude: string | null;
-  boarding_status: "boarded" | "absent" | "cancelled";
+  boarding_status: "boarded" | "absent" | "cancelled" | "walk" | "contracted" | "family";
   /** 出どころ（sheet=送迎表の確定から / manual=人が付け外した / backfill=過去分の移し / null=従来） */
   origin: "sheet" | "manual" | "backfill" | null;
   absence_reason: string | null;
@@ -5624,7 +5940,7 @@ export type CreateTransportLogInput = {
   actual_time?: string | null;
   pickup_address?: string | null;
   dropoff_address?: string | null;
-  boarding_status?: "boarded" | "absent" | "cancelled";
+  boarding_status?: "boarded" | "absent" | "cancelled" | "walk" | "contracted" | "family";
   absence_reason?: string | null;
   vital_note?: string | null;
   driver_note?: string | null;
@@ -5675,7 +5991,7 @@ export type TransportLegsFromSheetResult = {
   /** 動かした行の数 */
   written: number;
   /** 事業所に所属していないので行を作らなかった利用者（reason は CLIENT_NOT_MEMBER） */
-  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" | "designation_unresolved" }[];
 };
 
 /** POST /transport/logs/day-leg（その日の送迎の片道 1 本のチェックを付け外す・camelCase のまま送る） */
@@ -5691,10 +6007,91 @@ export type RecordTransportLegForDayInput = {
 };
 
 export type CheckInTransportLogInput = {
-  boarding_status: "boarded" | "absent" | "cancelled";
+  boarding_status: "boarded" | "absent" | "cancelled" | "walk" | "contracted" | "family";
   actual_time?: string | null;
   absence_reason?: string | null;
 };
+
+export type SupportPlanGoal = {
+  /** 課題 */
+  need?: string;
+  /** 目標 */
+  goal?: string;
+  /** 達成時期（YYYY-MM-DD） */
+  dueOn?: string;
+  /** 支援の内容 */
+  support?: string;
+  /** 担当 */
+  provider?: string;
+  /** 頻度 */
+  frequency?: string;
+};
+
+export type SupportPlan = {
+  id: string;
+  clientId: string;
+  facilityId: string | null;
+  status: "draft" | "review" | "approved" | "active" | "expired" | "revised";
+  version: number;
+  previousPlanId: string | null;
+  /** 本人の意向 */
+  clientWishes: string | null;
+  /** 家族の意向 */
+  familyWishes: string | null;
+  /** 総合的な支援の方針 */
+  overallPolicy: string | null;
+  /** 計画の始まり */
+  effectiveFrom: string | null;
+  /** 計画の終わり */
+  effectiveUntil: string | null;
+  /** 作成日 */
+  createdOn: string | null;
+  /** サービス管理責任者 */
+  serviceManagerId: string | null;
+  /** アセスメントの日 */
+  assessedOn: string | null;
+  /** アセスメントの結果 */
+  assessmentSummary: string | null;
+  /** 長期目標 */
+  longGoal: string | null;
+  /** 長期目標の達成時期 */
+  longGoalDueOn: string | null;
+  /** 短期目標 */
+  shortGoal: string | null;
+  /** 短期目標の達成時期 */
+  shortGoalDueOn: string | null;
+  /** 課題ごとの目標と支援 */
+  goals: SupportPlanGoal[];
+  /** 提供するうえでの留意事項 */
+  considerations: string | null;
+  /** 個別支援会議の日 */
+  meetingOn: string | null;
+  /** 会議への本人の参加 */
+  meetingAttendance: "attended" | "remote" | "other" | null;
+  /** 本人が同席できなかった理由 */
+  meetingAbsenceReason: string | null;
+  /** 会議の参加者 */
+  meetingAttendees: string | null;
+  /** 会議の記録 */
+  meetingNotes: string | null;
+  /** 説明した日 */
+  explainedOn: string | null;
+  /** 同意の日 */
+  consentedOn: string | null;
+  /** 同意した人 */
+  consentedBy: string | null;
+  /** 本人に交付した日 */
+  deliveredToClientOn: string | null;
+  /** 相談支援事業者に交付した日 */
+  deliveredToConsultantOn: string | null;
+};
+
+export type ListSupportPlansParams = { clientId?: string; status?: string; q?: string; limit?: number; offset?: number };
+
+export type CreateSupportPlanInput = import("@qaito/schemas/api/support-plan").CreateSupportPlanApiInput;
+
+/** 送った項目だけ変わる */
+export type UpdateSupportPlanInput = import("@qaito/schemas/api/support-plan").UpdateSupportPlanApiInput;
 
 /** 訓練プログラム要素 */
 export type TrainingPlanProgram = {
@@ -5812,11 +6209,20 @@ export type TrainingPlanDraft = {
   fields: Record<string, unknown>;
   /** プログラムの提案（name / method / note だけ） */
   programs: { name: string; method?: string; note?: string }[];
-  /** 欄ごとの根拠（キーは欄 または programs.<番号>） */
-  evidence: Record<string, { source: string; as_of: string | null }[]>;
+  /** 欄ごとの根拠（キーは欄 または programs.<番号>）。kind と row_id は元の記録 */
+  evidence: Record<string, { source: string; as_of: string | null; kind?: string; row_id?: string | null; ref?: string }[]>;
+  /** 人が確かめる点（材料どうしの食い違いを含む） */
   checks: string[];
   materials: { kind: CarePlanMaterialKind; row_id: string | null; as_of: string | null; period_from: string | null; period_to: string | null }[];
+  /** 見た記録の全部（current = 今の事実 / history = 経過 / unused = 使わなかった）と理由 */
+  used: (Omit<DraftUsedMaterial, "rowId"> & { row_id: string | null })[];
+  /** 材料どうしの食い違い。used の側で書き、unused の側は使っていない */
+  conflicts: { topic: string; by_person: boolean; used: TrainingDraftConflictSide; unused: TrainingDraftConflictSide[]; fields: string[]; text: string }[];
+  /** done = 確かめた / none = 確かめる物が無い / failed = 食い違いの確かめが出来ていない */
+  conflict_check: "done" | "none" | "failed";
 };
+
+export type TrainingDraftConflictSide = Omit<DraftConflictSide, "rowId"> & { row_id: string | null };
 
 export type ListTrainingPlanDetailsQuery = {
   client_id?: string;
@@ -6373,7 +6779,10 @@ export type UpdateCareplanStatusInput = {
 /** POST /care-plan/plans/generate-draft リクエスト（AI 素案・保存しない） */
 export type GenerateCareplanDraftInput = {
   client_id: string;
+  /** 通所などのアセスメントの ID */
   assessment_id?: string;
+  /** 居宅のアセスメントの回の ID。省くといちばん新しい回を使う */
+  kyotaku_assessment_id?: string;
 };
 
 export type KyotakuClientPlan = {
@@ -6449,6 +6858,16 @@ export type CarePlanOverviewRow = {
   facility_id: string | null;
   kyotaku: CarePlanOverviewCell | null;
   plans: Record<string, CarePlanOverviewCell | null>;
+  /** 今所属している、見える事業所 */
+  facility_ids: string[];
+  facility_plans: {
+    facility_id: string;
+    plan_type: "tsusho" | "kunren";
+    /** その事業所の最新の版（下書きも数える）。まだ無ければ null */
+    latest: CarePlanOverviewCell | null;
+    /** 次にすること。無ければ null */
+    attention: "missing" | "draft_stale" | "base_changed" | "evaluation_due" | "renewal_due" | null;
+  }[];
 };
 
 export type CarePlanOverview = {
@@ -6461,17 +6880,83 @@ export type CarePlanOverview = {
   rows: CarePlanOverviewRow[];
 };
 
+/** 食い違い 1 つ。used の側で書き、unused の側は使っていない（kept は材料の文に残っているもの） */
+export type FormAiConflict = {
+  topic: string;
+  byPerson: boolean;
+  used: DraftConflictSide;
+  unused: DraftConflictSide[];
+  /** その事を書いた欄の name。空ならどの欄にも書いていない（text は checks にも出る） */
+  fields: string[];
+  /** 人に見せる 1 文 */
+  text: string;
+};
+
+/** 計画書の AI の直し（POST /care-plan/{dayservice,training}/plans/:id/ai-edit）のリクエスト（preset・instruction・prefer のどれか 1 つは要る） */
+export type FormAiEditInput = import("@qaito/schemas/form-ai-edit").FormAiEditInput;
+
+export type FormAiEdit = {
+  /** 変わった欄だけ（キーは欄の name） */
+  fields: Record<string, string>;
+  /** 欄ごとの根拠 */
+  evidence: Record<string, { ref: string; source: string; asOf: string | null; kind: string; rowId: string | null }[]>;
+  /** 根拠の記録が無いまま直した欄 */
+  unsupported: string[];
+  /** 帳票全体の、人が確かめる点 */
+  checks: string[];
+  used: DraftUsedMaterial[];
+  conflicts: FormAiConflict[];
+  conflictCheck: "done" | "none" | "failed";
+  /** 権限が無い・読めなかった種類 */
+  unread: { kind: string; label: string }[];
+};
+
 export type DayservicePlanDraft = {
   /** 欄の値（キーは更新の入力と同じ camelCase。許可した欄だけ・材料の無い欄は無い） */
   fields: Record<string, unknown>;
   /** サービス提供内容 ①〜⑤（periodFrom / periodTo / purposeAndContent） */
   services: Record<string, unknown>[];
-  /** 欄ごとの根拠（キーは欄 または services.<番号>） */
-  evidence: Record<string, { source: string; asOf: string | null }[]>;
-  /** 人が確かめる点 */
+  /** 欄ごとの根拠（キーは欄の name。サービス提供内容は services.<番号>.purposeAndContent）。kind と rowId は元の記録 */
+  evidence: Record<string, { source: string; asOf: string | null; kind?: string; rowId?: string | null; ref?: string }[]>;
+  /** 人が確かめる点（材料どうしの食い違いを含む） */
   checks: string[];
   /** 下書きに使った材料 */
   materials: { kind: CarePlanMaterialKind; rowId: string | null; asOf: string | null; periodFrom: string | null; periodTo: string | null }[];
+  /** 見た記録の全部（current = 今の事実 / history = 経過 / unused = 使わなかった）と理由 */
+  used: DraftUsedMaterial[];
+  conflicts: FormAiConflict[];
+  /** done = 確かめた / none = 確かめる物が無い / failed = 食い違いの確かめが出来ていない */
+  conflictCheck: "done" | "none" | "failed";
+};
+
+/** 下書きで見た記録 1 つ */
+export type DraftUsedMaterial = {
+  kind: string;
+  label: string;
+  rowId: string | null;
+  /** AI に渡した番号（evidence の ref と突き合わせる）。渡していなければ空 */
+  refs: string[];
+  date: DraftMaterialDate;
+  bucket: "current" | "history" | "unused";
+  reason: string | null;
+  /** 元の文。removed = 食い違いで外した部分の項目。state = そのまま / 経過へ移した / 落とした */
+  lines: { state: "used" | "moved" | "dropped"; parts: { text: string; removed: string | null }[] }[];
+};
+
+/** 材料の日付（on = その日 / valid = 期間 / updated = 最終更新だけが分かる） */
+export type DraftMaterialDate =
+  | { kind: "on"; date: string }
+  | { kind: "valid"; from: string; until: string | null }
+  | { kind: "updated"; date: string | null };
+
+export type DraftConflictSide = {
+  key: string;
+  source: string;
+  rowId: string | null;
+  date: DraftMaterialDate;
+  direction: "trouble" | "ok";
+  text: string;
+  kept?: boolean;
 };
 
 export type CarePlanMaterialKind =
@@ -6522,6 +7007,31 @@ export type CarePlanMaterials = {
 /** PUT /care-plan/materials/:plan_id リクエスト（その用途の材料を全部入れ替える） */
 export type ReplaceCarePlanMaterialsInput = import("@qaito/schemas/care-plan-materials").ReplaceCarePlanMaterialsInput;
 
+/** AI の下書きが元にした行 1 つ */
+export type CarePlanDraftSource = {
+  kind: import("@qaito/schemas/care-plan-materials").CarePlanDraftSourceKind;
+  row_id: string;
+  as_of: string | null;
+  period_from: string | null;
+  period_to: string | null;
+  /** current = 今の事実 / history = 経過 / unused = 使わなかった */
+  bucket: "current" | "history" | "unused";
+  /** 使わなかった・経過へ移した理由。clinical-record:read が無ければ全部 null */
+  reason: string | null;
+  /** この記録を根拠にした欄の name */
+  fields: string[];
+};
+
+export type CarePlanDraftSources = {
+  purpose: "plan" | "evaluation";
+  sources: CarePlanDraftSource[];
+  /** 表示権限の無い種類（行が在るかは分からない） */
+  unavailable: import("@qaito/schemas/care-plan-materials").CarePlanDraftSourceKind[];
+};
+
+/** PUT /care-plan/materials/:plan_id/draft-sources リクエスト */
+export type SaveCarePlanDraftSourcesInput = import("@qaito/schemas/care-plan-materials").SaveCarePlanDraftSourcesInput;
+
 export type CarePlanNewPlanMaterials = {
   plan_type: "tsusho" | "kunren";
   /** 次の版の元（確定の最新版）。新しい計画書なら null */
@@ -6567,7 +7077,7 @@ export type KyotakuHomeCounts = {
   year_month: string;
   /** 認定の期限が近い（30 日以内と切れたもの・在籍の利用者） */
   cert_expiring?: number;
-  /** 今月のモニタリングがまだ */
+  /** 今月のモニタリングがまだ（記録の状況の表と同じ数え方。facility_id を渡せばその事業所の分） */
   monitoring_missing?: number;
   /** true のとき monitoring_missing は見える利用者全部の数（担当で絞る口がまだ無い） */
   monitoring_counts_all: boolean;
@@ -6581,6 +7091,75 @@ export type KyotakuHomeCounts = {
   plan_expiring?: number;
   /** 説明と同意の日が無い今のケアプラン */
   plan_no_consent?: number;
+};
+
+/** 居宅の月の判定の、加算・減算 1 つ */
+export type KyotakuAdditionJudgement = {
+  key: string;
+  /** false の行はその月の対象でない（理由は not_applicable） */
+  applicable: boolean;
+  /** no_occasion = その月に起点（入院・退院・死亡など）が無い / other_tier = 同じ加算の別の区分になる / opted_out = その人は要る工程を「やらない」にしている */
+  not_applicable: "no_occasion" | "other_tier" | "opted_out" | null;
+  verdict: "met" | "unmet" | "unknown" | null;
+  /** 工程の条件だけの答え。運営基準減算では unmet が減算の候補 */
+  process_verdict: "met" | "unmet" | "unknown" | null;
+  summary: string | null;
+  missing_processes: string[];
+  /** 人が確かめる要件の数 */
+  manual_count: number;
+  filing: "not_required" | "filed" | "not_filed" | "unreadable";
+};
+
+/** GET /kyotaku-plan/process-judgements の利用者 1 人 */
+export type KyotakuMonthJudgementClient = {
+  client_id: string;
+  /** 利用者台帳を読めなければ null */
+  client_name: string | null;
+  care_manager_id: string | null;
+  /** 地域包括から委託を受けた要支援の人（居宅の国保連の請求に入らない） */
+  commissioned: boolean;
+  service_category: string;
+  service_type_code: string;
+  /** 認定が分からず、主の指定で判定している */
+  designation_unresolved: boolean;
+  plan: {
+    plan_id: string;
+    effective_from: string | null;
+    consented_on: string | null;
+    delivered_on: string | null;
+    started_this_month: boolean;
+  } | null;
+  /** その月の記録（工程ごとの日数と、いちばん新しい日） */
+  processes: { key: string; count: number; last_on: string }[];
+  /** 外せない工程の組（どれか 1 つの記録があれば filled） */
+  must: {
+    condition_group: number;
+    reason: "regulation" | "billing";
+    process_keys: string[];
+    state: "filled" | "missing" | "not_due" | "unknown";
+    last_on: string | null;
+    unknown_reason: "no_sink" | "no_permission" | null;
+    /** not_due の理由。plan_started = 最初の計画を始めた月 / visit_cycle = 46 の訪問は 3 月に 1 回 */
+    not_due_reason: "plan_started" | "visit_cycle" | null;
+  }[];
+  /** 運営基準減算（46 は null） */
+  unei: KyotakuAdditionJudgement | null;
+  additions: KyotakuAdditionJudgement[];
+};
+
+/** GET /kyotaku-plan/process-judgements — 居宅の、利用者 × 月の記録の判定。請求は変えない（減算するかは人が決める） */
+export type KyotakuMonthJudgements = {
+  facility_id: string;
+  /** YYYY-MM */
+  month: string;
+  designations: { service_category: string; service_type_code: string }[];
+  additions: { key: string; name: string }[];
+  processes: { key: string; name: string }[];
+  /** 記録する場所がまだ無い工程 */
+  no_sink_processes: string[];
+  /** false = 表示権限が無い（記録が無いのではない） */
+  sources: Record<"plan_review" | "clinical_record" | "riyohyo" | "assessment" | "client" | "billing_profile", boolean>;
+  clients: KyotakuMonthJudgementClient[];
 };
 
 /** GET /kyotaku-plan/clients/:client_id/monitoring-bundle の一覧の 1 回 */
@@ -6667,7 +7246,7 @@ export type CareplanLinkExportedSet = {
   setKey: string;
   fromOffice: string;
   toOffice: string;
-  serviceTypeCode: string;
+  serviceTypeCode: string | null;
   files: { id: string; kind: string; fileName: string }[];
   months: number;
 };
@@ -6902,7 +7481,7 @@ export type UpdateDayservicePlanStatusInput = {
   status: "draft" | "review" | "approved" | "active" | "expired" | "revised";
 };
 
-export type LifeFormCode = "1-1" | "1-3" | "1-4" | "2" | "3-3" | "4-1-1" | "5" | "6";
+export type LifeFormCode = "1-1" | "1-3" | "1-4" | "2" | "3-3" | "4-1-1" | "5" | "6" | "SNCP00" | "KUNREN00" | "NSCR00" | "OFI00";
 export type LifeSubmissionType = "initial" | "periodic" | "change" | "cancel";
 export type LifeSubmissionStatus = "draft" | "pending" | "accepted" | "rejected" | "cancelled";
 
@@ -7437,7 +8016,7 @@ export type ClaimsManualStatementStatus =
   | "kago_pending"
   | "voided";
 export type ClaimsUserInvoiceStatus = "draft" | "issued" | "superseded" | "void";
-export type ClaimsUserInvoiceLineKind = "insurance_copay" | "over_limit" | "self_pay";
+export type ClaimsUserInvoiceLineKind = "insurance_copay" | "over_limit" | "self_pay" | "disability_copay";
 export type ClaimsTaxClass = "taxable" | "nontaxable";
 export type ClaimsMedicalDeductionClass = "medical" | "welfare" | "none";
 export type ClaimsFindingSeverity = "error" | "warning";
@@ -7459,6 +8038,8 @@ export type RiyohyoMonth = {
   revision: number;
   deliveredAt: string | null;
   fixedAt: string | null;
+  /** 締め（fix）の応答だけ: 締めたが給付管理票が作られない月の知らせ（no_lines / no_actuals） */
+  notice?: { code: string; message: string };
   createdAt: string;
   updatedAt: string;
 };
@@ -7675,6 +8256,15 @@ export type RiyohyoLinkage = {
     mismatched: number;
     awaitingFacilityActuals: number | null;
   };
+};
+
+/** 事業所の、提供票の予定の日の絞り込み（`GET /care-plan/riyohyo/planned-days`） */
+export type RiyohyoPlannedDaysQuery = { targetMonth: string; facilityId: string };
+
+/** 事業所の、提供票の予定の日。own = 同じ組織の居宅の利用票（交付した後）/ external = 外のケアマネの提供票（事業所が予定を確定した分） */
+export type RiyohyoPlannedDays = {
+  targetMonth: string;
+  clients: { clientId: string; source: "own" | "external"; days: number[] }[];
 };
 
 export type RiyohyoDraftSource = "plan" | "previous" | "contract" | "blank";
@@ -8004,6 +8594,9 @@ export type ClaimsPersistFinding = {
   message: string;
 };
 
+/** どの明細書にも付けられなかった finding。`displayText` = 画面に出す文（だれの事かは氏名） */
+export type ClaimsUnattachedFinding = ClaimsPersistFinding & { displayText: string };
+
 /** createBatch(input) */
 export type CreateClaimsBatchInput = {
   facilityId: string;
@@ -8013,7 +8606,7 @@ export type CreateClaimsBatchInput = {
 /** POST /claims/batches レスポンス data */
 export type CreateClaimsBatchResult = {
   batchId: string;
-  unattachedFindings: ClaimsPersistFinding[];
+  unattachedFindings: ClaimsUnattachedFinding[];
 };
 
 /** GET /claims/batches クエリパラメータ */
@@ -8026,12 +8619,14 @@ export type ListClaimsBatchesQuery = {
 export type RunClaimsBatchCalculationResult = {
   runIds: string[];
   diffSummary: ClaimsBatchDiffSummary;
-  unattachedFindings: ClaimsPersistFinding[];
+  unattachedFindings: ClaimsUnattachedFinding[];
 };
 
 /** POST /claims/batches/calculate-month レスポンス data（無ければ作る → 計算 → 検証） */
 export type ClaimsImportStatusRow = {
   clientId: string;
+  /** 利用者の名前（利用者を読めない人には「非公開」） */
+  clientName: string;
   status: "imported" | "not_imported" | "unconfirmed" | "no_sheet" | "confirmed_no_records";
 };
 
@@ -8046,6 +8641,8 @@ export type ClaimsImportPreview = {
   unconfirmed: number;
   noSheet: number;
   confirmedNoRecords: number;
+  /** 請求できる種類なのに、主の指定ではないため明細書が作られない指定の種類の名前 */
+  unbilledServices: string[];
   rows: ClaimsImportStatusRow[];
 };
 
@@ -8054,7 +8651,7 @@ export type CalculateClaimsMonthResult = {
   /** この呼び出しで月締めを作ったか */
   created: boolean;
   diffSummary: ClaimsBatchDiffSummary;
-  unattachedFindings: ClaimsPersistFinding[];
+  unattachedFindings: ClaimsUnattachedFinding[];
   /** 検証のあとの未解決の error / warning の件数 */
   errors: number;
   warnings: number;
@@ -8297,7 +8894,22 @@ export type GenerateClaimsInvoicesResult = {
 };
 
 /** POST /claims/invoices/generate-month/:yearMonth 本文（省略 = 見える事業所すべて） */
-export type GenerateClaimsInvoicesForMonthInput = { facilityId?: string };
+export type GenerateClaimsInvoicesForMonthInput = {
+  facilityId?: string;
+};
+
+/** POST /claims/invoices/for-client 本文（1 人分の請求書） */
+export type CreateClaimsClientInvoiceInput = {
+  facilityId: string;
+  clientId: string;
+  /** 請求年月 'YYYY-MM'（提供月の翌月） */
+  billingYearMonth: string;
+  /** self_pay = 明細書が無く自費購入だけの人 / insured = 自費だけの請求書を発行したあとに明細書が確定した人の保険の分 */
+  kind: "self_pay" | "insured";
+};
+
+/** POST /claims/invoices/for-client の結果 */
+export type CreateClaimsClientInvoiceResult = { invoiceId: string };
 
 /** GET /claims/invoices クエリパラメータ */
 export type ListClaimsInvoicesQuery = {
@@ -8359,6 +8971,32 @@ export type ClaimsSelfPayPurchaseNotice = {
   invoices: ClaimsSelfPayPurchaseInvoiceNotice[];
   /** 請求書に入っていない自費購入の数（明細書の無い人など） */
   unbilled: number;
+  /** unbilled の利用者ごとの内訳。利用者の閲覧の権限が無いと名前は「非公開」 */
+  unbilledClients: { clientId: string; clientName: string; count: number }[];
+  /** 明細書が無く自費購入だけで、この請求月の請求書がまだ無い利用者（createForClient の kind: self_pay で作る） */
+  selfPayOnlyClients: ClaimsSelfPayOnlyClient[];
+  /** 自費だけの請求書のうち、明細書が確定して保険の分がまだ請求書になっていないもの（発行済みの人は createForClient の kind: insured で作る） */
+  insuredPending: ClaimsSelfPayOnlyInsuredPending[];
+};
+
+export type ClaimsSelfPayOnlyClient = {
+  clientId: string;
+  /** 利用者の閲覧の権限が無いと「非公開」 */
+  clientName: string;
+  facilityId: string;
+  count: number;
+  amountYen: number;
+};
+
+export type ClaimsSelfPayOnlyInsuredPending = {
+  invoiceId: string;
+  clientId: string;
+  /** 利用者の閲覧の権限が無いと「非公開」 */
+  clientName: string;
+  /** 確定した明細書の利用者負担の合計 */
+  copayYen: number;
+  /** true = 発行済み（保険の行は入らない） */
+  issued: boolean;
 };
 
 /** GET /claims/invoices/self-pay-purchase-notice の問い */
@@ -8408,8 +9046,14 @@ export type ClaimsBatchFinding = {
   expected_error_code: string | null;
   /** ログ・開発用の文。職員に伝えるときは display_text */
   message: string;
-  /** 職員に見せる現場の言葉の文（画面と同じ文） */
+  /** 職員に見せる現場の言葉の文（画面と同じ文）。ほかの利用者の事なら、だれの事かが先に付く */
   display_text: string;
+  /** 付いている明細書の利用者とは別の利用者の事なら、その利用者。それ以外は null */
+  subject_client_id: string | null;
+  /** 直す記録の日（YYYY-MM-DD。いくつもあるときは、いちばん早い日）。記録の事でなければ null */
+  record_date: string | null;
+  /** 直す記録の工程のキー（実績入力の列）。無ければ null */
+  record_process_key: string | null;
   resolved_at: string | null;
   waived_by: string | null;
 };
@@ -8543,8 +9187,11 @@ export type ClaimsKyufuMonth = {
   revision: number;
   fixed_at: string | null;
   row_count: number;
+  /** 利用票を書いた事業所（作成事業所）。null = 未設定 */
+  facility_id: string | null;
 };
-export type ListClaimsKyufuMonthsQuery = { targetMonth?: string };
+/** facilityId = 利用票を書いた事業所。"none" は、事業所が未設定の利用票だけ */
+export type ListClaimsKyufuMonthsQuery = { targetMonth?: string; facilityId?: string };
 
 /** GET /claims/kyufu/houkatsu-itaku の絞り込み（facilityId = 居宅の事業所 / month = 提供月 YYYY-MM） */
 export type ClaimsHoukatsuItakuQuery = { facilityId: string; month: string };
@@ -8796,6 +9443,8 @@ export type ClaimsNursingMonthlyAddition = {
 export type ClaimsProvisionConfirmCheck = {
   /** 今の記録から出し直した値と、確定する提供票で中身が違う日（日の数字・昇順）。止めない */
   recordDiffDays: number[];
+  /** 違う中身の文（サービス・加算の名前、どちらだけにあるか、その日）。訪問看護は持たない */
+  recordDiffDetails?: string[];
   /** 確定する提供票で計算した結果（保存しない）。明細書ごと */
   statements: {
     insurerNumber: string;
@@ -8815,14 +9464,24 @@ export type ClaimsProvisionConfirmCheck = {
   missingNursingRecords: number | null;
   monthlyAdditions: ClaimsNursingMonthlyAddition[];
   monthlyAdditionWarnings?: string[];
-  blockedBy: "provision_lines_unusable" | "provision_nursing_records_missing" | null;
+  /** 通所介護で、実績入力で確定していない日（その人の提供票に予定か実績の行がある日・今日まで・日の数字・昇順）。止めない。null = 通所介護の実績を読めない。1 人の確定の `dryRun` の通所介護のときだけ持つ */
+  openDays?: number[] | null;
+  blockedBy: "provision_lines_unusable" | "provision_nursing_records_missing" | "provision_insurance_unresolved" | null;
 };
 /** POST /claims/provision/clients/:clientId/confirm の応答。dryRun のときは confirmed=false・riyohyoMonthId は空・lines は 0 */
 export type ClaimsProvisionConfirmResult = ClaimsProvisionWriteResult & { confirmed: boolean; check: ClaimsProvisionConfirmCheck };
+/** POST /claims/provision/confirm のボディ（1 回に 20 人まで） */
+export type ConfirmClaimsProvisionSheetsInput = { yearMonth: string; facilityId: string; clientIds: string[] };
+/** POST /claims/provision/confirm の応答。skipped の reason: days_open = 実績を確定していない日がある・needs_check = 記録と違う日か計算のエラーがある・ほかは 1 人の確定が断る理由 */
+export type ClaimsProvisionConfirmManyResult = {
+  confirmed: { clientId: string; lines: number }[];
+  skipped: { clientId: string; reason: string; recordDiffDays: number[]; errors: string[] }[];
+};
 /** GET /claims/nursing-billing・DELETE /claims/nursing-billing/clients/:clientId/confirm のクエリ */
 export type ClaimsNursingBillingQuery = { facilityId: string; month: string };
 /** 訪問看護の実績の確定の 1 行（利用者 × 月） */
 export type ClaimsNursingBillingRow = {
+  unresolvedInsuranceVisits: { visitId: string; serviceDate: string }[];
   clientId: string;
   clientName: string;
   monthlyAdditions: ClaimsNursingMonthlyAddition[];
@@ -8836,11 +9495,15 @@ export type ClaimsNursingBillingRow = {
   missingRecords: number;
   /** その訪問（日付の順） */
   missingRecordVisits: { visitId: string; serviceDate: string }[];
+  /** 医療の実施済みの訪問のうち、算定根拠（夜間の訪問要請・同時滞在・緊急の理由）が未確認のもの（日付の順） */
+  uncheckedFactVisits: { visitId: string; serviceDate: string; items: ("clientRequested" | "emergencyReason" | "emergencyRequestedAt" | "simultaneous")[] }[];
   /** 保険を手で変えた訪問の数 */
   overrideCount: number;
   /** 指示書の期間外の実施済みの訪問の数 */
   outsideInstructionCount: number;
   pendingSpecialInstructionCount: number;
+  /** 事業所番号の名簿が無く、まだ確定していない介護の分を確定できない（医療の分は確定できる） */
+  serviceOfficeMissing: boolean;
 };
 /** POST /claims/nursing-billing/clients/:clientId/confirm の入力 */
 export type ConfirmClaimsNursingBillingInput = ClaimsNursingBillingQuery & { dryRun?: boolean; excludedAdditions?: import("@qaito/schemas").NursingMonthlyAdditionKey[]; manualAdditions?: import("@qaito/schemas").NursingMonthlyManualAddition[] };
@@ -9009,7 +9672,25 @@ export type ClaimsMonthlyBatchStatus = {
   facilityName: string;
   status: string | null;
   batchId: string | null;
+  /** 月締めの進み。未作成なら null */
+  progress: {
+    billing_year_month: string;
+    /** 提出期限の日（YYYY-MM-DD） */
+    deadline_date: string;
+    /** 負値 = 期限超過 */
+    days_left: number;
+    voided: boolean;
+    cells: Record<ClaimsBatchProgressStep, { state: "done" | "partial" | "none" | "blocked"; label: string; note: string | null }>;
+    next_step: ClaimsBatchProgressStep | null;
+  } | null;
+  /** 提供票のある人（か通所の出席のある人）と、実績を確定した人の数。提供票で請求しない種類・担当の外の事業所は null */
+  provision: { total: number; confirmed: number } | null;
+  /** まだ済んでいない「直すこと」（返戻・過誤・入金の違い）の件数。月では絞らない */
+  openCaseCount: number;
 };
+
+/** 月締めの工程（実績 → 計算 → 検証 → 確定 → 出力 → 提出 → 結果 → 入金） */
+export type ClaimsBatchProgressStep = "performance" | "calc" | "check" | "confirm" | "export" | "submit" | "result" | "payment";
 
 /** GET /claims/form-output のクエリ（どちらも必須） */
 export type ClaimsFormOutputQuery = { billingYearMonth: string; facilityId: string };
@@ -9103,7 +9784,7 @@ export type ClaimsMasterVersion = {
 /** GET /claims/masters/service-codes */
 export type ClaimsServiceCode = {
   id: string;
-  service_type_code: string;
+  service_type_code: string | null;
   item_code: string;
   name: string;
   short_name: string | null;
@@ -9138,14 +9819,19 @@ export type ClaimsFacilityMonthTotals = {
   statements: number;
   total_units: number;
   insurance_claim_yen: number;
+  /** 公費の請求額（法別の合計）と、公費のある人の数 */
+  kohi_claim_yen: number;
+  kohi_clients: number;
   copay_yen: number;
+  /** 保険請求額 + 公費 + 利用者負担 */
+  total_yen: number;
 };
 
 export type ClaimsFacilitySummary = {
   facility_id: string;
   facility_name: string;
   office_number: string | null;
-  service_type_code: string;
+  service_type_code: string | null;
   capacity: number;
   year_month: string;
   /** 計算に使う級地（未設定なら 'other' で計算する） */
@@ -9172,9 +9858,221 @@ export type ClaimsFacilitySummary = {
   warnings: string[];
 };
 
-export type ClaimsFacilityAdditionList = {
+/** GET /claims/facilities/:facilityId/addition-gaps のクエリ（請求で見る条件） */
+export type ClaimsAdditionGapsQuery = { year_month: string; service_type_code: string };
+
+/** GET /claims/facilities/:facilityId/addition-gaps（加算ごとに、その月の明細に付いたか・ok / ng / not_computed） */
+export type ClaimsAdditionGaps = {
   facility_id: string;
   service_type_code: string;
+  year_month: string;
+  reasons_supported: boolean;
+  items: {
+    addition_group_key: string;
+    status: "ok" | "ng" | "not_computed";
+    /** ほかの加算と同時に取れずに落とした・区分を落としたときの指摘の rule_id */
+    dropped_by: string[];
+    /** 付かなかった理由と人数（同じ人は 1 回）。ok の加算でも、付かなかった人がいれば入る */
+    reasons: {
+      rule_id: string;
+      kind: "not_filed" | "record_missing" | "plan_missing" | "requirement_not_met" | "life_not_submitted" | "exclusive" | "downgraded" | "overnight_stay";
+      client_count: number;
+    }[];
+  }[];
+  /** その月の明細に付いた減算 */
+  subtractions: {
+    addition_group_key: string;
+    /** billed = 付いた人がいる / not_billed = 0 人 / not_computed = まだ明細が無い / unsupported = 通所の種類のほかは分からない */
+    status: "billed" | "not_billed" | "not_computed" | "unsupported";
+    /** 付いた利用者の数。分からないときは null */
+    client_count: number | null;
+    /** 減った単位数の合計（マイナス）。基本のコードに減算が含まれるもの（定員超過・人員欠如・2〜3 時間）は null */
+    total_units: number | null;
+  }[];
+};
+
+/** 月の実績のまとめの、指定の種類 1 つ分 */
+export type ClaimsFacilityMonthService = {
+  service_type_code: string;
+  /** addition には処遇改善などの率の行も入る。subtraction はマイナス */
+  units: { base: number; addition: number; subtraction: number; total: number };
+  /** 提供時間の区分ごとの基本（短い順）。区分を持たない基本は time_band が null */
+  time_bands: { time_band: string | null; clients: number; count: number; units: number }[];
+  /** 訪問看護（13・63）の基本を、職種と所要時間の区分ごとにまとめたもの（看護師 → 准看護師 → リハ職・短い順）。リハ職の count は 20 分ごとの回数。ほかの種類は空 */
+  visit_bases: { staff: "nurse" | "jun_nurse" | "pt_ot_st"; min_minutes: number; max_minutes: number | null; clients: number; count: number; units: number }[];
+  /** 基本の単位数に加算が入っているもの（訪問看護の夜間・早朝・深夜、複数名、長時間）。増えた単位数は明細から分からない。ほかの種類は空 */
+  in_base_additions: { key: string; name: string; clients: number; count: number }[];
+  additions: { code: string; name: string; clients: number; count: number; units: number }[];
+  /** 基本の単位数に減算が入っているもの（定員超過・人員欠如・2〜3 時間、訪問看護の虐待防止・業務継続）は人数だけで、code・count・units が null */
+  subtractions: { code: string | null; name: string; clients: number; count: number | null; units: number | null }[];
+};
+/** 計算に入っていない理由（1 人に 1 つ）。not_delivered = 居宅が利用票を未交付 / no_sheet = 提供票が無い / unconfirmed = 提供票が未確定 / confirmed_no_records = 確定したが訪問の記録が無い / not_calculated = 確定したが明細書が無い */
+export type ClaimsMonthNotComputedReason = "not_delivered" | "no_sheet" | "unconfirmed" | "confirmed_no_records" | "not_calculated";
+/** 計算に入っていない人。people は利用者を読む権限が無ければ null（人数だけ） */
+export type ClaimsFacilityMonthNotComputed = {
+  clients: number;
+  /** 理由ごと。人数の合計は clients と同じ */
+  reasons: { reason: ClaimsMonthNotComputedReason; clients: number; people: { client_id: string; name: string }[] | null }[];
+  /** 確定の前のチェックで出る直す事（1 人が複数に入る・計算に入らない理由ではない）。text はそのまま出す文。利用者か事業所を読む権限が無ければ null */
+  fixes: { rule_id: string; severity: "error" | "warning"; text: string; clients: number; people: { client_id: string; name: string }[] | null }[] | null;
+};
+/** GET /claims/facilities/:facilityId/month-actuals?year_month=（月の実績のまとめ・事業所 × 提供月） */
+export type ClaimsFacilityMonthActuals = {
+  facility_id: string;
+  year_month: string;
+  /** 利用した人の数（通所は出席、訪問看護は実施済みの介護保険の訪問。医療保険の訪問は数えない）。利用予定を読む権限が無ければ null */
+  clients: number | null;
+  /** のべ利用日数（人 × 日）。利用予定を読む権限が無ければ null */
+  attended_days: number | null;
+  /** 訪問の回数（訪問看護だけ・実施済みの介護保険の訪問）。ほかの種類と、利用予定を読む権限が無い人は null */
+  visits: number | null;
+  /** 明細書の結果。その月の明細書が 1 件も無ければ null（0 ではない） */
+  billing: {
+    /** 明細書のある人の数（計算が一部の人だけの月は clients より少ない） */
+    computed_clients: number;
+    total_units: number;
+    /** 区分支給限度額を超えた単位数と人数 */
+    over_limit_units: number;
+    over_limit_clients: number;
+    insurance_claim_yen: number;
+    /** 公費の請求額（法別の合計）と、公費のある人の数 */
+    kohi_claim_yen: number;
+    kohi_clients: number;
+    copay_yen: number;
+    /** 保険請求額 + 公費 + 利用者負担 */
+    total_yen: number;
+    /** 指定の種類ごと（種類のコードの順） */
+    services: ClaimsFacilityMonthService[];
+    /** 提供票で請求しない種類の事業所と、事業所を読む権限が無い人は null */
+    not_computed: ClaimsFacilityMonthNotComputed | null;
+  } | null;
+};
+
+/** 突き合わせ（記録 → 提供票 → 明細書）で比べる項目。records_sheets = 記録と確定した提供票、sheets_statements = 確定した提供票と明細書 */
+export type ClaimsMonthReconciliationCheckKey = "records_sheets_clients" | "records_sheets_days" | "sheets_statements_clients" | "sheets_statements_units";
+/** match = 1 人ずつ見ても合う / differ = 違う人が 1 人でもいる（合計が同じでも） / unknown = 比べられない */
+export type ClaimsMonthReconciliationStatus = "match" | "differ" | "unknown";
+/**
+ * 違いの種類と、people の left / right。
+ * - no_sheet: 記録に居るが、確定した提供票が無い（left = 記録の日数・right = null）
+ * - no_statement: 提供票は確定したが、明細書が無い（left = 提供票の単位数〔分からなければ null〕・right = null）
+ * - no_confirmed_sheet: 明細書はあるが、確定した提供票が無い（left = null・right = 明細書の単位数の合計）
+ * - days: 記録と提供票で利用日が違う（left = 記録の日数・right = 提供票の日数）
+ * - record_content: 日数は合うが、計算のときに提供票と記録の中身が違った（left・right とも null・中身は finding_text）
+ * - units: 提供票と明細書の単位数が違う（left = 提供票・right = 明細書の、提供票に載る分）
+ */
+export type ClaimsMonthReconciliationDifferenceKind = "no_sheet" | "no_statement" | "no_confirmed_sheet" | "days" | "record_content" | "units";
+/** GET /claims/facilities/:facilityId/month-reconciliation?year_month=（月の突き合わせ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityMonthReconciliation = {
+  facility_id: string;
+  year_month: string;
+  /** 提供票で請求する種類の事業所か。false なら、下の値は null か空 */
+  provision_billed: boolean;
+  /** 下の checks のまとめ。1 つでも differ なら differ、無くて unknown があれば unknown */
+  overall: ClaimsMonthReconciliationStatus;
+  /** 記録（人とのべ日数）。通所介護（出席）と訪問看護（実施済みの介護保険の訪問）だけ。visits は訪問看護だけの訪問の回数で、比べない（通所は null）。利用予定を読む権限が無ければ null */
+  records: { clients: number; days: number; visits: number | null } | null;
+  /** 実績を確定した提供票。units は比べる人の分（not_compared の人を含まない） */
+  sheets: { clients: number; days: number; units: number } | null;
+  /** 明細書。まだ計算していなければ null。units = sheet_units + statement_only_units + not_compared.statement_units */
+  statements: {
+    clients: number;
+    units: number;
+    /** 提供票に載る分（日ごとのサービスコード）。sheets.units と比べる */
+    sheet_units: number;
+    /** 提供票に載らない分（月ごとの加算など）。内訳は statement_only */
+    statement_only_units: number;
+    insurance_claim_yen: number;
+    kohi_claim_yen: number;
+    copay_yen: number;
+    total_yen: number;
+  } | null;
+  statement_only: { code: string; name: string; clients: number; units: number }[];
+  /** 単位数を比べない人（総合事業は月ごとの単位で提供票の回数と形が違う・提供票の行に単位数が入っていない）。いなければ null */
+  not_compared: { clients: number; statement_units: number } | null;
+  /** 比べる値が無いときは left / right が null */
+  checks: { key: ClaimsMonthReconciliationCheckKey; left: number | null; right: number | null; status: ClaimsMonthReconciliationStatus }[];
+  /** 違う人。いない種類は出さない。people は利用者を読む権限が無ければ null（人数だけ） */
+  differences: {
+    kind: ClaimsMonthReconciliationDifferenceKind;
+    clients: number;
+    people: {
+      client_id: string;
+      name: string;
+      statement_id: string | null;
+      left: number | null;
+      right: number | null;
+      /** 今ある判定で分かる理由。recalculate = 計算のあとで提供票の確定が変わった。分からなければ null */
+      reason: ClaimsMonthNotComputedReason | "recalculate" | null;
+      /** 計算か確定のときに明細書に付いた「提供票と記録が違う」の文。無ければ null */
+      finding_text: string | null;
+    }[] | null;
+  }[];
+};
+
+/** 医療保険の月の突き合わせで比べる組。lines_receipts_yen = 明細の行の合計と、明細の合計の額 */
+export type ClaimsIryoMonthCheckKey =
+  | "records_confirmed_clients"
+  | "records_confirmed_visits"
+  | "confirmed_receipts_clients"
+  | "confirmed_receipts_visits"
+  | "lines_receipts_yen";
+/**
+ * 違いの種類。not_confirmed = 訪問の月の確定がまだ / visits_changed = 確定のあとで訪問が変わった / no_receipt = 確定したのに明細が無い /
+ * receipt_visits = 確定した訪問と明細の訪問が違う / no_amount = 明細の金額が決まっていない / receipt_yen = 明細の行の合計と額が違う
+ */
+export type ClaimsIryoMonthDifferenceKind = "not_confirmed" | "visits_changed" | "no_receipt" | "receipt_visits" | "no_amount" | "receipt_yen";
+
+/** 明細の額の合計（円）。total = insurer + kohi + copay − rounding（rounding は本人負担の 10 円未満の四捨五入の差） */
+export type ClaimsIryoMonthYen = { total_yen: number; insurer_yen: number; kohi_yen: number; copay_yen: number; rounding_yen: number };
+
+/** GET /claims/facilities/:facilityId/iryo-month-reconciliation?year_month=（医療保険の月の突き合わせ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityIryoMonthReconciliation = {
+  facility_id: string;
+  year_month: string;
+  overall: ClaimsMonthReconciliationStatus;
+  /** 実施済みの医療保険の訪問。利用予定を読む権限が無ければ null */
+  records: { clients: number; visits: number } | null;
+  /** 訪問の月の確定。利用予定を読む権限が無ければ null */
+  confirmed: { clients: number; visits: number } | null;
+  /** 明細。まだ計算していなければ null。額は、決まっている明細だけの合計 */
+  receipts: ({ clients: number; visits: number; receipts: number } & ClaimsIryoMonthYen) | null;
+  /** 比べる値が無いときは left / right が null */
+  checks: { key: ClaimsIryoMonthCheckKey; left: number | null; right: number | null; status: ClaimsMonthReconciliationStatus }[];
+  /** 違う人。いない種類は出さない。people は利用者を読む権限が無ければ null（人数だけ）。left / right は訪問の回数（receipt_yen は円） */
+  differences: {
+    kind: ClaimsIryoMonthDifferenceKind;
+    clients: number;
+    people: { client_id: string; name: string; receipt_id: string | null; left: number | null; right: number | null }[] | null;
+  }[];
+};
+
+/** 明細の行を、算定した項目ごとにまとめたもの。clients = 人数、count = 回数 */
+export type ClaimsIryoMonthLine = { code: string; name: string; clients: number; count: number; yen: number };
+
+/** GET /claims/facilities/:facilityId/iryo-month-actuals?year_month=（医療保険の月の実績のまとめ・事業所 × 提供月）。保存した値を読むだけで、計算はしない */
+export type ClaimsFacilityIryoMonthActuals = {
+  facility_id: string;
+  year_month: string;
+  /** 実施済みの医療保険の訪問（人・のべ日数・回数）。利用予定を読む権限が無ければ null */
+  records: { clients: number; days: number; visits: number } | null;
+  /** 明細の合計。まだ計算していなければ null。額と項目は、額の決まっている明細だけ（決まっていない明細の数 = no_amount） */
+  billing: ({
+    clients: number;
+    receipts: number;
+    no_amount: number;
+    /** 基本療養費 */
+    basic: ClaimsIryoMonthLine[];
+    /** 管理療養費 */
+    management: ClaimsIryoMonthLine[];
+    /** 加算など、ほかの項目 */
+    additions: ClaimsIryoMonthLine[];
+  } & ClaimsIryoMonthYen) | null;
+};
+
+export type ClaimsFacilityAdditionList = {
+  facility_id: string;
+  service_type_code: string | null;
   year_month: string;
   rows: {
     addition_group: string;
@@ -9228,6 +10126,18 @@ export type UpsertClaimsTeigenAssignmentsInput = {
   month: string;
   changes: { clientId: string; assignedBand: "i" | "ii" | "iii"; overrideReason?: string }[];
 };
+
+/** GET /claims/adjustments の絞り込み（limit は既定 50・最大 200） */
+export type ListClaimsAdjustmentCasesQuery = {
+  status?: "detected" | "reviewing" | "approved" | "settled" | "withdrawn";
+  trigger?: CreateClaimsAdjustmentCaseInput["trigger"];
+  statementId?: string;
+  limit?: number;
+  offset?: number;
+};
+
+/** GET /claims/kago の絞り込み（limit は既定 50・最大 200） */
+export type ListClaimsKagoClaimsQuery = { statementId?: string; limit?: number; offset?: number };
 
 /** POST /claims/adjustments — 是正の手動起票 */
 export type CreateClaimsAdjustmentCaseInput = {
@@ -9328,6 +10238,29 @@ export type ClaimsKyotakuAdditionCell = {
   messages: string[];
 };
 
+/** 居宅の人の答え（種類ごとに選べる値が違う） */
+export type ClaimsKyotakuAnswerDecisions = {
+  shokai: "claim" | "skip";
+  /** claim_exception = 営業時間外・営業日以外の例外に当たる */
+  nyuin: "claim" | "claim_exception" | "skip";
+  taiin: "claim" | "skip";
+  tsuin: "claim" | "skip";
+  kinkyu: "claim" | "skip";
+  terminal: "claim" | "skip";
+  /** 運営基準減算: reduce_half = 100 分の 50 / reduce_zero = 2 月以上続いたので算定しない / skip = 減算しない */
+  unei_kijun: "reduce_half" | "reduce_zero" | "skip";
+  /** 利用実績の無い月でも請求できる例外に当たる / 当たらない */
+  no_actual: "claim" | "skip";
+};
+
+/** 種類 → 答え（無い = まだ答えていない） */
+export type ClaimsKyotakuAnswers = {
+  [K in keyof ClaimsKyotakuAnswerDecisions]?: { decision: ClaimsKyotakuAnswerDecisions[K]; note: string | null; confirmed_at: string | null };
+};
+
+/** 運営基準減算の候補（減算するかは人が決める）。unreadable = 表示権限の無い記録があって決められない */
+export type ClaimsKyotakuUneiCandidate = { candidate: boolean; state: "candidate" | "clear" | "unreadable"; reasons: string[] };
+
 /** GET /claims/teigen-assignments/addition-board — 居宅介護支援の加算の表（事業所 × 月） */
 export type ClaimsKyotakuAdditionBoard = {
   facility: { id: string; name: string; service_type_code: string | null };
@@ -9352,10 +10285,13 @@ export type ClaimsKyotakuAdditionBoard = {
     has_service_actual: boolean;
     cells: Record<"shokai" | "nyuin" | "taiin" | "tsuin" | "kinkyu" | "terminal" | "iryo", ClaimsKyotakuAdditionCell>;
     shokai_candidate: { candidate: boolean; reasons: string[] };
-    confirmations: Partial<Record<"shokai" | "terminal", { decision: "claim" | "skip"; note: string | null; confirmed_at: string | null }>>;
-    /** 運営基準減算の候補（材料の欠け。減算するかは人が決める） */
-    unei_candidate: { candidate: boolean; reasons: string[] };
+    confirmations: ClaimsKyotakuAnswers;
+    unei_candidate: ClaimsKyotakuUneiCandidate;
   }[];
+  /** 担当の居宅がこの事業所で、その月の割当も確定した利用票も無い人（実績の無い月の例外の答えを付ける相手） */
+  no_actual_clients: { client_id: string; client_name: string; confirmations: ClaimsKyotakuAnswers; unei_candidate: ClaimsKyotakuUneiCandidate }[];
+  /** その月の請求が、初回・ターミナルのほかの答えも使うか。false の間は、答えを入れても請求は変わらない */
+  answers_effective: boolean;
 };
 
 export type ClaimsKyotakuForm7Status = {
@@ -9393,15 +10329,17 @@ export type ClaimsTeigenAutoResult = {
   skipped_people: { client_id: string; reason: "CLIENT_NOT_MEMBER" }[];
 };
 
-/** PUT /claims/teigen-assignments/addition-confirmation — 初回・ターミナルの算定する / しないの確定 */
+/** PUT /claims/teigen-assignments/addition-confirmation — 居宅の人の答え（no_actual を claim にするときは note が要る） */
 export type ConfirmClaimsKyotakuAdditionInput = {
-  facilityId: string;
-  clientId: string;
-  month: string;
-  additionKind: "shokai" | "terminal";
-  decision: "claim" | "skip";
-  note?: string;
-};
+  [K in keyof ClaimsKyotakuAnswerDecisions]: {
+    facilityId: string;
+    clientId: string;
+    month: string;
+    additionKind: K;
+    decision: ClaimsKyotakuAnswerDecisions[K];
+    note?: string;
+  };
+}[keyof ClaimsKyotakuAnswerDecisions];
 
 /** POST /claims/annual/scale — 規模区分の手動登録 */
 export type AddClaimsScaleClassificationInput = {
@@ -9608,6 +10546,18 @@ export type UpdateClaimsReceivingAccountInput = Partial<CreateClaimsReceivingAcc
 /** GET /claims/receiving-accounts の絞り込み */
 export type ListClaimsReceivingAccountsQuery = { purpose?: "direct_debit" | "transfer" };
 
+/** 請求書の支払期日の、事業所ごとの既定（`tool.invoice_due_rules`）。2 つとも null なら既定なし */
+export type ClaimsInvoiceDueRule = {
+  facilityId: string;
+  /** 請求年月から何か月後か（0 同じ月 / 1 翌月 / 2 翌々月） */
+  monthOffset: number | null;
+  /** 1〜31（31 は月末） */
+  day: number | null;
+  updatedAt: string;
+};
+/** PUT /claims/invoice-due-rules/:facilityId（両方入れるか、両方 null） */
+export type SaveClaimsInvoiceDueRuleInput = { monthOffset: number | null; day: number | null };
+
 /** 自費の項目（`tool.self_pay_items`）。事業所ごとの自費・実費の品目 */
 export type ClaimsSelfPayItem = {
   id: string;
@@ -9658,12 +10608,16 @@ export type ClaimsBillingSettingsFacility = {
   office_number: string | null;
   name: string;
   capacity: number | null;
-  /** 自動判定（事業所の台帳のコード → 無ければ定員から 78 / 15） */
+  /** 主の指定サービスの区分と種類（障害福祉はコードが介護保険と重なるので、名前は 2 つの組で引く） */
+  service_category: string | null;
+  service_type_code: string | null;
+  /** 請求の計算が使う種類（主の指定サービスの種類）。種類が無い・主が障害福祉なら null（請求の対象外） */
   derived_service_type_code: string | null;
   service_type_code_override: string | null;
   region_grade_override: string | null;
   derived_region_grade: string | null;
   shogu_kaizen_tier: string | null;
+  /** 主の指定サービスの指定の別（standard / minashi / kyosei / kijun_gaito） */
   designation_kind: string | null;
   active: boolean;
 };
@@ -9678,6 +10632,8 @@ export type ClaimsFacilityBillingContext = {
     prefecture: string | null;
     city: string | null;
     is_active: boolean;
+    /** 主の指定サービスの区分（名前はコードとの組で引く） */
+    service_category: string | null;
     /** 事業所台帳のサービス種類コード（2 桁）。体制届出に並べる加算グループの絞り込みに使う */
     service_type_code: string | null;
   };
@@ -9687,11 +10643,13 @@ export type ClaimsFacilityBillingContext = {
     /** 事業所の種類（介護予防通所リハ 66 のコードが分かれる） */
     riha_provider_kind: "hospital_clinic" | "roken" | "iryoin" | null;
     service_type_code_override: string | null;
-    designation_kind: string;
+    /** 主の指定サービスの指定の別（standard / minashi / kyosei / kijun_gaito）と有効期限（見るだけ。直すのは facility.services） */
+    designation_kind: string | null;
     designation_valid_until: string | null;
+    /** 医療保険の訪問看護の指定サービスが持つ値（見るだけ。直すのは facility.services） */
+    iryo_station_code?: string | null;
+    iryo_prefecture_code?: string | null;
     /** 請求先の国保連の電話・ページ（職員が手で入れる。伝送管理に出す） */
-  iryo_station_code?: string | null;
-  iryo_prefecture_code?: string | null;
     kokuhoren_phone: string | null;
     kokuhoren_url: string | null;
     active: boolean;
@@ -9701,7 +10659,10 @@ export type ClaimsFacilityBillingContext = {
     effective_service_type_code: string | null;
     region_grade: string | null;
     effective_region_grade: string | null;
+    /** 1 単位の単価（百分の一円）。級地 × 人件費の割合（サービス種類で決まる）。福祉用具は 1000 固定 */
     unit_price_hundredths: number | null;
+    /** 単価を引いた人件費の割合。福祉用具・サービス種類が決まらないときは null */
+    labor_ratio_class: "70" | "55" | "45" | null;
     shogu_rate_permille: number | null;
   };
 };
@@ -9709,15 +10670,21 @@ export type ClaimsFacilityBillingContext = {
 /** PUT /claims/billing-settings/facilities/:facilityId/profile — 送ったキーだけ更新 */
 export type SaveClaimsBillingProfileInput = {
   regionGradeOverride?: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "other" | null;
-  shoguKaizenTier?: string | null;
+  /** 前に入れた区分を消す null だけを受けます。処遇改善加算の区分は体制届出（`shogu_kaizen_…`）で決まります */
+  shoguKaizenTier?: null;
   /** 事業所の種類（病院又は診療所 / 介護老人保健施設 / 介護医療院。介護予防通所リハ 66 の基本のコードが分かれる） */
   rihaProviderKind?: "hospital_clinic" | "roken" | "iryoin" | null;
+  /** @deprecated 受けても無視します（R6）。請求は事業所の主の指定サービスの種類で計算します */
   serviceTypeCodeOverride?: string | null;
+  /** @deprecated 受けても無視します。指定サービス（facility.services）で直します */
   designationKind?: "honai" | "minashi";
+  /** @deprecated 受けても無視します。指定サービス（facility.services）で直します */
   designationValidUntil?: string | null;
-  /** 請求先の国保連の電話番号（数字とハイフン） */
+  /** @deprecated 受けても無視します。医療保険の訪問看護の指定サービス（facility.services）で直します */
   iryoStationCode?: string | null;
+  /** @deprecated 受けても無視します。医療保険の訪問看護の指定サービス（facility.services）で直します */
   iryoPrefectureCode?: string | null;
+  /** 請求先の国保連の電話番号（数字とハイフン） */
   kokuhorenPhone?: string | null;
   /** 請求先の国保連のページの URL（http(s)） */
   kokuhorenUrl?: string | null;
@@ -9728,10 +10695,19 @@ export type SaveClaimsBillingProfileInput = {
 export type ClaimsAdditionFiling = {
   id: string;
   addition_group: string;
+  /** どの指定サービスの届出か（種類 2 桁）。null = 前の版が書いた届出（今の主の指定の物と読む） */
+  service_type_code: string | null;
+  /** どの指定サービスの届出か（区分）。null = 前の版が書いた介護保険・総合事業の届出 */
+  service_category: string | null;
   filed_at: string | null;
   accepted_at: string | null;
   billable_from: string;
+  /** 最後に算定する日。null = 続いている */
   billable_until: string | null;
+  /** 届出に付ける人数（障害福祉の常勤看護職員等配置・就労移行支援体制だけ） */
+  headcount: number | null;
+  /** 4 月の特例を使う届出か（障害福祉だけ） */
+  from_april: boolean;
   notes: string | null;
 };
 
@@ -9739,18 +10715,30 @@ export type ClaimsAdditionFiling = {
 export type SaveClaimsAdditionFilingInput = {
   acceptanceNumber?: string | null;
   additionGroup: string;
+  /** どの指定サービスの届出か（種類 2 桁）。省略・null は主の指定（届出にはいつも区分と種類が入る） */
+  serviceTypeCode?: string | null;
+  /** 届出日。障害福祉の届出は必須（この日から数える） */
   filedAt?: string | null;
-  acceptedAt: string;
+  /** 受理日。障害福祉のほかの届出は必須（この日から数える） */
+  acceptedAt?: string | null;
+  /** 人数（障害福祉の常勤看護職員等配置 = 看護職員の常勤換算の整数部分・就労移行支援体制 = 前年度の就労定着者。この 2 つは必須） */
+  headcount?: number | null;
+  /** 4 月に出した届出を、その年の 4 月から算定する（障害福祉の前年度の実績で決まる加算だけ） */
+  fromApril?: boolean;
 };
 
 /**
  * PATCH /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId — 体制届出の変更。
- * 加算グループは変えない。受理日を変えると算定開始月をサーバが作り直す。受理日は届出日より前にできない。
+ * 加算グループは変えない。受理日（障害福祉は届出日・4 月の特例）を変えると算定開始月をサーバが作り直す。受理日は届出日より前にできない。
  */
 export type UpdateClaimsAdditionFilingInput = {
+  /** どの指定サービスの届出か（種類 2 桁）。どの指定の届出かが空の届出にだけ書ける */
+  serviceTypeCode?: string;
   acceptanceNumber?: string | null;
   filedAt?: string | null;
   acceptedAt?: string;
+  headcount?: number;
+  fromApril?: boolean;
   notes?: string | null;
 };
 
@@ -9762,12 +10750,69 @@ export type UpdateClaimsAdditionFilingResult = {
 };
 
 /**
+ * Qaito が判定しない（参考の）要件に事業所が付けた「できている」のチェックの今の 1 行。
+ * GET /claims/billing-settings/facilities/:facilityId/addition-requirement-checks の行。
+ */
+export type ClaimsAdditionRequirementCheck = {
+  id: string;
+  serviceCategory: string;
+  serviceTypeCode: string;
+  additionGroupKey: string;
+  requirementId: string;
+  checked: boolean;
+  note: string | null;
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+};
+
+/** GET /claims/billing-settings/facilities/:facilityId/addition-requirement-checks のクエリ（指定は組で渡す・省くと全部の指定） */
+export type ListClaimsAdditionRequirementChecksQuery = {
+  serviceCategory?: string;
+  serviceTypeCode?: string;
+};
+
+/**
+ * POST /claims/billing-settings/facilities/:facilityId/addition-requirement-checks — チェックを付ける・外す。
+ * 付けられるのは、その加算・指定の参考の要件だけ。付ける・外すごとに行が足され、前の行は履歴に残る。
+ */
+export type SetClaimsAdditionRequirementCheckInput = {
+  serviceCategory: string;
+  serviceTypeCode: string;
+  additionGroupKey: string;
+  requirementId: string;
+  checked: boolean;
+  note?: string | null;
+};
+
+/**
  * POST /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId/end — 体制届出の終了。
- * `billable_until` を算定終了月の末日にする（行は残る）。終了月は算定開始月より前にできない・終了済みは 409。
+ * 行は残る。算定開始より前では終えられない・終了済みは 409。どちらか 1 つを送る。
  */
 export type EndClaimsAdditionFilingInput = {
-  /** 算定を終える月（YYYY-MM） */
-  endMonth: string;
+  /** 算定を終える月（YYYY-MM）。その月の末日で終える。介護保険・医療保険の届出と、障害福祉の処遇改善 */
+  endMonth?: string;
+  /** 最後に算定する日（YYYY-MM-DD・要件を外れた日の前日）。障害福祉の、処遇改善のほかの届出 */
+  endDate?: string;
+};
+
+/** GET /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId/files — 体制届出の証跡のファイル（鍵は返さない） */
+export type ClaimsAdditionFilingFile = {
+  id: string;
+  filingId: string;
+  /** 表示の名前 */
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  /** ISO 8601 */
+  createdAt: string;
+};
+
+/** POST /claims/billing-settings/facilities/:facilityId/addition-filings/:filingId/files — 証跡を足す（ファイルは先に staging の用途 addition_filing_evidence へ置く） */
+export type AttachClaimsAdditionFilingFileInput = {
+  stagedId: string;
+  /** 表示の名前（200 文字まで） */
+  fileName: string;
 };
 
 /** GET /claims/billing-settings/facilities/:facilityId/compliance-periods */
@@ -10246,11 +11291,14 @@ export type NursingPlan = {
   serviceContent: Record<string, unknown>;
   hygieneMaterials: string | null;
   ptJointType: string;
+  /** 様式。standard = 訪問看護計画書（別紙様式1）/ psychiatric = 精神科訪問看護計画書（別紙様式3） */
+  planForm: "standard" | "psychiatric";
   authorNurseId: string | null;
   clientConsentAt: string | null;
   familyConsentAt: string | null;
   deliveredAt: string | null;
   submittedToDoctorAt: string | null;
+  submittedToCareManagerAt: string | null;
   memo: string | null;
   extraData: Record<string, unknown>;
   detailsId: string | null;
@@ -10277,17 +11325,24 @@ export type CreateNursingPlanInput = {
   serviceContent?: Record<string, unknown>[];
   hygieneMaterials?: string;
   ptJointType?: string;
+  /** 様式（省けば精神科の指示書の有無から決める。提出済みは変えられない） */
+  planForm?: "standard" | "psychiatric";
   authorNurseId?: string;
   /** 本人の同意日 = 署名をもらった日（YYYY-MM-DD・null で取り消す） */
   clientConsentAt?: string | null;
   familyConsentAt?: string;
   /** 交付日 = 送付した日（YYYY-MM-DD・null で取り消す） */
   deliveredAt?: string | null;
-  submittedToDoctorAt?: string;
+  submittedToDoctorAt?: string | null;
+  submittedToCareManagerAt?: string | null;
   memo?: string;
 };
 export type UpdateNursingPlanInput = Partial<Omit<CreateNursingPlanInput, "clientId">> & { expectedUpdatedAt?: string };
+export type NursingReportDraft = Record<string, unknown> & { hasRehabVisits: boolean };
 export type NursingReport = {
+  /** 詳細の読み取りで、関連する計画書が見つかったときの参照。 */
+  planContext?: NursingReportPlanContext | null;
+  reportKind: "kaigo" | "iryo";
   /** 下書きの材料・詳細・発行時の通知（保存する本文には含めない） */
   warnings?: import("@qaito/schemas/special-instructions").NursingReportWarnings;
   /** その月にリハ職の実施済みの訪問があるか（詳細の読みだけ・別添のタブを出すか） */
@@ -10338,6 +11393,13 @@ export type NursingReportWithAiStatus = {
 export type CreateNursingReportFromSourcesInput = import("@qaito/schemas/api/nursing-plan").CreateNursingReportFromSourcesApi;
 export type MarkNursingReportSentInput = import("@qaito/schemas/api/nursing-plan").MarkNursingReportSentApi;
 export type CreateNursingReportInput = {
+  untouchedFields?: import("@qaito/schemas/nursing-plan").NursingReportAiFieldKey[];
+  reportKind?: "kaigo" | "iryo";
+  hygiene?: import("@qaito/schemas/nursing-report-extensions").NursingReportHygiene;
+  informationProvisions?: import("@qaito/schemas/api/nursing-plan").CreateNursingReportApi["informationProvisions"];
+  printDetails?: import("@qaito/schemas/api/nursing-plan").CreateNursingReportApi["printDetails"];
+  planEvaluations?: import("@qaito/schemas/api/nursing-plan").CreateNursingReportApi["planEvaluations"];
+  planExpectedUpdatedAt?: string;
   clientId: string;
   facilityId?: string;
   carePlanId?: string;
@@ -10352,7 +11414,7 @@ export type CreateNursingReportInput = {
   authorNurseId?: string;
   memo?: string;
 };
-export type UpdateNursingReportInput = Partial<Omit<CreateNursingReportInput, "clientId" | "reportMonth">>;
+export type UpdateNursingReportInput = Partial<Omit<CreateNursingReportInput, "clientId" | "reportMonth" | "untouchedFields">> & { expectedUpdatedAt?: string };
 export type NursingIntakeRecord = {
   status: "draft" | "final";
   finalizedAt: string | null;
@@ -10861,6 +11923,8 @@ export type ClinicalDocumentOcrResult = {
 };
 export type ClinicalSourceDocumentPage = { id: string; page: number; mimeType: string };
 export type ClinicalSourceDocumentLink = { id: string; page: number; mimeType: string; url: string };
+/** 保存済みの記録に原本を足す入力（置き場へ上げたファイルの ID。1 回に 4 つまで） */
+export type AttachClinicalSourceDocumentsInput = { sourceStagedIds: string[] };
 export type CreateConditionPeriodInput = {
   category: string;
   conditionCode: string;
@@ -11076,7 +12140,7 @@ export type CareplanLinkServiceOffice = {
 };
 /** POST /careplan-link/service-offices */
 export type CreateCareplanLinkServiceOfficeInput = {
-  /** 事業所番号（10 桁の数字） */
+  /** 事業所番号（10 桁。3 桁目だけは英大文字も入る） */
   officeNumber: string;
   satelliteCode?: string | null;
   name: string;
@@ -11312,7 +12376,7 @@ export type CalendarOverlayScheduleDay = {
 export type CalendarOverlayShifts = { available: boolean; items: CalendarOverlayShift[] };
 /** 重ね表示の利用予定の欄（available = false は読めないので重ねない） */
 export type CalendarOverlaySchedules = { available: boolean; days: CalendarOverlayScheduleDay[] };
-/** 重ね表示の自分が担当の訪問 1 件（利用者の ID・氏名・保険の判定は無い） */
+/** 重ね表示の自分が担当の訪問 1 件（利用者の名前は出す〔自分が担当の訪問だけ〕。利用者の ID・保険の判定は無い） */
 export type CalendarOverlayVisit = {
   visitId: string;
   date: string;
@@ -11444,11 +12508,13 @@ export type CalendarEvent = {
   ownerName: string | null;
   /** 予定に付いた車両・会議室（自分の事業所の範囲の資源だけ。「この予定だけ」を直した戻りには無い） */
   resources?: CalendarResource[];
+  /** 参加者の userId（主催を含む・出欠は問わない）。一覧を includeAttendees = true で引いたときだけ付く */
+  attendeeUserIds?: string[];
   createdAt: string;
   updatedAt: string;
 };
 /** 事業所に反映した予定の種類（担当者会議 / レク・イベント / 管理者会議 / 事業所会議 / 訓練・点検 / その他） */
-export type CalendarFacilityEventCategory = "care_conference" | "recreation" | "manager_meeting" | "facility_meeting" | "drill" | "other";
+export type CalendarFacilityEventCategory = "care_conference" | "recreation" | "manager_meeting" | "facility_meeting" | "drill" | "training" | "meeting" | "home_medical_visit" | "other";
 /** 予定の事業所への反映 */
 export type CalendarShowOn = {
   facilityId: string;
@@ -11515,6 +12581,10 @@ export type ListCalendarEventsParams = {
   calendarIds?: string;
   /** 事業所のレイヤー（カンマ区切り・50 件まで） */
   facilityIds?: string;
+  /** true = 各行に参加者の userId の一覧（attendeeUserIds・主催を含む）を付ける */
+  includeAttendees?: boolean;
+  /** 関係する利用者で絞る（facilityIds の事業所に反映した予定のうち、その利用者を付けたものだけ。facilityIds が要る） */
+  clientId?: string;
 };
 export type CreateCalendarEventInput = {
   /** 省略 = 自分の個人のカレンダー（無ければ作る）。facilityId とどちらか一方 */
@@ -11540,9 +12610,11 @@ export type CreateCalendarEventInput = {
   rrule?: string | null;
   /** 付ける車両・会議室（この一覧に置き換え・空で全部外す・更新で省けば変えない）。重なれば 409 RESOURCE_CONFLICT */
   resources?: CalendarResourceRef[];
+  /** 参加者（作るときだけ・予定と同じトランザクションで入れる。同じ組織の在籍の職員だけで、入れられなければ予定も作らない。あとから変えるのは attendees.set）。role の省略 = required */
+  attendees?: { userId: string; role?: CalendarAttendeeRole }[];
 };
 /** 送った項目だけを変える（カレンダーの付け替えはしない）。繰り返しの予定は scope と occurrenceStart で範囲を選ぶ */
-export type UpdateCalendarEventInput = Partial<Omit<CreateCalendarEventInput, "calendarId" | "facilityId" | "showOn">> &
+export type UpdateCalendarEventInput = Partial<Omit<CreateCalendarEventInput, "calendarId" | "facilityId" | "showOn" | "attendees">> &
   CalendarOccurrenceTarget & {
     /** 反映の部分更新（scope=all のときだけ）。null で外す（個人の予定だけ） */
     showOn?: Partial<CalendarShowOnInput> | null;
@@ -11877,6 +12949,29 @@ export type SavedFilter = {
 export type SaveSavedFilterInput = { surface: SavedFilterSurface; name: string; payload: { staffIds: string[] } };
 export type UpdateSavedFilterInput = { name?: string; payload?: { staffIds: string[] } };
 
+/** 自分のタブの並び（人 × アプリ）。`app` は内部アプリの slug か組み込みアプリの鍵 */
+export type AppTabs = {
+  app: string;
+  /** 画面の鍵（ナビの項目の key、無ければ href のパス）を並び順で */
+  keys: string[];
+  /** 1 度でも保存したか（空で保存した人も true）。false の人には、画面が「ホーム」のタブを初めから出す */
+  saved: boolean;
+};
+/** 事業所・権限で隠れているタブの鍵も入れて送る（送らなかった鍵は消える） */
+export type SaveAppTabsInput = { keys: string[] };
+/** ショートカットの枠の項目 1 つ（`@qaito/schemas/shortcuts` の `ShortcutItem`） */
+export type ShortcutLink = {
+  url: string;
+  name: string;
+  /** bf-ui のアイコンの名前（無ければ既定の絵） */
+  icon: string | null;
+  /** テーマ色（無ければ中立の色） */
+  color: string | null;
+};
+/** 本人のショートカットの並び（上から順） */
+export type ShortcutLinkList = { items: ShortcutLink[] };
+export type SaveShortcutsInput = { items: { url: string; name: string; icon?: string | null; color?: string | null }[] };
+
 /** 帳票様式（全 org 共通の [G] マスタ・`tool.form_templates`） */
 export type FormTemplate = {
   id: string;
@@ -12012,6 +13107,12 @@ export type UpdateScheduleVisitInput = Partial<Omit<CreateScheduleVisitInput, "s
   clientRequested?: boolean | null;
   emergencyDoctorInstructed?: boolean | null;
   emergencyReason?: string | null;
+  /** 入退室の実績の時刻（HH:MM）。実施済みにする前の訪問だけ（録音から入れる）。 */
+  actualStartTime?: string | null;
+  actualEndTime?: string | null;
+  actualEndsNextDay?: boolean;
+  /** 予定と実績が違う理由（実施済みにする前の訪問だけ）。 */
+  actualTimeReason?: string | null;
   acknowledgeShift?: boolean;
   planConfirmed?: boolean;
   acknowledgeConfirmed?: boolean;
@@ -12092,12 +13193,16 @@ export type CreateVisitPatternInput = {
   planDetailId?: string | null;
   defaultProviders?: Record<string, unknown>[];
   twoPersonBilling?: boolean;
+  /** 18〜8 時の定期の訪問が利用者・家族の希望によるか（省略・null = 未設定） */
+  clientRequested?: boolean | null;
   effectiveFrom: string;
   effectiveUntil?: string | null;
   note?: string | null;
 };
 export type UpdateVisitPatternInput = Partial<Omit<CreateVisitPatternInput, "clientId" | "facilityId">>;
 export type SetupVisitPatternsInput = import("@qaito/schemas/schedule-visits").SetupVisitPatternsInput;
+export type SaveClientVisitPatternsInput = import("@qaito/schemas/schedule-visits").SaveClientVisitPatternsInput;
+export type SaveClientVisitPatternsResult = import("@qaito/schemas/schedule-visits").SaveClientVisitPatternsResult;
 export type GenerateVisitScheduleInput = { facilityId: string; yearMonth: string; clientIds?: string[] };
 
 export type MediaLogType = "photo" | "video" | "audio";
@@ -12161,6 +13266,8 @@ export type UpdateMediaLogInput = {
   /** null で利用者の紐付けを解除する */
   clientId?: string | null;
   recordedOn?: string;
+  /** 看護経過の処置の写真か（true にすると、その日の 1 枚からも外れる） */
+  isTreatment?: boolean;
 };
 
 /** Qaito ドライブのファイルを日常の記録へ共有する入力 */
@@ -12199,6 +13306,8 @@ export type RecordClientPhotoInput = {
   caption?: string | null;
   /** その日の 1 枚にするか（既定 true） */
   dailyPick?: boolean;
+  /** 看護経過の処置の写真か（true ならその日の 1 枚にせず、連絡帳の写真選びにも出ない） */
+  treatment?: boolean;
 };
 
 /** POST /media/logs/client-photo のレスポンス */
@@ -12301,6 +13410,9 @@ export type DirectiveAudienceOptions = {
 
 /** GET /directive/directives のクエリ */
 export type ListSentDirectivesQuery = { limit?: number; offset?: number };
+
+/** 自分宛のまだ済んでいないものの件数（GET /directive/inbox/count） */
+export type MyDirectiveCount = { pending: number };
 
 /** 自分宛の業務連絡 1 件（本文は送信時点の写し） */
 export type MyDirective = {
@@ -12559,7 +13671,7 @@ export type BulkDailyChecksResult = {
   inactive: string[];
   /** training: 計画のプログラムが 2 つ以上で一括の対象にしなかった利用者 */
   multiProgram: string[];
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" | "not_in_designation" | "SERVICE_TYPE_UNDECIDED" }[];
   /** 見えない利用者・存在しない ID・他の組織の ID（渡した ID のうち理由を分けないもの。存在の有無は区別しない） */
   hidden: string[];
   /** training の preview: 計画のある人・ない人 */
@@ -12574,7 +13686,7 @@ export type MealAmountsSummary = {
   failed: number;
   results: MealAmountsResult[];
   /** 入れるとき: その日来ていない（欠席・キャンセル・名簿にいない）ので書かなかった人（reason は not_attending） */
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" | "not_in_designation" | "SERVICE_TYPE_UNDECIDED" }[];
 };
 
 export type DayRecreationsQuery = {
@@ -12622,7 +13734,7 @@ export type DayRecreationsWriteResult = {
   /** 外すはずだったが、呼んだ人が care-record:delete を持たないので残した行 */
   kept: number;
   /** 事業所に所属していないので行を足さなかった利用者（reason は CLIENT_NOT_MEMBER） */
-  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" }[];
+  skippedPeople: { clientId: string; reason: "CLIENT_NOT_MEMBER" | "designation_unresolved" }[];
 };
 
 /** PATCH /schedule/schedules/bulk-attendance の 1 行 */
@@ -12657,7 +13769,7 @@ export type MyStaffMember = {
 /** GET /schedule/visits/mine のクエリ（JST の日付・両端を含む・62 日まで） */
 export type ListMyScheduleVisitsQuery = { from: string; to: string };
 
-/** 自分が担当の訪問 1 件（GET /schedule/visits/mine・camelCase。利用者の ID・氏名・保険の判定は無い） */
+/** 自分が担当の訪問 1 件（GET /schedule/visits/mine・camelCase。利用者の氏名は出す〔自分が担当の訪問だけ〕。利用者の ID・保険の判定は無い） */
 export type MyScheduleVisit = {
   visitId: string;
   serviceDate: string;
@@ -12691,11 +13803,97 @@ export type DayserviceDailyConfirmationQuery = {
   date: string;
 };
 
+/** GET /dayservice/month-check のクエリ */
+export type DayserviceMonthCheckQuery = {
+  facility_id: string;
+  /** 対象の月（YYYY-MM） */
+  month: string;
+};
+
+/** 月の締めの前の確かめ */
+export type DayserviceMonthCheck = {
+  month: string;
+  /** 見た最後の日（YYYY-MM-DD）。先の月は null */
+  through: string | null;
+  /** 実績を確定していない日（YYYY-MM-DD・古い順） */
+  unconfirmedDays: string[];
+  /** 予定のまま残っている人 × 日の数 */
+  pendingCount: number;
+  /** 誰か。利用予定を読めない人には空（数だけ）。name は利用者台帳を読めないとき null */
+  pending: { date: string; clientId: string; scheduleId: string; name: string | null; dayConfirmed: boolean }[];
+  /** その月に来る日の実績がぜんぶ確定し、予定のまま残る日も無い人。月が終わるまでは空。利用予定を読めない人には null */
+  closedClientIds: string[] | null;
+};
+
+/** GET /dayservice/disability-provision-records のクエリ */
+export type DisabilityProvisionRecordsQuery = {
+  facility_id: string;
+  /** サービスを提供した月（YYYY-MM） */
+  month: string;
+  /** 省くと、その月に生活介護の予定がある全員 */
+  client_id?: string;
+};
+
+export type DisabilityProvisionRecordDay = {
+  date: string;
+  /** 欠席時対応加算の記録がある欠席の日だけ "absent" */
+  situation: "absent" | null;
+  attended: boolean;
+  startTime: string | null;
+  endTime: string | null;
+  pickup: 1 | null;
+  dropoff: 1 | null;
+  homeVisit: boolean;
+  /** 訪問支援の、計画に位置付けた標準の時間（分） */
+  homeVisitStandardMinutes: number | null;
+  /** 訪問支援に実際にかかった時間（分） */
+  homeVisitMinutes: number | null;
+  meal: 1 | null;
+  /** 入浴支援加算の対象の人が入浴した日 */
+  bath: 1 | null;
+  /** 体験利用の支援をした日（1 = 5 日目まで・2 = 6〜15 日目） */
+  trialUse: 1 | 2 | null;
+  suction: 1 | null;
+  emergency: 1 | null;
+  intensive: 1 | null;
+  userConfirmed: boolean;
+};
+
+/** 1 人 1 か月の、サービス提供実績記録票（生活介護・様式 7） */
+export type DisabilityProvisionRecordSheet = {
+  clientId: string;
+  /** 利用者台帳を読めない人には null */
+  clientName: string | null;
+  certificateNumber: string | null;
+  guardianName: string | null;
+  /** 月の契約支給量 */
+  contract: { quantity: number; unit: "day" | "hour" | "count" | "unit" } | null;
+  /** この事業所で、生活介護に初めて来た日 */
+  firstAttendedOn: string | null;
+  days: DisabilityProvisionRecordDay[];
+  totals: { attendedDays: number; absences: number; transportLegs: number; homeVisits: number; meals: number; suctions: number; emergencies: number; intensives: number; baths: number; trialUses: number };
+  initial: { startedOn: string; thirtiethDay: string; daysInMonth: number } | null;
+  intensiveStartedOn: string | null;
+  /** 確かめが要ること。dates は当たる日（日に依らないものは空） */
+  notices: { code: string; dates: string[] }[];
+};
+
+export type DisabilityProvisionRecords = {
+  month: string;
+  facility: { name: string | null; officeNumber: string | null };
+  sheets: DisabilityProvisionRecordSheet[];
+};
+
 /** PUT /dayservice/confirmations のボディ */
 export type ConfirmDailyRecordsInput = {
   facilityId: string;
   /** 対象日（YYYY-MM-DD） */
   date: string;
+  /**
+   * 出欠が決まっていない（予定のままの）利用者の出席・欠席。全員ぶんそろわないと 409（`ATTENDANCE_PENDING`・
+   * `data.people` に残っている人）で、何も書かずに止まる
+   */
+  attendance?: { clientId: string; status: "attended" | "absent" }[];
 };
 
 /** 解除の結果（どの日を操作したか） */
@@ -12708,6 +13906,8 @@ export type DayserviceDailyConfirmationResult = {
 export type DayserviceDailyConfirmedDay = DayserviceDailyConfirmationResult & {
   /** シフトの実績も締めたか（シフトを書く権限が無いときは締めずに進むので false） */
   shiftClosed: boolean;
+  /** 送迎の片方の向きだけ記録が無い利用者の ID（送迎が「任意」の実績表の人だけ。「必須」なら 409 で止まる） */
+  transportHalfEmpty: string[];
 };
 
 /** POST /dayservice/contact-sheets/generate のボディ（1 名を AI で作り直す・上書き） */
@@ -12786,6 +13986,21 @@ export type ReflectNursingToContactSheetInput = {
 export type ReflectNursingToContactSheetResult = {
   /** 看護経過に立てた「連絡帳に反映済み」の時刻（ISO 8601） */
   contactReflectedAt: string | null;
+};
+
+/** POST /dayservice/contact-sheet/use-photo のボディ（写真を、撮った日の連絡帳に使う） */
+export type UseContactSheetPhotoInput = {
+  facilityId: string;
+  /** 対象日（YYYY-MM-DD・写真の記録日） */
+  date: string;
+  clientId: string;
+  /** 日常の記録の写真の ID */
+  mediaId: string;
+};
+
+/** 連絡帳に使う写真を決めた結果 */
+export type UseContactSheetPhotoResult = {
+  mediaId: string;
 };
 
 /** POST /dayservice/contact-sheets/proofread のボディ（連絡事項の文を AI で校正する・保存しない） */
@@ -12886,7 +14101,7 @@ export type BulkSetStatusFlagsResult = {
   outOfScope: number;
   /** 利用中・お試し以外（利用開始前・一時停止・入院中・利用中止）なので対象から外した利用者（付けるときだけ） */
   inactive: string[];
-  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" }[];
+  skippedPeople: { clientId: string; reason: "not_attending" | "elsewhere" | "inactive" | "multi_program" | "CLIENT_NOT_MEMBER" | "not_in_designation" | "SERVICE_TYPE_UNDECIDED" }[];
   /** 見えない利用者・存在しない ID・他の組織の ID（渡した ID のうち理由を分けないもの。存在の有無は区別しない） */
   hidden: string[];
 };
@@ -12970,15 +14185,28 @@ export type DayserviceDailyRecordRow = DayserviceClientNameColumns & {
   care: {
     id: string;
     bathType: string | null;
+    /** 居宅の浴室の環境を再現した入浴介助の印。入浴介助加算（Ⅱ）の判定が見る */
+    bathHomeEnvironment?: boolean;
     /** 主食の量（0〜100 の割合） */
     mealStaplePct: number | null;
     /** 副食の量（0〜100 の割合） */
     mealSidePct: number | null;
+    /** 水分量（ml） */
+    waterIntakeMl: number | null;
+    /** 前からある 1 日 1 行の排せつの列。値があれば工程の排せつは埋まる */
+    legacyExcretion?: { excretionType: string | null; urineCount: number | null; stool: string | null } | null;
   } | null;
   /** 口腔ケアの記録の id。null なら未実施 */
   oralId: string | null;
   /** 機能訓練（運動）の件数と最初の 1 件 */
-  training: { count: number; firstId: string | null };
+  training: {
+    count: number;
+    firstId: string | null;
+    /** 生活機能向上連携の機能訓練の行（個別機能訓練の count には入らない・実施した分だけ・作った順）。無ければ省く */
+    functionTrainingLinks?: { id: string; memo: string | null; durationMin: number | null; programName: string | null; trainerId: string | null; extraData: unknown }[];
+    /** リハビリテーションの行（同じく count には入らない・実施した分だけ・作った順）。無ければ省く */
+    rehabPlanTrainings?: { id: string; memo: string | null; durationMin: number | null; programName: string | null; trainerId: string | null; extraData: unknown }[];
+  };
   /** 実績表の現場様式固有欄（無ければ未作成） */
   status: {
     recheck: boolean;
@@ -12994,8 +14222,31 @@ export type DayserviceDailyRecordRow = DayserviceClientNameColumns & {
   /** その日の 1 枚（選択済の写真 = media_logs.id）。顔写真とは別物 */
   dailyPickMediaId: string | null;
   exerciseComplete: boolean;
-  bathExcluded: boolean;
-  mealExcluded: boolean;
+  /** その日の介護記録にレク・おやつの行があるか（連絡帳で入れた行）。工程のレク・おやつは、実績入力の印かこの行で埋まる。介護記録を読めない人には両方 false */
+  careActivities: { recreation: boolean; snack: boolean };
+  processChecks: Record<string, "done" | "not_done">;
+  /** その日の排せつの回（介護記録の record_type = 'excretion'・1 回 1 行・時刻の順。time は "HH:MM"）。介護記録を読めない人には空 */
+  careEvents: {
+    id: string;
+    recordType: "sputum_suction" | "emergency_night_support" | "intensive_support";
+    time: string | null;
+    performer: "certified_worker" | "nurse" | null;
+    content: string | null;
+    staffId: string | null;
+  }[];
+  /** 加算の工程の判定が見る介護記録の行（id と note で直す・消す。作った順）。介護記録を読めない人には空 */
+  additionRecords: { id: string; note: string | null; recordType: string; extraData: Record<string, unknown> }[];
+  /** その日の利用者の確認・欠席時の対応・訪問支援（入っているものだけ） */
+  supportRecords: Omit<DayserviceSupportRecord, "clientId" | "date">[];
+  /** 体重を知られたくない本人の意向を確かめた行の id（その日の最後のバイタル・無ければ null） */
+  weightIntentVitalId: string | null;
+  /** その日の体重と利用者の今の身長から計算した BMI（小数 1 桁）。どちらかが無い・client:read が無ければ null */
+  bmi: number | null;
+  /** 体重か意向の記録がある、この日までのいちばん近い日（6 月のうち・無ければ null） */
+  weightBmiRecordedOn: string | null;
+  excretions: { id: string; time: string | null; excretionType: string | null; urineCount: number | null; stool: string | null }[];
+  /** その人の「やらない」の工程（利用者 × 工程・キーの順）。入浴・食事を丸ごとやらないかは @qaito/modules/dayservice/pure の skipsColumn */
+  excludedProcessKeys: string[];
   exerciseMenus: { menuId: string; name: string; checked: boolean }[];
 };
 
@@ -13211,6 +14462,8 @@ export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   rehabPrograms: string[];
   /** 機能訓練の状態: done = 実施した / stopped = 全部中止 / null = 記録なし */
   trainingStatus: "done" | "stopped" | null;
+  /** 生活機能向上連携の訓練を実施した件数（個別機能訓練の rehabPrograms・trainingStatus には入れない） */
+  functionTrainingLinkCount: number;
   /** 保存済みの「デイサービスからの連絡事項」（空文字なら未入力） */
   comment: string;
   /** 職員の記入欄（家族に伝えたいこと・空文字なら未入力）。連絡事項の AI 生成が最優先で使う。紙には出さない */
@@ -13518,6 +14771,8 @@ export type MessageChannel = {
   mentionCount?: number;
   /** アーカイブした人の名前（アーカイブ済みのときだけ・分からなければ null。一覧と 1 件） */
   archivedByName?: string | null;
+  /** 進行中のハドル（音声通話）に居る人の数（一覧と 1 件）。通話していなければ 0。古いサーバーは返さない */
+  huddleParticipantCount?: number;
 };
 
 /** チャンネルごとの通知の段。all = すべて / direct = 自分あて（@自分・返信・DM）だけ / none = ミュート */
@@ -13630,6 +14885,102 @@ export type MessageChannelMember = {
   joinedAt: string;
 };
 
+/** Piazza の受ける Webhook の設定。URL は載らない（作成・作り直しの応答だけ） */
+export type MessageWebhook = {
+  id: string;
+  channelId: string;
+  name: string;
+  /** `active` = 受け付ける / `paused` = 止めている */
+  status: "active" | "paused";
+  /** URL のトークンの頭の 8 字（どの URL かを見分ける） */
+  tokenPrefix: string;
+  createdBy: { id: string; name: string } | null;
+  /** 今の URL で最後に投稿が入った時刻（1 分単位） */
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+/** 作成・URL の作り直しの応答。`url` はこの 1 回だけ返る */
+export type MessageWebhookWithUrl = MessageWebhook & { url: string };
+export type CreateMessageWebhookInput = { name: string };
+export type UpdateMessageWebhookInput = { name?: string; status?: "active" | "paused" };
+
+/** ハドル（チャンネルの音声通話）に居る端末。同じ人が何台かで入ると、その数だけ並ぶ（顔は userId でまとめる） */
+export type MessageHuddleParticipant = {
+  /** 参加の行の ID */
+  id: string;
+  userId: string;
+  name: string;
+  clientKind: "web" | "desktop" | "ios" | "android";
+  joinedAt: string;
+};
+export type MessageHuddle = {
+  id: string;
+  channelId: string;
+  /** 始めた人（退職・削除は null） */
+  startedBy: string | null;
+  startedAt: string;
+  participants: MessageHuddleParticipant[];
+  /** 呼び出した人と結果（人ごとに一番新しい 1 件・出た人は載らない）。今その通話に居る人にだけ返る（ほかの人には空） */
+  rings: MessageHuddleRing[];
+};
+/** 呼んだ側から見た呼び出し 1 件。`answering` = 「出る」を押して入る途中。鳴らなかった理由は返らない */
+export type MessageHuddleRing = {
+  id: string;
+  userId: string;
+  name: string;
+  callerId: string | null;
+  status: "ringing" | "answering" | "declined" | "missed";
+  /** 鳴り終わるまでの秒数（サーバーの時計・終わっていれば 0） */
+  remainingSeconds: number;
+};
+/** `limitedUserIds` = 続けて呼びすぎたので呼ばなかった人 */
+export type RingMessageHuddleResult = { rings: MessageHuddleRing[]; limitedUserIds: string[] };
+export type RingMessageHuddleInput = { userIds: string[] };
+/** 省くと、鳴っている全員を取り消す */
+export type CancelMessageHuddleRingInput = { userIds?: string[] };
+export type DeclineMessageHuddleRingInput = { ringId: string };
+/** スマホは `clientKind` を付ける（着信を止めている間は空が返る） */
+export type ListMessageHuddleRingsQuery = { clientKind?: "web" | "desktop" | "ios" | "android" };
+/** スマホは自分の種類を付ける（`phoneRings` がその種類の端末の答えになる） */
+export type MessagePermissionContextQuery = { clientKind?: "web" | "desktop" | "ios" | "android" };
+/** 自分あてに今鳴っている呼び出し。`remainingSeconds` で端末のタイマーを掛ける（`expiresAt` を端末の時計と比べない） */
+export type IncomingMessageHuddleRing = {
+  id: string;
+  huddleId: string;
+  channelId: string;
+  channelType: "public" | "private" | "dm" | "group_dm";
+  /** チャンネルの名前。DM は null・グループ DM は自分のほかの人の名前を「、」でつないだ物（一覧に無い事業所のチャンネルからも呼ばれるので、ここで返す） */
+  channelName: string | null;
+  /** チャンネルを作った人（出たあとに、人を出せるかの判定に使う） */
+  channelCreatedBy: string | null;
+  caller: { id: string; name: string } | null;
+  startedAt: string;
+  expiresAt: string;
+  remainingSeconds: number;
+};
+export type JoinMessageHuddleInput = { clientKind: "web" | "desktop" | "ios" | "android" };
+export type LeaveMessageHuddleInput = { participantId: string };
+/** 音声の中継の会議（端末の Amazon Chime SDK にそのまま渡せる形） */
+export type MessageHuddleMediaMeeting = {
+  MeetingId: string;
+  MediaRegion: string;
+  MediaPlacement: { AudioHostUrl: string; AudioFallbackUrl: string; SignalingUrl: string; TurnControlUrl: string };
+};
+/** この端末の札。`JoinToken` は資格情報なので、保存・ログ・画面の状態に残さない */
+export type MessageHuddleMediaAttendee = { AttendeeId: string; ExternalUserId: string; JoinToken: string };
+export type JoinMessageHuddleResult = {
+  huddle: MessageHuddle;
+  /** 自分のこの端末の参加の行（出るときに渡す） */
+  participantId: string;
+  /** `fake` のとき（手元の開発）は音声につながらない */
+  provider: "chime" | "fake";
+  meeting: MessageHuddleMediaMeeting;
+  attendee: MessageHuddleMediaAttendee;
+  /** この操作で呼び出した人（DM・グループ DM の通話を始めたときだけ。ほかは空） */
+  ring: RingMessageHuddleResult;
+};
+
 export type MessageChannelSystemMember = {
   id: string;
   name: string;
@@ -13709,6 +15060,8 @@ export type MessageMessageRow = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   /** Qaito の答えが答えた質問の投稿（Qaito 以外は null） */
   questionId: string | null;
   /** Qaito の答えの根拠の投稿（5 件まで・ID だけ。Qaito 以外は null） */
@@ -13752,6 +15105,8 @@ export type MessageParentPreview = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
   deleted: boolean;
   /** スレッドの最終返信の時刻。この返信より新しければ「新しい返信を確認する」を出す */
@@ -13809,6 +15164,8 @@ export type MessageNotification = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -13833,6 +15190,8 @@ export type MessagePin = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
   /** ピン留めした人の名前（ユーザーが引けなければ null） */
   pinnedByName: string | null;
@@ -13893,6 +15252,8 @@ export type MessageReminderListItem = MessageReminder & {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -13938,6 +15299,8 @@ export type MessagePermissionContext = {
   role: MessageRole;
   /** 本人が Piazza に書けるか（message:write を持つか）。出し分けの材料だけ（止めるのはサーバー）。古いサーバーは返さない */
   canWrite?: boolean;
+  /** スマホの着信が動いているか（止めている間は false）。true のときだけ着信の許可を尋ねる。古いサーバーは返さない */
+  phoneRings?: boolean;
 };
 
 /** 事業所の既定のチャンネルの種類（並びは 001〜005）。"contact" = 事業所連絡・"question" = 質問・相談・"chitchat" = 雑談・"job_report" = マイジョブ報告・"reception" = 来客通知 */
@@ -13978,6 +15341,8 @@ export type MessageAttachmentListItem = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
 };
 
@@ -14066,6 +15431,8 @@ export type MessageThreadListItem = {
   systemSource: MessageSystemSource | null;
   /** 本当の出どころ（systemSource は古い殻向けに寄せてある・place_member → release_note）。あれば先に見る */
   systemOrigin?: MessageSystemSource | null;
+  /** 受ける Webhook の投稿の名前（Webhook に付けた名前・消したあとも引ける）。Webhook 以外は null か無し */
+  systemLabel?: string | null;
   askedBy: MessageAuthor | null;
   lastReplyAt: string | null;
   actualReplyCount: number;
@@ -14265,11 +15632,13 @@ export type CustomerMonitoringList = {
     client_condition: string | null;
     family_opinion: string | null;
     service_status: string | null;
-    plan_change_required: boolean;
+    plan_change_required: boolean | null;
     plan_change_reason: string | null;
   }>;
   evaluations: Array<{
     id: string;
+    /** 評価した計画書 */
+    care_plan_id: string;
     evaluation_date: string;
     evaluation_type: string;
     short_goal_achievement: string | null;
@@ -14321,7 +15690,11 @@ export type ClientCertificateSummary = {
   current_copay_ratio: number | null;
   copay_valid_until: string | null;
   insurer_number: string | null;
+  /** 選んだ被保険者証（今有効・無ければ直近）の終わり */
+  insurance_valid_until: string | null;
   kohi_count: number;
+  /** 今有効な公費のうち、いちばん早い終わり */
+  kohi_valid_until: string | null;
   /** 30 日以内に期限切れとなる証（負担割合・保険者登録・公費）があるか */
   expiring_soon: boolean;
   /** current_care_level の元の認定の有効期間（今日に有効な認定が無い人は直近の認定） */
@@ -14370,6 +15743,72 @@ export type ClientServiceDays = {
   client_id: string;
   /** ISO weekday（1=月〜7=日）。[] = 休み */
   service_days: number[];
+};
+
+/** GET /client/service-designations のクエリ（client_ids はカンマ区切り・1〜500 人）。 */
+export type ClientDesignationsQuery = {
+  facility_id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  client_ids: string;
+  /** "true" なら予定を見ない（契約 → 認定の候補 → 主の指定） */
+  ignore_schedule?: "true" | "false";
+};
+
+/** 指定の組（区分 + 種類コード）。 */
+export type ClientDesignationKey = {
+  service_category: string;
+  service_type_code: string;
+};
+
+/**
+ * GET /client/service-designations の 1 行 — 利用者がその日その事業所でどの指定で使うか。
+ * basis: schedule（その日の予定）/ contract（効く契約）/ certification_candidate（認定からの候補・確定しない）/
+ * facility_primary_unresolved（事業所の主の指定・未決）。
+ */
+export type ClientDesignation = {
+  client_id: string;
+  /** 主の指定も無い拠点で何も決まらなければ null */
+  designation: ClientDesignationKey | null;
+  basis: "schedule" | "contract" | "certification_candidate" | "facility_primary_unresolved";
+  /** 同じ強さの根拠が 2 つ以上あり 1 つに絞れなかった（契約が重なる日など） */
+  ambiguous: boolean;
+  /** ambiguous のときの候補（選んだものを含む） */
+  candidates: ClientDesignationKey[];
+  /** 呼んだ人が予定（schedule:read）を読めず、予定を見ずに決めた */
+  schedule_unreadable: boolean;
+  /** 根拠の契約（basis = contract のとき） */
+  contract_id: string | null;
+};
+
+/** GET /client/service-plans/undesignated のクエリ（事業所を省くと見られる全部の事業所） */
+export type UndesignatedServicePlansQuery = {
+  facility_id?: string;
+};
+
+/** 指定（区分 + 種類）の決まっていない契約の 1 行 */
+export type UndesignatedServicePlan = {
+  plan_id: string;
+  client_id: string;
+  client_name: string;
+  client_number: string;
+  facility_id: string | null;
+  facility_name: string | null;
+  service_category: string;
+  /** YYYY-MM-DD */
+  valid_from: string;
+  valid_until: string | null;
+  /** 契約の事業所の指定のうち、契約の開始日に効くもの */
+  candidates: ClientDesignationKey[];
+  /** 候補がちょうど 1 つのときの埋めてよい指定（自動では埋めない。埋めるのは servicePlans.update に区分と種類） */
+  fillable: ClientDesignationKey | null;
+};
+
+/** GET /client/service-plans/undesignated の応答（rows は先頭 500 件・total は全部の件数） */
+export type UndesignatedServicePlans = {
+  total: number;
+  facilities: { facility_id: string | null; facility_name: string | null; count: number }[];
+  rows: UndesignatedServicePlan[];
 };
 
 /** PUT /client/clients/:client_id/documents/:id/ocr-result の入力（中身のキーは変換しない）。 */
@@ -14741,20 +16180,128 @@ export type ClearDayserviceDrinkOrderQuery = {
   client_id: string;
 };
 
-export type DayserviceBoardSetting = {
-  clientId: string;
-  /** 入浴しない人（入浴ボードのタスクと進捗の分母から外す） */
-  bathExcluded: boolean;
-  /** 食事をとらない人（主食・副食の入力と未入力の印を外す） */
-  mealExcluded: boolean;
+/** GET /dayservice/process-checks のクエリ（事業所 × 日） */
+export type DayserviceProcessChecksQuery = {
+  facility_id: string;
+  date: string;
 };
 
-/** PUT /dayservice/board-settings の body（省いた項目は触らない・どちらかは渡す） */
-export type SetDayserviceBoardSettingInput = {
-  facilityId: string;
+/** チェックの工程の列（事業所の実績表で ON の input = check の工程・並びは実績表の並び） */
+export type DayserviceProcessCheckColumn = { key: string; name: string; sortOrder: number };
+
+/** チェックの工程のその日の 1 行（行が無い人・工程は未入力） */
+export type DayserviceProcessCheck = {
   clientId: string;
-  bathExcluded?: boolean;
-  mealExcluded?: boolean;
+  processKey: string;
+  /** done = した / not_done = しなかった / null = 未入力 */
+  outcome: "done" | "not_done" | null;
+  updatedAt: string;
+};
+
+export type DayserviceProcessChecksDay = {
+  processes: DayserviceProcessCheckColumn[];
+  checks: DayserviceProcessCheck[];
+};
+
+/** PUT /dayservice/process-checks の body（渡した行だけ置く・null は未入力に戻す・置けない工程は 400） */
+export type SetDayserviceProcessChecksInput = {
+  facilityId: string;
+  date: string;
+  items: { clientId: string; processKey: string; outcome: "done" | "not_done" | null }[];
+};
+
+export type DayserviceSupportRecordKind = "user_confirmation" | "absence_support" | "home_visit_support" | "bath_home_assessment" | "function_training_link_report" | "nutrition_evaluation" | "oral_function_evaluation" | "trial_use_support";
+
+/** 居宅の浴室の評価・連携先の専門職への報告・栄養と口腔機能の評価の欄（ほかの種類は null） */
+export type DayserviceSupportRecordDetails = {
+  professionalRole?:
+    | "doctor"
+    | "physical_therapist"
+    | "occupational_therapist"
+    | "speech_therapist"
+    | "certified_care_worker"
+    | "care_manager"
+    | "equipment_advisor"
+    | "function_trainer"
+    | "registered_dietitian"
+    | "dental_hygienist"
+    | "nurse"
+    | "other"
+    | null;
+  professionalOffice?: string | null;
+  bathroom?: string | null;
+  bathAbility?: "self" | "assisted" | "difficult" | null;
+  visit?: "in_person" | "device" | null;
+  deviceConsent?: boolean | null;
+  weightKg?: number | null;
+  bmi?: number | null;
+  weightLossPercent?: number | null;
+  intakePercent?: number | null;
+  undernutritionRisk?: "low" | "middle" | "high" | null;
+  evaluationResult?: "improved" | "improving" | "maintained" | "not_improved" | null;
+  /** assessment_only = 栄養改善サービスは使っていない（栄養の評価だけ） */
+  continuation?: "continue" | "end" | "assessment_only" | null;
+  continueReason?: string | null;
+  explainedOn?: string | null;
+  reportedOn?: string | null;
+  reportedTo?: string | null;
+  /** 訪問支援を始めた・終えた時刻（HH:MM） */
+  startTime?: string | null;
+  endTime?: string | null;
+  /** 体験的な利用を始めた日（体験利用の支援は必須） */
+  trialStartedOn?: string | null;
+};
+
+/** GET /dayservice/support-records のクエリ（期間は 93 日まで） */
+export type DayserviceSupportRecordsQuery = {
+  facility_id: string;
+  from: string;
+  to: string;
+  kind?: DayserviceSupportRecordKind;
+  client_id?: string;
+};
+
+/** 利用者の確認・欠席時の対応・訪問支援の 1 行 */
+export type DayserviceSupportRecord = {
+  id: string;
+  clientId: string;
+  date: string;
+  kind: DayserviceSupportRecordKind;
+  /** false = 取り消した利用者の確認 */
+  done: boolean;
+  counterpart: "self" | "family" | "other" | null;
+  method: "in_person" | "phone" | "online" | "signature" | "other" | null;
+  clientState: string | null;
+  content: string | null;
+  standardMinutes: number | null;
+  staffId: string | null;
+  details: DayserviceSupportRecordDetails | null;
+  updatedAt: string;
+};
+
+/** POST /dayservice/support-records/bulk-confirm の入力（利用者の確認の一括。結果は弁当・おやつの一括と同じ形） */
+export type BulkConfirmUsersInput = Omit<BulkSetStatusFlagsInput, "field">;
+
+/** PUT /dayservice/support-records の body（渡した行だけ・あれば中身を丸ごと置き換える） */
+export type SetDayserviceSupportRecordsInput = {
+  facilityId: string;
+  date: string;
+  items: {
+    clientId: string;
+    kind: DayserviceSupportRecordKind;
+    /** 省略は true。false は利用者の確認の取り消しだけ */
+    done?: boolean;
+    counterpart?: "self" | "family" | "other" | null;
+    method?: "in_person" | "phone" | "online" | "signature" | "other" | null;
+    /** 欠席時の対応は必須 */
+    clientState?: string | null;
+    /** 欠席時の対応・訪問支援は必須 */
+    content?: string | null;
+    /** 訪問支援は必須（計画の標準的な時間・分） */
+    standardMinutes?: number | null;
+    staffId?: string | null;
+    details?: DayserviceSupportRecordDetails | null;
+  }[];
 };
 
 export type DayserviceExerciseMenu = {
@@ -14777,7 +16324,9 @@ export type DayserviceExerciseBoardRow = DayserviceClientNameColumns & {
   /** 割り当てたメニュー（並び順）と、その日にチェックしたか */
   menus: { menuId: string; name: string; checked: boolean }[];
   progress: DayserviceExerciseProgress;
-  /** その日に有効な個別機能訓練計画書があるか（介護記録の閲覧権限が無い・欠席なら null） */
+  /** その日の予定が障害福祉の指定（生活介護など）か。加算の欄は対象外（hasTrainingPlan は null・additionEligible は false） */
+  additionOutOfScope: boolean;
+  /** その日に有効な個別機能訓練計画書があるか（介護記録の閲覧権限が無い・欠席・障害福祉の日なら null） */
   hasTrainingPlan: boolean | null;
   /** 加算の欄（運動が 1 つでも済み かつ 計画書あり）。計画書の有無が分からなければ null */
   additionEligible: boolean | null;
@@ -14837,7 +16386,7 @@ export type DayserviceExerciseChecksBulkResult = {
   /** 動かした人と、足した・外したメニュー（元に戻すは入れ替えてもう一度呼ぶ） */
   applied: { clientId: string; added: string[]; removed: string[]; progress: DayserviceExerciseProgress }[];
   /** 動かさなかった人と理由 */
-  skippedPeople: { clientId: string; reason: "notAttending" | "absent" | "notAssigned" | "unchanged" | "failed" }[];
+  skippedPeople: { clientId: string; reason: "notAttending" | "absent" | "notAssigned" | "notInDesignation" | "unchanged" | "failed" }[];
 };
 
 export type DayserviceVitalWatch = {
@@ -15254,6 +16803,37 @@ export type UpdateChatThinkingPolicyInput = {
   deepDailyTurnLimit: number;
 };
 
+export type ClientProcessSetting = {
+  facilityId: string;
+  clientId: string;
+  /** 「やらない」の工程のキー（キーの順）。空なら全部「やる」 */
+  excludedProcessKeys: string[];
+  /** その人の指定で制度の必須なので「やらない」にできない工程のキー（キーの順）。今「やらない」なら戻すことはできる */
+  lockedProcessKeys: string[];
+};
+
+/** GET /client/process-settings のクエリ（facility_id だけ = 事業所の全員・client_id だけ = その人の事業所ごと・両方 = その 1 組。どちらか必須） */
+export type ClientProcessSettingsQuery = {
+  facility_id?: string;
+  client_id?: string;
+};
+
+/** PUT /client/process-settings の body（1 人 × 1 事業所の「やらない」を置き換える・制度の必須は 400） */
+export type SetClientProcessSettingsInput = {
+  facilityId: string;
+  clientId: string;
+  excludedProcessKeys: string[];
+};
+
+/** PATCH /client/process-settings の body（1 人 × 1 事業所 × 1 工程の「やらない」を付け外し・ほかの工程に触らない） */
+export type SetClientProcessExclusionInput = {
+  facilityId: string;
+  clientId: string;
+  processKey: string;
+  /** true で「やらない」・false で「やる」に戻す */
+  excluded: boolean;
+};
+
 /** `GET /client/handover` のクエリ（事業所 × 日付） */
 export type ClientHandoverQuery = {
   facility_id: string;
@@ -15582,6 +17162,7 @@ export type ClosingUnitCandidate = import("@qaito/schemas/daily-closing").Closin
 export type ClosingField = import("@qaito/schemas/daily-closing").ClosingField;
 export type ClosingDay = import("@qaito/schemas/daily-closing").ClosingDay;
 export type ClosingMonthSummary = import("@qaito/schemas/daily-closing").ClosingMonthSummary;
+export type ClosingFieldProgress = import("@qaito/schemas/daily-closing").ClosingFieldProgress;
 export type ClosingMissingUnit = import("@qaito/schemas/daily-closing").ClosingMissingUnit;
 export type ClosingProgress = import("@qaito/schemas/daily-closing").ClosingProgress;
 export type ClosingDivisionProgress = import("@qaito/schemas/daily-closing").ClosingProgress & {
@@ -15612,6 +17193,10 @@ export type ClosingUnitList = {
 };
 /** GET /daily-closing/units/:id/months/:month（契約 `daily-closing.months`） */
 export type ClosingUnitMonth = {
+  billingConfirmation?: import("@qaito/schemas/daily-closing").ClosingBillingConfirmation | null;
+  billingOrgWide?: boolean;
+  billingHistory?: import("@qaito/schemas/daily-closing").ClosingBillingRevision[];
+  billingReadyMonths?: string[];
   unit: ClosingUnit;
   month: string;
   asOf: string;
@@ -15622,14 +17207,25 @@ export type ClosingUnitMonth = {
   totals: ClosingFieldTotals;
   summary: ClosingMonthSummary;
   monthActual: ClosingMonthActual;
+  /** 請求エンジンの計算（エンジンの部署だけ。それ以外は null） */
+  engine: ClosingEngineState | null;
 };
+/** 部署 × 月の請求エンジンの計算 */
+export type ClosingEngineState = import("@qaito/schemas/daily-closing").ClosingEngineState;
+/** 売上の出どころ（engine = 請求エンジンの金額 / estimate = 件数 × 単価の概算） */
+export type ClosingSalesBasis = import("@qaito/schemas/daily-closing").ClosingSalesBasis;
+/** POST /daily-closing/units/:id/months/:month/engine-refresh の応答 */
+export type ClosingEngineRefreshRequested = import("@qaito/schemas/daily-closing").ClosingEngineRefreshRequested;
+export type ClosingEntryRevision = import("@qaito/schemas/daily-closing").ClosingEntryRevision;
+/** 着地の根拠（actual = 締まった / schedule = 予定 × エンジンの 1 件あたり / estimate = 予定 × 欄の単価・日割り） */
+export type ClosingLandingBasis = import("@qaito/schemas/daily-closing").ClosingLandingBasis;
 /** GET /daily-closing/missing（契約 `daily-closing.missing`） */
 export type ClosingMissingEntries = {
   month: string;
   asOf: string;
   units: ClosingMissingUnit[];
 };
-/** GET /daily-closing/day-flash（契約 `daily-closing.day-flash`）。単価が無ければ data は null */
+/** GET /daily-closing/day-flash（契約 `daily-closing.day-flash`）。エンジンの金額も単価も無ければ data は null */
 export type ClosingDayFlash = {
   unitId: string;
   facilityId: string;
@@ -15638,8 +17234,11 @@ export type ClosingDayFlash = {
   attendance: number;
   /** 利用人数の欄の単価（円） */
   unitPriceYen: number;
-  /** 暫定売上（円） */
+  /** 売上（円）。basis = engine は請求エンジンの金額、estimate は利用人数 × 単価 */
   salesYen: number;
+  basis: ClosingSalesBasis;
+  /** 請求エンジンで最後に計算した時刻（計算していなければ null） */
+  computedAt: string | null;
 };
 /** GET /daily-closing/divisions の 1 行（契約 `daily-closing.divisions`） */
 export type ClosingDivision = {
@@ -16017,7 +17616,29 @@ export type RecreationAdminOfficialPlaylistItem = import("@qaito/schemas/recreat
 export type RecreationAdminOfficialPlaylist = import("@qaito/schemas/recreation").RecreationAdminOfficialPlaylist;
 
 /** 訪問看護記録書Ⅱ（契約 `nursing.visit-records`） */
+export type PreviousNursingVisitRecord = import("@qaito/schemas/nursing-visit-record-structured").PreviousNursingVisitRecord;
+/** 記録書Ⅱの詳細だけが持つ、訪問で実際に測ったバイタル（camelCase）。 */
+export type NursingVisitRecordDetail = NursingVisitRecord & {
+  updatedAt: string;
+  measuredVitals: ({
+    id: string;
+    recordedAt: string;
+    clientId: string;
+    facilityId: string | null;
+  } & Partial<Record<import("@qaito/schemas/nursing-visit-record-validation").NursingVitalNumberKey, string | number | null>>)[];
+};
+
+/** 下書きでは一部の欄を保存できないことがある。再保存には返された ID と更新日時を使う。 */
+export type NursingVisitSaveResult = {
+  record: { id: string; updatedAt: string; status: "draft" | "final" };
+  vitalId: string | null;
+  vitalIds: string[];
+  unsavedFields: { field: string; message: string }[];
+  warnings: { missingSoapMarks: ("S" | "O" | "A" | "P")[] };
+};
+
 export type NursingVisitRecord = {
+  structured: import("@qaito/schemas/nursing-visit-record-structured").NursingVisitStructured;
   status: "draft" | "final";
   finalizedAt: string | null;
   id: string;
@@ -16039,23 +17660,27 @@ export type NursingVisitRecord = {
   warnings: { missingSoapMarks: ("S" | "O" | "A" | "P")[] };
 };
 
-/** 24時間対応の記録の一覧の 1 件（契約 `nursing.oncall-records`）。氏名は `client:read` が無ければ「非公開」 */
-export type NursingOncallRecord = {
+/** 経過記録の一覧の 1 件（契約 `nursing.progress-notes`）。氏名は `client:read` が無ければ「非公開」 */
+export type NursingProgressNote = {
   id: string;
   facilityId: string;
   clientId: string;
   clientName: string;
-  /** 相談を受けた時刻（ISO 8601） */
+  /** 区分。24時間対応（oncall）だけが response・outcome・doctorContacted・緊急訪問を持つ */
+  category: "oncall" | "phone" | "consultation" | "handover" | "conference" | "other";
+  /** 記録の日時（24時間対応は相談を受けた時刻・ISO 8601） */
   receivedAt: string;
   callerKind: "self" | "family" | "care_manager" | "doctor" | "institution" | "other";
   callerName: string | null;
-  method: "phone" | "line" | "other";
+  method: "phone" | "line" | "in_person" | "other";
   phoneCallId: string | null;
   responderStaffId: string;
   responderName: string | null;
   consultation: string;
-  response: string;
-  outcome: "phone_only" | "emergency_visit" | "hospital" | "other";
+  /** した対応。24時間対応だけ（ほかの区分は null） */
+  response: string | null;
+  /** 結果。24時間対応だけ（ほかの区分は null） */
+  outcome: "phone_only" | "emergency_visit" | "hospital" | "other" | null;
   /** 結んだ緊急訪問（schedule の訪問）。無ければ null */
   visitId: string | null;
   doctorContacted: boolean;
@@ -16075,7 +17700,7 @@ export type NursingOncallRecord = {
   updatedAt: string;
 };
 export type NursingOncallReader = { userId: string; name: string | null; readAt: string };
-export type NursingOncallComment = {
+export type NursingProgressNoteComment = {
   id: string;
   recordId: string;
   body: string;
@@ -16085,19 +17710,19 @@ export type NursingOncallComment = {
   createdAt: string;
 };
 /** 1 件（読んだ人・コメントを含む） */
-export type NursingOncallRecordDetail = NursingOncallRecord & {
+export type NursingProgressNoteDetail = NursingProgressNote & {
   readers: NursingOncallReader[];
-  comments: NursingOncallComment[];
+  comments: NursingProgressNoteComment[];
   /** 結んだ緊急訪問が生きているか（取り消し・削除済みなら false。結んでいない・予定を読めないときは null）。1 件の GET だけが返す */
   visitAlive?: boolean | null;
 };
 /** 記録の保存のあと緊急訪問を作れなかったとき（記録は保存済み） */
-export type NursingOncallEmergencyFailure = import("@qaito/schemas/nursing-oncall-records").OncallEmergencyFailure;
+export type NursingProgressNoteEmergencyFailure = import("@qaito/schemas/nursing-progress-notes").ProgressNoteEmergencyFailure;
 /** 作成・更新の結果。`emergencyStartTime` を渡して緊急訪問を作れなかったときだけ `emergencyFailure` が入る（それ以外は null） */
-export type NursingOncallRecordSaved = NursingOncallRecordDetail & {
-  emergencyFailure: NursingOncallEmergencyFailure | null;
+export type NursingProgressNoteSaved = NursingProgressNoteDetail & {
+  emergencyFailure: NursingProgressNoteEmergencyFailure | null;
 };
-export type NursingOncallCounts = {
+export type NursingProgressNoteCounts = {
   all: number;
   unread: number;
   read: number;
@@ -16105,22 +17730,39 @@ export type NursingOncallCounts = {
   /** 「読んだ」を付けられるか。false の職員には未読の件数を出さない */
   canMarkRead: boolean;
 };
-export type NursingOncallUnreadCount = { unread: number; canMarkRead: boolean };
-export type NursingOncallEmergencyVisitResult = {
+export type NursingProgressNoteUnreadCount = { unread: number; canMarkRead: boolean };
+export type NursingProgressNoteEmergencyVisitResult = {
   visitId: string;
   /** 記録に結べたあとの読み直しが失敗したときは無い（結べた時点で成功） */
-  record?: NursingOncallRecordDetail;
+  record?: NursingProgressNoteDetail;
   /** 前の試みで作ったが記録に結べていなかった訪問に結んだ（新しくは作っていない） */
   reused: boolean;
 };
-export type CreateNursingOncallRecordInput = import("@qaito/schemas/nursing-oncall-records").CreateNursingOncallRecordInput;
-export type UpdateNursingOncallRecordInput = import("@qaito/schemas/nursing-oncall-records").UpdateNursingOncallRecordInput;
-export type ListNursingOncallRecordsQuery = import("@qaito/schemas/nursing-oncall-records").ListNursingOncallRecordsQuery;
-export type CountNursingOncallRecordsQuery = import("@qaito/schemas/nursing-oncall-records").CountNursingOncallRecordsQuery;
-export type CountNursingOncallUnreadQuery = import("@qaito/schemas/nursing-oncall-records").CountNursingOncallUnreadQuery;
-export type SetNursingOncallFavoriteInput = import("@qaito/schemas/nursing-oncall-records").SetNursingOncallFavoriteInput;
-export type CreateNursingOncallCommentInput = import("@qaito/schemas/nursing-oncall-records").CreateNursingOncallCommentInput;
-export type CreateNursingOncallEmergencyVisitInput = import("@qaito/schemas/nursing-oncall-records").CreateNursingOncallEmergencyVisitInput;
+export type CreateNursingProgressNoteInput = import("@qaito/schemas/nursing-progress-notes").CreateNursingProgressNoteInput;
+export type UpdateNursingProgressNoteInput = import("@qaito/schemas/nursing-progress-notes").UpdateNursingProgressNoteInput;
+export type ListNursingProgressNotesQuery = import("@qaito/schemas/nursing-progress-notes").ListNursingProgressNotesQuery;
+export type CountNursingProgressNotesQuery = import("@qaito/schemas/nursing-progress-notes").CountNursingProgressNotesQuery;
+export type CountNursingProgressNoteUnreadQuery = import("@qaito/schemas/nursing-progress-notes").CountNursingProgressNoteUnreadQuery;
+export type SetNursingProgressNoteFavoriteInput = import("@qaito/schemas/nursing-progress-notes").SetNursingProgressNoteFavoriteInput;
+export type CreateNursingProgressNoteCommentInput = import("@qaito/schemas/nursing-progress-notes").CreateNursingProgressNoteCommentInput;
+export type CreateNursingProgressNoteEmergencyVisitInput = import("@qaito/schemas/nursing-progress-notes").CreateNursingProgressNoteEmergencyVisitInput;
+
+/** 予定外の訪問を記録書Ⅱの一覧から作る（POST /nursing/unplanned-visits）。区分の省略は直近の訪問看護の訪問から写す・主担当の省略は呼んだ人の職員 */
+export type CreateNursingUnplannedVisitInput = import("@qaito/schemas/nursing-visit-management").CreateNursingUnplannedVisitInput;
+/** 作った訪問と、その記録書Ⅱ（下書き）の ID */
+export type NursingUnplannedVisit = import("@qaito/schemas/nursing-visit-management").NursingUnplannedVisitData;
+/** 訪問の削除（POST /nursing/visits/:visitId/remove）。記録書Ⅱが有るときは recordAction（delete / move）が要る */
+export type ReassignNursingRecordInput = import("@qaito/schemas/nursing-visit-management").ReassignNursingRecordInput;
+export type ReassignedNursingRecord = { clientId: string; targetVisitId: string };
+export type RemoveNursingVisitInput = import("@qaito/schemas/nursing-visit-management").RemoveNursingVisitInput;
+/** 訪問の削除の前に読む情報（有効な記録書Ⅱと、付け替え先の候補） */
+export type NursingVisitRemovalOptions = import("@qaito/schemas/nursing-visit-management").NursingVisitRemovalOptions;
+/** 訪問の削除の結果。recordAction = none（記録書Ⅱが無かった）/ delete / move */
+export type NursingVisitRemoval = {
+  visitId: string;
+  recordAction: "none" | "delete" | "move";
+  targetVisitId: string | null;
+};
 
 export type CreateNursingVisitRecordInput = import("@qaito/schemas/nursing-visit-records").CreateNursingVisitRecordInput;
 export type UpdateNursingVisitRecordInput = import("@qaito/schemas/nursing-visit-records").UpdateNursingVisitRecordInput;
@@ -16129,6 +17771,11 @@ export type NursingVisitRecordStatus = import("@qaito/schemas/nursing-visit-stat
 export type ListNursingVisitRecordStatusesQuery = import("@qaito/schemas/nursing-visit-statuses").ListNursingVisitRecordStatusesQuery;
 export type NursingHome = import("@qaito/schemas/nursing-home").NursingHome;
 export type GetNursingHomeQuery = import("@qaito/schemas/nursing-home").GetNursingHomeQuery;
+export type NursingAiDraft = import("@qaito/schemas/nursing-home").NursingAiDraft;
+export type NursingAiDrafts = import("@qaito/schemas/nursing-home").NursingAiDrafts;
+export type ListNursingAiDraftsQuery = import("@qaito/schemas/nursing-home").ListNursingAiDraftsQuery;
+export type NursingOncallProcesses = import("@qaito/schemas/nursing-oncall-processes").NursingOncallProcesses;
+export type ListNursingOncallProcessesQuery = import("@qaito/schemas/nursing-oncall-processes").ListNursingOncallProcessesQuery;
 export type NursingRehabChecks = import("@qaito/schemas/nursing-rehab-checks").NursingRehabChecks;
 export type NursingPlanVisitStaffTypesQuery = import("@qaito/schemas/nursing-plan").NursingPlanVisitStaffTypesQuery;
 export type NursingPlanVisitStaffTypes = import("@qaito/schemas/nursing-plan").NursingPlanVisitStaffTypes;
@@ -16138,6 +17785,29 @@ export type NursingClientSummaryContent = import("@qaito/schemas/nursing-client-
 export type NursingClientSummaryInput = import("@qaito/schemas/nursing-client-summary").NursingClientSummaryInput;
 export type NursingRoster = import("@qaito/schemas/nursing-roster").NursingRoster;
 export type NursingRosterRow = import("@qaito/schemas/nursing-roster").NursingRosterRow;
+export type NursingBulkPrintDocState = import("@qaito/schemas/nursing-bulk-print").NursingBulkPrintDocState;
+/** GET /nursing/bulk-print/candidates の行（利用者ごと） */
+export type NursingBulkPrintCandidate = {
+  clientId: string;
+  clientName: string;
+  /** 宛先。未登録なら null */
+  addressee: { organization: string | null; person: string | null } | null;
+  addresseeUnreadable: boolean;
+  plan: NursingBulkPrintDocState & { sent: boolean };
+  report: NursingBulkPrintDocState & { sent: boolean };
+  instructionRequest: NursingBulkPrintDocState;
+};
+export type NursingBulkPrintCandidatesQuery = { facilityId: string; month: string; to?: "doctor" | "care_manager" };
+/** POST /nursing/bulk-print/pdf の本文。documents と envelope はどちらか 1 つ。clientIds は 100 件まで */
+export type RenderNursingBulkPrintRequest = {
+  copies?: Record<string, number>;
+  facilityId: string;
+  month: string;
+  to?: "doctor" | "care_manager";
+  documents?: ("plan" | "report" | "instruction_request")[];
+  envelope?: { size?: "naga3" | "naga4" | "kaku2" | "kaku3" | "kakuA4"; kind?: "send" | "return" | "both"; enclosure?: string; offset?: { xMm: number; yMm: number } };
+  clientIds: string[];
+};
 export type ListNursingRosterQuery = import("@qaito/schemas/nursing-roster").ListNursingRosterQuery;
 export type SaveNursingVisitRecordInput = import("@qaito/schemas/save-nursing-visit-record").SaveNursingVisitRecordInput;
 export type UpdateSaveNursingVisitRecordInput = import("@qaito/schemas/save-nursing-visit-record").UpdateSaveNursingVisitRecordInput;
@@ -16187,8 +17857,11 @@ export type VisitInsuranceVisit = {
   overrideReason: string | null;
   /** 効く値（手の直し ?? 自動） */
   effective: VisitInsuranceKind;
+  category: VisitInsuranceKind;
+  unresolved: boolean;
 };
 export type ClientVisitInsurance = {
+  unresolvedCount: number;
   clientId: string;
   facilityId: string;
   month: string;
@@ -16198,7 +17871,10 @@ export type ClientVisitInsurance = {
   iryoConfirmation: { id: string; confirmedAt: string } | null;
 };
 export type SetVisitInsuranceOverrideInput = import("@qaito/schemas/visit-insurance").SetVisitInsuranceOverrideInput;
+export type AlignVisitInsuranceInput = import("@qaito/schemas/visit-insurance").AlignVisitInsuranceInput;
+export type AlignVisitInsuranceResult = { aligned: number; skippedLocked: number };
 export type VisitInsuranceOverrideResult = {
+  serviceCategory: VisitInsuranceKind;
   visitId: string;
   insuranceOverride: VisitInsuranceKind | null;
   insuranceOverrideReason: string | null;
@@ -16231,6 +17907,7 @@ export type NursingVisitRecording = {
  deletion:{allowed:true}|{allowed:false;reason:"record_already_submitted"|"recording_not_owner"|"permission"};
  contentType:string;sizeBytes:number;durationSec:number;
  status:"awaiting_upload"|"stored"|"transcribing"|"drafting"|"done"|"failed";
+ hasTranscript:boolean;
  failureReason:string|null;draft:import("@qaito/schemas/nursing-visit-recording").NursingVisitRecordingDraft|null;
  createdAt:string;updatedAt:string;purgedAt:string|null;
 };
@@ -16239,7 +17916,7 @@ export type NursingRecordingTranscript = import("@qaito/schemas/nursing-visit-re
 /** 録音の一覧の絞り込み（訪問・利用者・事業所。どれも任意。limit は 1〜200・既定 50） */
 export type ListNursingVisitRecordingsQuery = {visitId?:string;clientId?:string;facilityId?:string;limit?:number;offset?:number};
 /** マイドライブの本人の音声ファイルを訪問看護の録音として登録する入力（指すだけ・コピーしない）。durationSec は分かれば渡す */
-export type RegisterNursingVisitRecordingFromDriveInput = {userFileId:string;visitId:string;durationSec?:number;consent:true};
+export type RegisterNursingVisitRecordingFromDriveInput = {userFileId:string;visitId:string;durationSec?:number;startedAt?:string;consent:true};
 export type NursingVisitRecordingRegistration = import("@qaito/schemas/nursing-visit-recording").NursingVisitRecordingRegistration;
 export type NursingRecordingUrl = {url:string;expiresInSec:number};
 
@@ -16542,6 +18219,55 @@ export type JobReportMyToday = {
   report: JobReport | null;
 };
 
+export type FarmCropKey = import("@qaito/schemas/job-report").FarmCropKey;
+
+/** 自分の区画の 1 マス。`waters` は実るまでの水やりの回数（空きは 0） */
+export type JobFarmTile = {
+  index: number;
+  crop: FarmCropKey | null;
+  /** 収穫のあとに植える作物（null = 同じ作物） */
+  next: FarmCropKey | null;
+  water: number;
+  waters: number;
+  wateredToday: number;
+  ripe: boolean;
+};
+
+export type JobFarmPlot = {
+  points: number;
+  xp: number;
+  level: number;
+  levelXp: number;
+  nextLevelXp: number | null;
+  tileCount: number;
+  tiles: JobFarmTile[];
+  harvestTotal: number;
+  collection: Partial<Record<FarmCropKey, number>>;
+};
+
+/** 自分の農園（GET /job-report/me/farm と、遊ぶ口の戻り値） */
+export type JobFarmMine = {
+  today: string;
+  plot: JobFarmPlot;
+  /** 今受け取れる点（null = 数え直していない。種まき・水やり・収穫の戻り） */
+  collectable: number | null;
+};
+
+export type JobFarmNeighbor = {
+  name: string;
+  isMe: boolean;
+  level: number;
+  tiles: { crop: FarmCropKey | null; stage: 0 | 1 | 2 | 3 | 4 }[];
+};
+
+/** 事業所の農園（GET /job-report/farm・名前・レベル・作物の姿だけ） */
+export type JobFarmFacility = {
+  facilityId: string | null;
+  plots: JobFarmNeighbor[];
+  /** 100 人で切れたか */
+  more: boolean;
+};
+
 export type ReceptionLogKind = import("@qaito/schemas/reception").ReceptionLogKind;
 export type ReceptionNotificationErrorCode = import("@qaito/schemas/reception").ReceptionNotificationErrorCode;
 export type ReceptionNotifyChannel = import("@qaito/schemas/reception").ReceptionNotifyChannel;
@@ -16615,6 +18341,18 @@ export type ReceptionPermissionContext = {
   isAdmin: boolean;
   canWrite: boolean;
   canDelete: boolean;
+};
+export type DraftNursingPlanInput = import("@qaito/schemas/api/nursing-plan").DraftNursingPlanInput;
+/** POST /care-plan/nursing/reports/:id/regenerate の本文（作り直す欄・看護師のメモ。どれも任意） */
+export type RegenerateNursingReportDraftInput = import("@qaito/schemas/api/nursing-plan").RegenerateNursingReportDraftInput;
+export type NursingPlanDraftResult = {
+  generatedAt: string;
+  sources: import("@qaito/schemas/api/nursing-plan").NursingPlanDraftResult["sources"];
+  goal: import("@qaito/schemas/api/nursing-plan").NursingPlanDraftGoal | null;
+  problems: import("@qaito/schemas/api/nursing-plan").NursingPlanDraftResult["problems"];
+  unavailable: import("@qaito/schemas/api/nursing-plan").NursingPlanDraftResult["unavailable"];
+  aiFailed?: boolean;
+  aiFailedReason?: "quota";
 };
 export type DraftNursingIntakeInput = import("@qaito/schemas/api/nursing-plan").DraftNursingIntakeInput;
 export type NursingIntakeDraftResult = {
@@ -16791,7 +18529,7 @@ export type ConditionCandidateBasis = ConditionCandidateDiagnosisBasis | Conditi
 
 export type ConditionCandidate = {
   category: "besshi7" | "besshi8";
-  /** 別表7/8 の項目コード（B7-01〜 / B8-01〜） */
+  /** 別表7/8 の項目コード（B7-01〜 / B8-41〜） */
   conditionCode: string;
   /** 告示の文言そのまま */
   conditionLabel: string;
@@ -16910,6 +18648,804 @@ export type RevokePublicLinkResult = { started: boolean; link: PublicLink | null
 export type LibraryShareCreated = { linkId: string; url: string; skippedImages: number };
 export type LibraryShareUpdated = { linkId: string; generation: number; skippedImages: number };
 
+/** 事業所 × 指定サービス（クエリ） */
+export type DayserviceRecordSheetTypeQuery = {
+  facility_id: string;
+  service_category: string;
+  /** 事業所の指定サービスの種類（クエリなので必ず値がある。記録の列の NULL とは別） */
+  service_type_code: string;
+};
+
+/** 事業所 × 指定サービス × 月（クエリ） */
+export type DayserviceRecordSheetMonthQuery = DayserviceRecordSheetTypeQuery & { month: string };
+
+export type DayserviceRecordSheetRow = {
+  processKey: string;
+  /** 実績表の区分: regulated 制度の必須 / addition 加算に使われる工程 / optional 任意の工程 */
+  section: "regulated" | "addition" | "optional";
+  /** その工程を見る加算・減算のキー（加算に使われる工程だけ） */
+  additions: string[];
+  /** 記録の種類（記録・送迎・バイタル・入浴・機能訓練・食事・ドリンク・口腔・服薬・その他のキー） */
+  recordKind: string | null;
+  /** 列（columns[].key）と列の名前 */
+  columnKey: string;
+  columnName: string;
+  sortOrder: number;
+  /** 「必須」の印（空のマスがあると日の確定を止める） */
+  required: boolean;
+  /** 印を変えられない（制度の必須） */
+  requiredLocked: boolean;
+  /** その日の記録から読めるか。false なら「必須」でも日の確定を止めない（申し送りなど） */
+  readFromDay: boolean;
+};
+
+/** 任意の工程の候補 1 つ。effect = つけたときに今変わること（grid 列が出て必須にできる / readable 記録から読めて必須にできる / list_only 実績表に載るだけ） */
+export type DayserviceRecordSheetOptionalCandidate = {
+  processKey: string;
+  recordKind: string | null;
+  /** 実績入力の列のキー（無ければ null） */
+  gridColumn: string | null;
+  /** 記録する画面のキー */
+  recordScreen: string;
+  effect: "grid" | "readable" | "list_only";
+};
+
+/** 最後に保存したもの（変えた人・日時） */
+export type DayserviceRecordSheetSavedInfo = {
+  id: string;
+  serviceCategory: string;
+  serviceTypeCode: string;
+  updatedAt: string;
+  updatedByUserId: string | null;
+  /** 変えた人の名前（同じ組織の人だけ） */
+  updatedByName: string | null;
+};
+
+export type DayserviceRecordSheetWarning = { code: "process_retired"; processKey: string };
+
+/** 実績表の 1 列（1 つ選ぶ組を and で束ねたもの） */
+export type DayserviceRecordSheetColumn = {
+  key: string;
+  name: string;
+  section: "regulated" | "addition" | "optional";
+  required: boolean;
+  requiredLocked: boolean;
+  groups: { key: string; options: string[]; inSheet: string[] }[];
+};
+
+/** GET /dayservice/record-sheets/month のレスポンス */
+export type DayserviceRecordSheetMonth = {
+  month: string;
+  /** 最後に保存したもの。まだ保存していなければ null */
+  saved: DayserviceRecordSheetSavedInfo | null;
+  rows: DayserviceRecordSheetRow[];
+  warnings: DayserviceRecordSheetWarning[];
+  /** つけ外しできる任意の工程の候補（その種別の工程から、制度の必須・加算に使われる工程を除いた全部） */
+  optionalCandidates: DayserviceRecordSheetOptionalCandidate[];
+  /** 列 = 1 つ選ぶ組（or）を and で束ねたもの */
+  columns: DayserviceRecordSheetColumn[];
+};
+
+/** PUT /dayservice/record-sheets の入力 */
+export type SaveDayserviceRecordSheetInput = {
+  facilityId: string;
+  serviceCategory: string;
+  serviceTypeCode: string;
+  /** つける任意の工程 */
+  optional?: string[];
+  /** 「必須」の印を付ける列（列のキーか工程のキー） */
+  required?: string[];
+  /** 列の並び（工程のキーの順） */
+  order?: string[];
+};
+
+/** PUT /dayservice/record-sheets のレスポンス */
+export type DayserviceRecordSheetSaved = { saved: DayserviceRecordSheetSavedInfo; rowCount: number };
+
+export type DayserviceMatrixCondition = {
+  id: string;
+  kind: string;
+  criteriaText: string;
+  processKey: string | null;
+  check: "auto" | "manual" | "rule";
+  threshold: { value: number; unit: string } | null;
+  scopePeriod: string | null;
+  /** 計画・定期の業務の種類（plan / home_visit / review / measure / record）。無ければ null */
+  workKind: string | null;
+};
+
+export type DayserviceMatrixAddition = {
+  key: string;
+  name: string;
+  kind: "addition" | "subtraction" | "rate" | "base";
+  filing: "required" | "none";
+  /** 届出のキー（同じキーの加算は 1 つの届出で立つ）。無ければ null */
+  filingGroupKey: string | null;
+  exclusiveSet: string | null;
+  /** 判定するか（届出の期間がその月にかかる・届出の要らない加算・減算） */
+  billable: boolean;
+  filed: boolean;
+  conditionGroups: DayserviceMatrixCondition[][];
+  /** 工程の条件の組ごとの工程（組の中は OR） */
+  processChoices: { groupIndex: number; allowed: string[] }[];
+  /** 減算の、工程の値ごとの向き（avoids = 減算しない / triggers = 減算になる）。減算でない・決められないときは null */
+  subtractionValues: { avoids: string[]; triggers: string[] } | null;
+};
+
+/** GET /dayservice/nav-screens のクエリ（facility_id を省くと「全事業所」。date はその日の指定を解く日） */
+export type DayserviceNavScreensQuery = { facility_id?: string; date: string };
+
+/**
+ * GET /dayservice/nav-screens のレスポンス（ナビに出す画面・可変のサイドバー）。
+ * filtered = false は、実績表を 1 つも保存していない事業所（候補になる工程の画面を全部出す）か、指定が決まらない事業所・「全事業所」（障害福祉だけの画面のほかを全部出す）。inputs・boards・outputs はナビの並び
+ */
+export type DayserviceNavScreens = {
+  filtered: boolean;
+  inputs: (
+    | "daily_records"
+    | "exercise_input"
+    | "medication_input"
+    | "drinks_input"
+    | "handover_input"
+    | "nursing_progress_input"
+    | "self_pay_input"
+    | "photos_input"
+    | "nutrition_input"
+    | "oral_function_input"
+    | "screening_input"
+    | "function_training_link_input"
+    | "rehab_plan_training_input"
+    | "absence_support_input"
+    | "home_visit_support_input"
+    | "bath_home_assessment_input"
+    | "function_training_link_report_input"
+    | "nutrition_evaluation_input"
+    | "oral_function_evaluation_input"
+    | "trial_use_support_input"
+    | "daily_jobs_input"
+  )[];
+  boards: ("floor" | "vitals" | "bath" | "meal" | "exercise" | "drink" | "handover" | "nursing" | "medication" | "daily_jobs" | "facility_events")[];
+  /** 出力（送迎表出力 = 送迎の工程のどれか・連絡帳出力 = 連絡帳の工程かレク）。ナビの並び */
+  outputs: ("transport_daily" | "contact_sheets" | "disability_provision_records")[];
+  /** 基礎情報のうち工程に結び付く画面（薬一覧・送迎情報・車両・日次業務・ドリンク・運動メニュー）。ここに無い基礎情報はいつも出す */
+  masters: ("medications" | "transport_settings" | "transport_vehicles" | "daily_jobs_master" | "drink_menus" | "exercise_menus")[];
+  /** 出す画面ごとの区分（固定 = 実績表で外せない・任意 = 任意の工程で出ている）。showsAll = 全部入りの画面（実績入力）。processes = 出している ON の工程 */
+  tiers: {
+    kind: "input" | "board" | "output" | "master";
+    key: string;
+    tier: "fixed" | "optional";
+    showsAll: boolean;
+    processes: string[];
+    /** その画面を ON にしている指定。指定が 1 つ・「全事業所」なら空 */
+    designations: { serviceCategory: string; serviceTypeCode: string }[];
+  }[];
+  /** 実績表では ON だが、有効な届出が無いので出さない入力の画面 */
+  hiddenByFiling: string[];
+  /** 実績入力の列に出す加算の記録の工程（栄養改善・口腔機能向上など）と、それを ON にしている指定。指定が決まらない事業所・「全事業所」は空 */
+  additionRecords: { processKey: string; designations: { serviceCategory: string; serviceTypeCode: string }[] }[];
+};
+
+/** GET /dayservice/addition-matrix のレスポンス */
+export type DayserviceAdditionMatrix = {
+  month: string;
+  serviceCategory: string;
+  serviceTypeCode: string;
+  processes: { key: string; name: string; shortName: string | null; unit: string; outcome: string; noSink: boolean; basis: "regulated" | "optional" }[];
+  baselineGroups: { conditionGroup: number; reason: "regulation" | "billing"; processKeys: string[] }[];
+  additions: DayserviceMatrixAddition[];
+  sheet: DayserviceRecordSheetMonth;
+};
+
+/** 利用者 × 日（クエリ） */
+export type DayserviceRecordSheetDayQuery = DayserviceRecordSheetTypeQuery & { date: string };
+
+/**
+ * 工程の判定（日・月）の対象（クエリ）。service_category と service_type_code は組で渡すか、組で省く。
+ * 省けば通所介護の系統の全部の指定で、利用者ごとにその人の指定で判定する。
+ */
+export type DayserviceProcessJudgementTarget =
+  | { facility_id: string; service_category: string; service_type_code: string }
+  | { facility_id: string; service_category?: undefined; service_type_code?: undefined };
+export type DayserviceProcessJudgementDayQuery = DayserviceProcessJudgementTarget & { date: string };
+export type DayserviceProcessJudgementMonthQuery = DayserviceProcessJudgementTarget & { month: string };
+
+/** 判定した指定 1 つ（届出がある加算・届出の要らない加算・減算を判定する） */
+export type DayserviceJudgedDesignation = {
+  serviceCategory: string;
+  serviceTypeCode: string;
+  additions: { key: string; name: string }[];
+};
+
+/** 利用者の判定に使った指定（designationUnresolved = 指定が決まらず主の指定で判定した） */
+export type DayserviceClientDesignationFields = {
+  serviceCategory: string;
+  serviceTypeCode: string;
+  designationUnresolved: boolean;
+};
+
+/** GET /dayservice/process-judgements のレスポンス */
+export type DayserviceProcessJudgements = {
+  date: string;
+  dayConfirmed: boolean;
+  /** 判定した加算（指定ごとの和） */
+  additions: { key: string; name: string }[];
+  /** 判定した指定ごとの加算と根拠 */
+  designations: DayserviceJudgedDesignation[];
+  clients: (DayserviceClientDesignationFields & {
+    clientId: string;
+    applicable: boolean;
+    processes: string[];
+    additions: {
+      key: string;
+      applicable: boolean;
+      notApplicable: "absent" | "opted_out" | "other_tier" | null;
+      verdict: "met" | "unmet" | "unknown" | null;
+      processVerdict: "met" | "unmet" | "unknown" | null;
+      summary: "met" | "process_met" | "process_unmet" | "process_unknown" | "manual_only" | null;
+      missingProcesses: string[];
+      manualCount: number;
+    }[];
+    must: { conditionGroup: number; reason: "regulation" | "billing"; processKeys: string[]; state: "filled" | "missing" | "unknown" | "pending" }[];
+    serviceTime: {
+      plannedMinutes: number | null;
+      actualMinutes: number | null;
+      result: "as_planned" | "shortened" | "kept_large_drop" | "under_two_hours" | null;
+    };
+  })[];
+  scope: Record<string, unknown>;
+};
+
+export type RegulatoryRowState = "active" | "upcoming" | "abolished";
+
+/** 職種を置くサービス種類と配置の要件の要約（判定しない） */
+export type RegulatoryOccupationServiceType = {
+  serviceCategory: string;
+  code: string;
+  requirementNote: string | null;
+};
+
+/** 資格の更新の決まりの 1 期間 */
+export type RegulatoryQualificationRenewal = {
+  renewalKind: string;
+  intervalYears: number | null;
+  validFrom: string;
+  validTo: string | null;
+  state: RegulatoryRowState;
+  verified: boolean;
+};
+
+/** 制度の固定マスタのどの行にもある列（出どころ・期間・基準日から見た状態） */
+export type RegulatoryCommonFields = {
+  /** 適用の始まり */
+  validFrom: string;
+  /** 廃止の日（無ければ続いている） */
+  validTo: string | null;
+  /** 新しく選べる最後の日 */
+  selectableUntil: string | null;
+  /** 出どころの文書 */
+  sourceDoc: string;
+  /** 出どころの版 */
+  sourceVersion: string;
+  /** 文書の中の位置 */
+  sourceRef: string | null;
+  /** 出どころの原文と突き合わせたか */
+  verified: boolean;
+  basisKind: string;
+  ruledOn: string | null;
+  /** 補足 */
+  note: string | null;
+  /** 基準日から見た状態 */
+  state: RegulatoryRowState;
+};
+
+/** 制度の固定マスタの一覧のクエリ（どの一覧も同じ・関係の無い絞り込みは無視） */
+export type ListRegulatoryParams = {
+  /** 基準日（YYYY-MM-DD・省略は今日） */
+  asOf?: string;
+  /** 廃止の行も返す（既定は返さない） */
+  includeAbolished?: boolean;
+  /** 出どころを確かめていない行だけ */
+  unverifiedOnly?: boolean;
+  /** キー・名前の部分一致 */
+  q?: string;
+  /** 制度の区分（省略は kaigo_hoken） */
+  serviceCategory?: string;
+  /** サービス種類コード（2 桁）で絞る */
+  serviceTypeCode?: string;
+  /** 種類で絞る */
+  kind?: string;
+  /** 職種のキーで絞る */
+  occupationKey?: string;
+  /** 工程の区分で絞る（regulated = 制度の工程 / optional = 任意の工程） */
+  basis?: "regulated" | "optional";
+  /** 「計画・定期の業務」の表の列で絞る（要件） */
+  workKind?: "plan" | "home_visit" | "review" | "measure" | "record";
+};
+
+/** 制度の固定マスタ: サービス種類 */
+export type RegulatoryServiceType = RegulatoryCommonFields & {
+  /** 制度の区分 */
+  serviceCategory: string;
+  /** サービス種類コード（2 桁） */
+  code: string;
+  /** 正式な名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 給付（kaigo / yobo / chiiki / sogo / shogai_* / shogaiji_*） */
+  benefit: string;
+  /** サービスの系統（請求が計算するかは billing） */
+  serviceKind: string | null;
+  /** 請求の対応（supported / registration_only） */
+  billing: string;
+  /** 定員を使う */
+  usesCapacity: boolean;
+  /** 指定する所（prefecture / municipality） */
+  designatedBy: string;
+  /** 短期入所 */
+  shortStay: boolean;
+  /** 設置の根拠（kinds = 設置の根拠のどれかが要る / designation = 指定が根拠 / not_applicable = 事業所の指定ではない） */
+  establishmentBasis: string | null;
+  /** 事業所の指定などで新しく選べるか（false = 制度の行はあるが、まだ扱わない） */
+  selectable: boolean;
+  /** 対になるサービス種類 */
+  pairs: { serviceCategory: string; code: string }[];
+};
+
+/** 制度の固定マスタ: 加算と減算 */
+export type RegulatoryAdditionGroup = RegulatoryCommonFields & {
+  /** 加算のキー */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 種類（base / addition / subtraction / rate） */
+  kind: string;
+  /** 算定の単位 */
+  unit: string;
+  /** 届出（required / none） */
+  filing: string;
+  /** 届出のキー */
+  filingGroupKey: string | null;
+  /** 届出が月の途中から効くときの読み方（from_billable_month = その月から / calendar_month = 丸ごと掛かる月だけ）。届出の要らない加算は null */
+  filingEffect: string | null;
+  /** LIFE の提出が要る */
+  life: boolean;
+  /** 同時に取れない加算の組 */
+  exclusiveSet: string | null;
+  /** 判定を請求のコードが持つ */
+  judgedByCode: boolean;
+  /** 使えるサービス種類 */
+  serviceTypes: { serviceCategory: string; code: string; designationScope: string }[];
+};
+
+/** 制度の固定マスタ: 工程 */
+export type RegulatoryProcess = RegulatoryCommonFields & {
+  /** 工程のキー */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 数え方（day / month_count / six_months） */
+  unit: string;
+  /** 結果（done / substitute / not_done） */
+  outcome: string;
+  /** 入り方（record / plan / derived） */
+  input: string;
+  /** 由来 */
+  origins: string[];
+  /** 区分（regulated = 制度の工程 / optional = 任意の工程・origins から導く） */
+  basis: "regulated" | "optional";
+  /** 加算の要件に出てくる */
+  affectsAddition: boolean;
+};
+
+/** 制度の固定マスタ: 加算の要件 */
+export type RegulatoryRequirement = RegulatoryCommonFields & {
+  /** 要件の ID */
+  id: string;
+  /** 加算のキー */
+  additionGroupKey: string;
+  /** この種別だけの行なら区分 */
+  serviceCategory: string | null;
+  /** この種別だけの行ならコード */
+  serviceTypeCode: string | null;
+  /** 条件の組（同じ組は OR・組どうしは AND） */
+  conditionGroup: number;
+  /** 条件の種類 */
+  conditionKind: string;
+  /** 工程（process の行） */
+  processKey: string | null;
+  /** 職種（人員の条件の行で 1 つに決まるとき） */
+  occupationKey: string | null;
+  /** 「計画・定期の業務」の表の列（plan / home_visit / review / measure / record）。表に出ない行は null */
+  workKind: string | null;
+  /** 評価基準の文 */
+  criteriaText: string;
+  /** 数える期間 */
+  scopePeriod: string | null;
+  /** 数える単位 */
+  scopeSubject: string | null;
+  /** 起点（admission / discharge / death / contract / plan）。起点からの日数で数えない行は null */
+  anchorKind: string | null;
+  /** 起点の日を 0 とした、窓の始まり（両端を含む・負は前）。null は下限なし */
+  anchorFromDays: number | null;
+  /** 窓の終わり */
+  anchorToDays: number | null;
+  /** 基準値 */
+  thresholdValue: number | null;
+  /** 基準値の単位 */
+  thresholdUnit: string | null;
+};
+
+/** 制度の固定マスタ: 外せない工程 */
+export type RegulatoryBaselineProcess = RegulatoryCommonFields & {
+  /** 制度の区分 */
+  serviceCategory: string;
+  /** サービス種類コード */
+  serviceTypeCode: string;
+  /** どの指定で外せないか（any / standard = 共生型でない / kyosei = 共生型だけ / shisetsu = 障害者支援施設だけ） */
+  designationScope: string;
+  /** 工程のキー */
+  processKey: string;
+  /** 条件の組 */
+  conditionGroup: number;
+  /** 理由（regulation = 運営基準 / billing = 請求基準） */
+  reason: string;
+};
+
+/** 制度の固定マスタ: 職種 */
+export type RegulatoryOccupation = RegulatoryCommonFields & {
+  /** 職種のキー */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 出てくる所（staffing = 人員基準 / addition = 加算でだけ） */
+  appearsIn: string;
+  /** 置くサービス種類と配置の要件の要約 */
+  serviceTypes: RegulatoryOccupationServiceType[];
+};
+
+/** 制度の固定マスタ: 資格 */
+export type RegulatoryQualification = RegulatoryCommonFields & {
+  /** 資格のキー */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 種類（national / training / appointment） */
+  kind: string;
+  /** 与える所 */
+  licensingBody: string;
+  /** 証明の書類 */
+  proofDocument: string;
+  /** 登録番号がある */
+  hasRegistrationNumber: boolean;
+  /** 更新の決まり（期間の順） */
+  renewals: RegulatoryQualificationRenewal[];
+};
+
+/** 制度の固定マスタ: 職種 × 資格 */
+export type RegulatoryOccupationQualification = RegulatoryCommonFields & {
+  /** 職種のキー */
+  occupationKey: string;
+  /** 資格のキー */
+  qualificationKey: string;
+  /** 条件（none / experience / role_limited） */
+  conditionKind: string;
+  /** 経験の月数 */
+  conditionMonths: number | null;
+  /** 条件の文 */
+  conditionNote: string | null;
+};
+
+/** 設置の根拠の種類がつながるサービス種類 */
+export type RegulatoryEstablishmentKindServiceType = {
+  serviceCategory: string;
+  code: string;
+  /** required = その指定に要る（同じ種別に 2 つ以上あればどれか 1 つ）/ conditional = 市町村の基準しだい */
+  relation: string;
+  /** 出どころを確かめたか */
+  verified: boolean;
+};
+
+/** 設置の根拠の種類（制度に属する） */
+export type RegulatoryEstablishmentKind = {
+  key: string;
+  name: string;
+  shortName: string | null;
+  sortOrder: number;
+  /** 手続き（todokede / todokede_after / ninka / kyoka / toroku / shitei） */
+  procedure: string;
+  /** 届け出る先（prefecture / prefecture_health_city / municipality / minister） */
+  authority: string;
+  validFrom: string;
+  validTo: string | null;
+  state: RegulatoryRowState;
+  verified: boolean;
+  sourceRef: string | null;
+  note: string | null;
+  serviceTypes: RegulatoryEstablishmentKindServiceType[];
+};
+
+/** 制度の固定マスタ: 設置の根拠（制度と、その種類） */
+export type RegulatoryEstablishmentBase = RegulatoryCommonFields & {
+  /** 制度のキー */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** 種類の一覧がある（false の制度は制度だけで登録する） */
+  hasKinds: boolean;
+  /** 手続き（種類の一覧が無い制度だけ） */
+  procedure: string | null;
+  /** 届け出る先（種類の一覧が無い制度だけ） */
+  authority: string | null;
+  /** 種類 */
+  kinds: RegulatoryEstablishmentKind[];
+};
+
+/** 提供の体制の設定項目の、サービス種類ごとの要否 */
+export type RegulatoryOperationItemServiceType = {
+  serviceCategory: string;
+  code: string;
+  /** required = 運営規程に必ず定める / optional = 定めてもよい / none = その種別に無い */
+  requirement: string;
+  verified: boolean;
+  /** 運営規程の条 */
+  sourceRef: string | null;
+  note: string | null;
+};
+
+/** 制度の固定マスタ: 提供の体制の設定項目 */
+export type RegulatoryOperationItem = RegulatoryCommonFields & {
+  /** 項目のキー（service_hours など・変えない） */
+  key: string;
+  /** 名前 */
+  name: string;
+  /** 短い名前 */
+  shortName: string | null;
+  /** 並び */
+  sortOrder: number;
+  /** サービス種類ごとの要否 */
+  serviceTypes: RegulatoryOperationItemServiceType[];
+};
+
+/** GET /reference/regulatory/addition-table のクエリ（month は YYYY-MM。共生型の指定・障害者支援施設は使える加算が変わる） */
+export type RegulatoryAdditionTableParams = {
+  serviceCategory: string;
+  serviceTypeCode: string;
+  month: string;
+  kyosei?: boolean;
+  shienShisetsu?: boolean;
+};
+
+/** 制度の固定マスタ: 加算 × 要件の表（種別 × 月）。事業所の届出・記録は含まない */
+export type RegulatoryAdditionTable = {
+  month: string;
+  serviceCategory: string;
+  serviceTypeCode: string;
+  processes: DayserviceAdditionMatrix["processes"];
+  /** 運営基準・請求基準の工程の組（外せない・組の中はどれか 1 つ） */
+  baselineGroups: DayserviceAdditionMatrix["baselineGroups"];
+  additions: Omit<DayserviceMatrixAddition, "billable" | "filed">[];
+};
+
+/** GET /dayservice/process-judgements/month のレスポンス */
+export type DayserviceMonthProcessJudgements = {
+  month: string;
+  additions: { key: string; name: string }[];
+  designations: DayserviceJudgedDesignation[];
+  clients: (DayserviceClientDesignationFields & {
+    clientId: string;
+    days: number;
+    additions: (DayserviceProcessJudgements["clients"][number]["additions"][number] & {
+      counts: { process: string; have: number; need: number }[];
+    })[];
+    /** 工程ごとの、加算に数えられる記録の日と、1 月に算定できる回数の上限（決まりが無ければ null） */
+    processDates: { process: string; dates: string[]; limit: number | null }[];
+    /** 月の初めより前の、いちばん新しいスクリーニングの日（Qaito の記録から・無ければ null） */
+    lastScreeningOn: string | null;
+  })[];
+};
+/** GET /dayservice/process-coverage のクエリ（facilityId を省くと見える事業所を全部） */
+export type DayserviceProcessCoverageQuery = { month: string; facilityId?: string };
+/** 集計・分析の全体の 1 行（事業所をまたいで足した） */
+export type DayserviceProcessCoverageTotalRow = {
+  key: string;
+  name: string;
+  kind: "addition" | "subtraction";
+  unit: string;
+  /** 満たした人数（日ごとの加算は、対象の日がすべて満たした人） */
+  metClients: number;
+  targetClients: number;
+  /** 日ごと（day・one_way）だけ。月の加算は null */
+  metDays: number | null;
+  targetDays: number | null;
+};
+/** 工程の区分・項目の数。日数は のべ（人 × 日）・月の加算の項目は null */
+export type DayserviceProcessCoverageCounts = {
+  metClients: number;
+  targetClients: number;
+  metDays: number | null;
+  /** 足りない のべ日数 */
+  missingDays: number | null;
+  /** まだ決まらない のべ日数（日の確定待ちなど） */
+  pendingDays: number | null;
+  targetDays: number | null;
+};
+/** GET /dayservice/process-coverage のレスポンス */
+export type DayserviceProcessCoverageSummary = {
+  month: string;
+  facilities: {
+    facilityId: string;
+    facilityName: string;
+    rows: (DayserviceProcessCoverageTotalRow & { filing: "filed" | "not_required" | "subtraction" })[];
+    /** 工程の区分（運営基準・請求・加算）ごとの実施の数。その区分の工程が無ければ入らない */
+    sections: (DayserviceProcessCoverageCounts & {
+      reason: "regulation" | "billing" | "addition";
+      items: (DayserviceProcessCoverageCounts & { key: string; name: string })[];
+      /** 足りない日と、その日の人数 */
+      missingOn: { date: string; clients: number }[];
+    })[];
+    /** 出席の延べ日数（人 × 日） */
+    attendedDays: number;
+    /** その月に 1 日でも出席した人の数 */
+    attendedClients: number;
+  }[];
+  total: DayserviceProcessCoverageTotalRow[];
+  /** 見える事業所が多く、途中で区切ったとき true */
+  truncated: boolean;
+};
+/** GET /dayservice/process-coverage/days のクエリ（事業所は 1 つ） */
+export type DayserviceProcessCoverageDaysQuery = { month: string; facilityId: string };
+/** GET /dayservice/process-coverage/days のレスポンス（日ごとの推移と加算の工程の抜け） */
+export type DayserviceProcessCoverageDays = {
+  month: string;
+  facilityId: string;
+  /** 数える加算（固定マスタの並び）。daily = 日ごとの加算 */
+  additions: { key: string; name: string; kind: "addition" | "subtraction"; daily: boolean }[];
+  /** 数える日（今月は今日まで）。additions は日ごとの加算の 満たした人数／対象人数 */
+  days: { date: string; attended: number; additions: { key: string; met: number; target: number }[] }[];
+  /** 工程を満たしていない人（加算 × 利用者）。月の加算は metDays・targetDays が null */
+  gaps: { key: string; name: string; clientId: string; clientName: string | null; metDays: number | null; targetDays: number | null }[];
+};
+/** ページ単位の印刷本文。URLを含まず、画像はdata URI。schemas/printableと契約で整合を検証する。 */
+export type PrintableDocument = {
+  formId: string;
+  clientId: string;
+  facilityId: string;
+  title: string;
+  css: string;
+  pages: string[];
+};
+export type NursingInformationMemo = import("@qaito/schemas/nursing-information-provision").NursingInformationMemo;
+export type CreateNursingInformationProvisionInput = import("@qaito/schemas/nursing-information-provision").CreateNursingInformationProvision;
+export type UpdateNursingInformationProvisionInput = import("@qaito/schemas/nursing-information-provision").UpdateNursingInformationProvision;
+export type InformationProvisionTransitionInput = { expectedUpdatedAt: string };
+export type NursingPressureUlcerPlan = {
+  id: string;
+  organizationId: string;
+  facilityId: string;
+  clientId: string;
+  plannedOn: string;
+  onsetOn: string | null;
+  authorStaffId: string | null;
+  content: import("@qaito/schemas/nursing-pressure-ulcer-plan").NursingPressureUlcerContent;
+  status: "draft" | "active";
+  confirmedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  designRTotal: number | null;
+};
+export type NursingPressureUlcerDraft = import("@qaito/schemas/nursing-pressure-ulcer-plan").NursingPressureUlcerDraft;
+export type CreateNursingPressureUlcerPlanInput = import("@qaito/schemas/nursing-pressure-ulcer-plan").CreateNursingPressureUlcerPlan;
+export type UpdateNursingPressureUlcerPlanInput = import("@qaito/schemas/nursing-pressure-ulcer-plan").UpdateNursingPressureUlcerPlan;
+export type InformationProvisionQuery = { clientId?: string; facilityId?: string; month?: string };
+export type InformationProvisionDraftQuery = { clientId: string; facilityId: string; month: string; recipientKind?: string };
+export type NursingInformationProvision = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  facilityId: string;
+  recipientKind: "municipality" | "consultation_support" | "school" | "hospital" | "geriatric_health_facility" | "integrated_care_hospital";
+  formNo: 1 | 2 | 3 | 4;
+  recipientName: string;
+  recipientPerson: string | null;
+  requestedBy: string | null;
+  requestedOn: string | null;
+  medicalInstitutionId: string | null;
+  providedOn: string | null;
+  consentOn: string | null;
+  provisionReason: "enrollment" | "transfer" | "care_change" | null;
+  content: Record<string, unknown>;
+  authorStaffId: string | null;
+  status: "draft" | "provided";
+  providedAt: string | null;
+  deletedAt: string | null;
+  retentionBaseDate: string | null;
+  retentionYears: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ReportPrintQuery = { to?: "doctor" | "care_manager" | "client" | "office" };
+/** 指示書の交付依頼書の印刷（差出人の事業所・依頼日・希望する指示期間の月数） */
+export type InstructionRequestQuery = { facilityId: string; requestDate?: string; months?: number };
+export type AttachNursingReportPhotoBody = Omit<import("@qaito/schemas/nursing-report-photos").AttachNursingReportPhotoInput, "reportId">;
+export type NursingReportPhoto = { position: 1 | 2; documentId: string; caption: string; fileName: string | null; mimeType: string | null };
+export type NursingReportQuoteSource = { visitDate: string; condition: string | null; comment: string | null; vitals: string[] };
+export type NursingReportQuoteSources = { records: NursingReportQuoteSource[]; canNursing: boolean; canVitals: boolean };
+export type NursingReportPlanContext = {
+  id: string;
+  updatedAt: string;
+  nursingGoal: string | null;
+  serviceContent: { problem: string; solution?: string; evaluation?: string }[];
+  hygieneMaterials: string | null;
+  extraData: Record<string, unknown>;
+};
+
+export type ClientEnvelopeAddressees = {
+  doctors: ClientEnvelopeDoctor[];
+  careManagers: ClientEnvelopeCareManager[];
+  facilities: ClientEnvelopeFacility[];
+};
+
+export type RenderEnvelopeRequest = {
+  /** 長形3号（既定）・長形4号・角形2号・角形3号・角形A4号 */
+  size?: "naga3" | "naga4" | "kaku2" | "kaku3" | "kakuA4";
+  /** send = 送る封筒・return = 返信用封筒・both = 続けて 2 枚 */
+  kind: "send" | "return" | "both";
+  /** 送る封筒の宛先。敬称は sensei = 先生 御侍史・sama = 様・onchu = 御中 */
+  recipient?: {
+    postalCode?: string;
+    address1?: string;
+    address2?: string;
+    organization?: string;
+    department?: string;
+    name?: string;
+    honorific: "sensei" | "sama" | "onchu" | "none";
+  };
+  /** 宛先をまとめて渡すとき（100 件まで・recipient とどちらか）。宛先ごとに送る封筒（both なら続けて返信用封筒） */
+  recipients?: NonNullable<RenderEnvelopeRequest["recipient"]>[];
+  /** 送る封筒の下の差出人の欄。無ければ刷らない */
+  sender?: { name: string; postalCode?: string; address?: string; phone?: string; fax?: string };
+  /** 返信用封筒の宛先（自分の事業所と担当者・「行」で終える） */
+  returnTo?: {
+    postalCode?: string;
+    address1?: string;
+    address2?: string;
+    organizationLine1?: string;
+    organizationLine2?: string;
+    name?: string;
+  };
+  /** 在中の印（「訪問看護報告書在中」など） */
+  enclosure?: string;
+  /** 位置の調整（mm・-20〜20） */
+  offset?: { xMm: number; yMm: number };
+};
+
+export type ClientEnvelopeDoctor = { medicalId: string; institutionName: string | null; department: string | null; doctorName: string | null; isPrimary: boolean; postalCode: string | null; address: string | null };
+export type ClientEnvelopeCareManager = { officeName: string | null; careManagerName: string | null; postalCode: string | null; address: string | null };
+export type ClientEnvelopeFacility = { facilityId: string; name: string; phone: string | null; fax: string | null; postalCode: string | null; address: string | null };
 export type CreateIryoHokenRegistrationInput = { insurerNumber: string; cardSymbol?: string | null; cardNumber?: string | null; edaban?: string | null; insuredRelation: "self" | "family"; benefitRatio: 70 | 80 | 90 | 100; elderlyCopayRatio?: 10 | 20 | 30 | null; source?: "manual" | "ocr" | "onshi"; verifiedOn?: string | null; validFrom: string; validUntil?: string | null; };
 export type UpdateIryoHokenRegistrationInput = Partial<CreateIryoHokenRegistrationInput>;
 /** 応答の行。作るときに省ける列も、応答には必ずある（値が無ければ null）。 */
@@ -16941,6 +19477,9 @@ export type IryoClientCondition = CreateIryoClientConditionInput & {
   oneWayMinutes: number | null; consentOn: string | null; validUntil: string | null; documentGivenOn: string | null;
   otherStationCheckedOn: string | null; confirmedOn: string | null; note: string | null;
 };
+/** 顔写真の指定。`stagedId` は staging（用途 `client_face_photo`）に置いた画像の id。null = 外す */
+export type SaveClientFacePhotoInput = { stagedId: string | null };
+
 export type RecordClientDeathInput = { deceasedAt: string; deceasedTime?: string | null; deceasedPlace: "home"|"facility"|"hospital"|"clinic"|"other"; deceasedFacilityKind?: string | null };
 
 export type CreateOtherStationUsageInput = {
@@ -16964,7 +19503,7 @@ export interface IryoReceiptDetail {
   diagnoses: {code:string|null;name:string;primary:boolean}[];
   instructions: {kind:string;from:string;until:string}[];
   id:string; facilityId:string; clientId:string; month:string; destination:string; batchId:string|null; status:string; totalYen:number|null; copayYen:number|null;
-  findings:string[]; lines:{date:string;code:string;name:string;quantity:number;yen:number}[];
+  findings:string[]; warnings:string[]; lines:{date:string;code:string;name:string;quantity:number;yen:number}[];
   /** 公費・負担金の内訳（計算していない・公費も上限も無いときは null） */
   kohiDetail: IryoReceiptKohiDetail | null;
 }
@@ -17032,7 +19571,7 @@ export interface IryoReceiptSummary {
   insurerNumber: string | null; insuranceCategory: "shaho" | "kokuho" | "kouki" | "kohi";
   benefitRatio: number | null; kohiCategories: string[];
   id: string; clientId: string; clientName: string | null; status: string; destination: string;
-  totalYen: number | null; insurerYen: number | null; copayYen: number | null; findingCodes: string[];
+  totalYen: number | null; insurerYen: number | null; copayYen: number | null; findingCodes: string[]; warningCodes: string[];
 }
 export interface IryoCalculationResult {
   updated: number;
@@ -17184,6 +19723,9 @@ export type HostingEnvParams = { environment?: "production" | "development" };
 
 export type IryoStatementView = import("@qaito/schemas/claims").IryoStatementView;
 export type IryoUkeDefaults = import("@qaito/schemas/claims").IryoUkeDefaults;
+export type IryoFacilityStaffing = import("@qaito/schemas/claims").IryoFacilityStaffing;
+export type IryoFacilityStaffingQuery = import("@qaito/schemas/claims").IryoFacilityStaffingQuery;
+export type SaveIryoFacilityStaffingInput = import("@qaito/schemas/claims").SaveIryoFacilityStaffingInput;
 export type IryoVisitPlaceHistory = import("@qaito/schemas/claims").IryoVisitPlaceHistory;
 export type IryoVisitPlacesQuery = import("@qaito/schemas/claims").IryoVisitPlacesQuery;
 export type SaveIryoVisitPlaceInput = import("@qaito/schemas/claims").SaveIryoVisitPlaceInput;
@@ -17191,3 +19733,505 @@ export type SaveIryoVisitPlaceInput = import("@qaito/schemas/claims").SaveIryoVi
 export type SaveIryoStatementInput = import("@qaito/schemas/claims").SaveIryoStatementInput;
 
 export type UserFileTranscript = import("@qaito/schemas/storage").UserFileTranscript;
+
+/** 障害福祉の受給者証: 受給者証 */
+export type DisabilitySupportCertificate = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  /** 受給者証番号（英数10桁。足りないときは左を0で埋める） */
+  certificateNumber: string;
+  /** 支給決定をした市町村の番号（数字6桁） */
+  municipalityNumber: string;
+  /** 市町村名 */
+  municipalityName: string | null;
+  /** 交付日（YYYY-MM-DD） */
+  issuedOn: string | null;
+  /** 障害の種別（physical=身体 / intellectual=知的 / mental=精神 / intractable=難病等。複数可） */
+  disabilityKinds: ("physical" | "intellectual" | "mental" | "intractable")[];
+  /** 支給決定を受けた人が保護者のときの氏名（本人なら省く） */
+  guardianName: string | null;
+  /** 計画相談支援の事業所名 */
+  consultationOfficeName: string | null;
+  /** モニタリング期間（証の文のまま） */
+  monitoringInterval: string | null;
+  /** 備考 */
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDisabilitySupportCertificateInput = {
+  certificateNumber: string;
+  municipalityNumber: string;
+  municipalityName?: string | null;
+  issuedOn?: string | null;
+  disabilityKinds?: ("physical" | "intellectual" | "mental" | "intractable")[];
+  guardianName?: string | null;
+  consultationOfficeName?: string | null;
+  monitoringInterval?: string | null;
+  notes?: string | null;
+};
+
+/** 送った項目だけ変わる */
+export type UpdateDisabilitySupportCertificateInput = Partial<CreateDisabilitySupportCertificateInput>;
+
+/** 障害福祉の受給者証: 障害支援区分 */
+export type DisabilitySupportLevel = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  certificateId: string;
+  /** 障害支援区分（1〜6 / none=非該当 / not_assessed=認定なし） */
+  level: "1" | "2" | "3" | "4" | "5" | "6" | "none" | "not_assessed";
+  /** 期間の始まり（YYYY-MM-DD） */
+  validFrom: string | null;
+  /** 期間の終わり（YYYY-MM-DD） */
+  validUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDisabilitySupportLevelInput = {
+  certificateId: string;
+  level: "1" | "2" | "3" | "4" | "5" | "6" | "none" | "not_assessed";
+  validFrom?: string | null;
+  validUntil?: string | null;
+};
+
+/** 送った項目だけ変わる */
+export type UpdateDisabilitySupportLevelInput = Partial<Omit<CreateDisabilitySupportLevelInput, "certificateId">>;
+
+/** 障害福祉の受給者証: 支給決定 */
+export type DisabilityServiceGrant = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  certificateId: string;
+  /** 障害福祉サービスの種類のコード（2桁。例: 22=生活介護） */
+  serviceTypeCode: string;
+  /** 支給量の決め方（fixed=決まった数 / month_minus_8=その月の日数−8日 / month_days=その月の日数） */
+  grantRule: "fixed" | "month_minus_8" | "month_days";
+  /** 支給量（grantRule が fixed のときだけ） */
+  quantity: number | null;
+  /** 単位（day=日 / hour=時間 / count=回 / unit=単位） */
+  unit: "day" | "hour" | "count" | "unit";
+  /** 期間の始まり（YYYY-MM-DD） */
+  validFrom: string;
+  /** 期間の終わり（YYYY-MM-DD） */
+  validUntil: string;
+  /** 暫定支給決定の終わり（YYYY-MM-DD・訓練等給付） */
+  provisionalUntil: string | null;
+  /** 加算の対象の確認など、証の文のまま */
+  remarks: string | null;
+  /** 入浴支援加算の対象（証の「入浴（重心・医ケア）」） */
+  bathSupportEligible: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDisabilityServiceGrantInput = {
+  certificateId: string;
+  serviceTypeCode: string;
+  grantRule: "fixed" | "month_minus_8" | "month_days";
+  quantity?: number | null;
+  unit: "day" | "hour" | "count" | "unit";
+  validFrom: string;
+  validUntil: string;
+  provisionalUntil?: string | null;
+  remarks?: string | null;
+  bathSupportEligible?: boolean;
+};
+
+/** 送った項目だけ変わる */
+export type UpdateDisabilityServiceGrantInput = Partial<Omit<CreateDisabilityServiceGrantInput, "certificateId">>;
+
+/** 障害福祉の受給者証: 負担上限月額 */
+export type DisabilityCopayLimit = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  certificateId: string;
+  /** 負担上限月額（円） */
+  monthlyLimitYen: number;
+  /** 期間の始まり（YYYY-MM-DD） */
+  validFrom: string;
+  /** 期間の終わり（YYYY-MM-DD） */
+  validUntil: string;
+  /** 食事提供体制加算の対象か */
+  mealSupportEligible: boolean;
+  /** 負担上限月額の期間と違うときだけ（YYYY-MM-DD） */
+  mealSupportFrom: string | null;
+  /** 負担上限月額の期間と違うときだけ（YYYY-MM-DD） */
+  mealSupportUntil: string | null;
+  /** 利用者負担上限額管理の対象か */
+  capManaged: boolean;
+  /** 上限額管理をする事業所の番号（数字10桁） */
+  capManagerOfficeNumber: string | null;
+  /** 上限額管理をする事業所の名前 */
+  capManagerOfficeName: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDisabilityCopayLimitInput = {
+  certificateId: string;
+  monthlyLimitYen: number;
+  validFrom: string;
+  validUntil: string;
+  mealSupportEligible?: boolean;
+  mealSupportFrom?: string | null;
+  mealSupportUntil?: string | null;
+  capManaged?: boolean;
+  capManagerOfficeNumber?: string | null;
+  capManagerOfficeName?: string | null;
+};
+
+/** 送った項目だけ変わる */
+export type UpdateDisabilityCopayLimitInput = Partial<Omit<CreateDisabilityCopayLimitInput, "certificateId">>;
+
+/** 障害福祉の受給者証: 事業者記入欄 */
+export type DisabilityProviderEntry = {
+  id: string;
+  organizationId: string;
+  clientId: string;
+  certificateId: string;
+  /** 契約した自分の組織の事業所のID */
+  facilityId: string;
+  /** 事業者記入欄の番号（1〜99） */
+  entryNumber: number;
+  /** 障害福祉サービスの種類のコード（2桁。例: 22=生活介護） */
+  serviceTypeCode: string;
+  /** 契約支給量（1か月） */
+  contractedQuantity: number;
+  /** 単位（day=日 / hour=時間 / count=回 / unit=単位） */
+  unit: "day" | "hour" | "count" | "unit";
+  /** 期間の始まり（YYYY-MM-DD） */
+  validFrom: string;
+  /** 期間の終わり（YYYY-MM-DD） */
+  validUntil: string | null;
+  /** 提供を終えた月の、終了日までの既提供量 */
+  usedQuantityInFinalMonth: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDisabilityProviderEntryInput = {
+  certificateId: string;
+  facilityId: string;
+  entryNumber: number;
+  serviceTypeCode: string;
+  contractedQuantity: number;
+  unit: "day" | "hour" | "count" | "unit";
+  validFrom: string;
+  validUntil?: string | null;
+  usedQuantityInFinalMonth?: number | null;
+};
+
+/** 送った項目だけ変わる */
+export type UpdateDisabilityProviderEntryInput = Partial<Omit<CreateDisabilityProviderEntryInput, "certificateId">>;
+
+/** 支給決定に、その月の計算を足した行 */
+export type DisabilityServiceGrantView = DisabilityServiceGrant & {
+  /** その月に使える支給量 */
+  monthlyQuantity: number | null;
+  /** その月に効く、自分の組織の記入欄の契約支給量の合計 */
+  contractedQuantity: number;
+  /** 契約の合計が支給量を超えている（知らせるだけ） */
+  overContracted: boolean;
+};
+/** GET /disability-support/clients/:client_id */
+export type DisabilitySupport = {
+  /** 支給量を計算した月（YYYY-MM） */
+  month: string;
+  certificates: DisabilitySupportCertificate[];
+  supportLevels: DisabilitySupportLevel[];
+  serviceGrants: DisabilityServiceGrantView[];
+  copayLimits: DisabilityCopayLimit[];
+  providerEntries: DisabilityProviderEntry[];
+};
+export type GetDisabilitySupportParams = {
+  /** YYYY-MM。その月に効く行だけにする（省くと全期間） */
+  month?: string;
+};
+/** 「障害福祉」の札を出す利用者 */
+export type DisabilitySupportClient = { clientId: string };
+
+/** 受給者証の期限が近い・切れて 30 日までの利用者。いちばん早い期限と、その範囲に入る項目 */
+export type DisabilitySupportExpiry = {
+  clientId: string;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  /** 負なら切れている */
+  daysLeft: number;
+  /** level = 障害支援区分 / grant = 支給決定 / copay = 負担上限月額 */
+  items: ("level" | "grant" | "copay")[];
+};
+
+/** 関係事業所から届いた利用者負担額一覧表の 1 行 */
+export type DisabilityCapRelatedOffice = {
+  officeNumber: string;
+  officeName: string;
+  group: "day" | "visit" | "settlement" | "short_stay" | "group_home_trial";
+  isKijun?: boolean;
+  totalCostYen: number;
+  copayYen: number;
+};
+/** 利用者負担上限額管理（1 人 × 1 提供月 × 自分の事業所） */
+export type DisabilityCapManagement = {
+  id: string;
+  organizationId: string;
+  facilityId: string;
+  clientId: string;
+  serviceMonth: string;
+  role: "manager" | "related";
+  managerOfficeNumber: string | null;
+  managerOfficeName: string | null;
+  resultCode: 1 | 2 | 3 | null;
+  resultCopayYen: number | null;
+  relatedOffices: DisabilityCapRelatedOffice[];
+  createdAt: string;
+  updatedAt: string;
+};
+export type ListDisabilityCapManagementsParams = { facility_id: string; month: string };
+export type SaveDisabilityCapManagementInput = { facilityId: string; clientId: string; month: string } & (
+  | { role: "manager"; relatedOffices: DisabilityCapRelatedOffice[] }
+  | { role: "related"; managerOfficeNumber: string; managerOfficeName: string; resultCode: 1 | 2 | 3; resultCopayYen: number }
+);
+
+/** 利用者ごとに人が決める、請求の条件 */
+export type DisabilityProvisionClientsInput = { facilityId: string; month: string; clientIds: string[] };
+export type DisabilityProvisionBlocker =
+  | "certificate_missing"
+  | "contract_missing"
+  | "attendance_pending"
+  | "certificate_unreadable"
+  | "care_records_unreadable"
+  | "transport_unreadable";
+/** 1 人の票と確定。確定した人の sheet は、確定した時の写し */
+export type DisabilityProvisionRow = {
+  clientId: string;
+  clientName: string | null;
+  confirmedAt: string | null;
+  /** 確定した後に、元の記録か受給者証が変わった */
+  changed: boolean;
+  /** 今の記録で来た日の数。今は票の無い人は null */
+  recordedDays: number | null;
+  /** 確定できない理由 */
+  blockers: DisabilityProvisionBlocker[];
+  sheet: DisabilityProvisionRecordSheet;
+};
+export type DisabilityProvisionMonth = { month: string; facility: DisabilityProvisionRecords["facility"]; rows: DisabilityProvisionRow[] };
+export type DisabilityProvisionConfirmResult = { confirmed: string[]; skipped: { clientId: string; reasons: DisabilityProvisionBlocker[] }[] };
+export type DisabilityClaimClientSetting = {
+  clientId: string;
+  /** 個別支援計画に位置付けた標準の時間（分） */
+  standardMinutes: number | null;
+  noLevelAsFive: boolean;
+  /** 計画未作成減算: 0 = 当たらない / 1 = 3 月未満 / 2 = 3 月以上 */
+  planMissing: 0 | 1 | 2;
+  sameSiteTransport: boolean;
+  /** 明細書の開始年月日。Qaito の記録より前から来ている人だけ */
+  startedOn?: string;
+  /** 支給決定が「経過的措置対象者」 */
+  transitionalGrant?: boolean;
+  additions: { itemCode: string; count?: number }[];
+};
+/** 計算に使った体制届出。until は算定できる最後の日 */
+export type DisabilityClaimFiling = { group: string; from: string; until: string | null; headcount: number | null };
+/** その月の事業所の条件。人が入れ、束に写す。届け出た加算は入れない（体制届出から読む） */
+export type DisabilityClaimSettings = {
+  baseKind: "regular" | "kyosei_1" | "kyosei_2" | "kijun_1" | "kijun_2";
+  regionalGrade: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "other";
+  capacity: number | null;
+  isPublic: boolean;
+  /** 公の施設の管理を委託している（指定管理）。省くと false */
+  isPublicDelegated?: boolean;
+  isLarge: boolean;
+  isFacility: boolean;
+  noDoctor: boolean;
+  overCapacity: boolean;
+  shortUse: boolean;
+  staffShortage: 0 | 1 | 2;
+  managerShortage: 0 | 1 | 2;
+  openHoursCut: 0 | 1 | 2;
+  monthlySubtractions: string[];
+  clients: DisabilityClaimClientSetting[];
+};
+export type DisabilityClaimStatus = "draft" | "confirmed" | "exported" | "submitted";
+/** 請求の束（1 事業所 × 1 提供月） */
+export type DisabilityClaimBatch = {
+  id: string;
+  organizationId: string;
+  facilityId: string;
+  serviceMonth: string;
+  /** 何回目の請求か */
+  round: number;
+  status: DisabilityClaimStatus;
+  /** filings = 計算に使った届出の写し（前の作りで計算した束には無い） */
+  settings: DisabilityClaimSettings & { filings?: DisabilityClaimFiling[] };
+  masterVersionRefs: Record<string, { id: string; label: string }>;
+  calculatedAt: string | null;
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+  exportedAt: string | null;
+  submittedOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+/** 明細書 1 件 */
+export type DisabilityClaimStatement = {
+  id: string;
+  organizationId: string;
+  facilityId: string;
+  batchId: string;
+  clientId: string;
+  /** 利用者台帳を読めない人には null */
+  clientName: string | null;
+  status: "draft" | "confirmed";
+  certificateNumber: string | null;
+  municipalityNumber: string | null;
+  recipientName: string | null;
+  monthlyLimitYen: number | null;
+  startedOn: string | null;
+  endedOn: string | null;
+  usedDays: number;
+  lines: { serviceTypeCode: string; itemCode: string; name: string; unitValue: number; count: number }[];
+  typeAmounts: {
+    serviceTypeCode: string;
+    units: number;
+    /** 1 単位の単価（1/100 円） */
+    unitPriceHundredths: number;
+    totalCost: number;
+    tenPercent: number;
+    limited: number;
+    adjusted: number | null;
+    capManaged: number | null;
+    copay: number;
+    benefit: number;
+  }[];
+  totalUnits: number;
+  totalCostYen: number;
+  copayBeforeCapYen: number;
+  copayYen: number;
+  benefitYen: number;
+  capResult: {
+    managerOfficeNumber: string;
+    managerOfficeName: string | null;
+    resultCode: number;
+    resultCopayYen: number;
+    rows: { itemNumber: number; officeNumber: string; officeName: string; totalCost: number | null; copay: number | null; resultCopay: number }[];
+  } | null;
+  /** 計算したときの契約の写し */
+  contract: { entryNumber: number; quantity: number; unit: string; validFrom: string; validUntil: string | null; decisionCode?: string } | null;
+  /** 計算したときの実績記録票の写し */
+  recordSheet: {
+    standardMinutes: number | null;
+    days: {
+      date: string;
+      attended: boolean;
+      situation: "absent" | null;
+      startTime: string | null;
+      endTime: string | null;
+      pickup: 1 | null;
+      dropoff: 1 | null;
+      homeVisit: boolean;
+      homeVisitStandardMinutes: number | null;
+      meal: 1 | null;
+      suction: 1 | null;
+      emergency: 1 | null;
+      intensive: 1 | null;
+      /** ここから 3 つは、足す前に計算した写しには無い */
+      homeVisitMinutes?: number | null;
+      bath?: 1 | null;
+      trialUse?: 1 | 2 | null;
+    }[];
+    initial: { startedOn: string; thirtiethDay: string } | null;
+    intensiveStartedOn: string | null;
+  } | null;
+  /** 確定を止めている理由（コード） */
+  blockers: string[];
+  warnings: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+/** その月の加算・月ごとの減算・処遇改善の行 */
+export type DisabilityClaimChoice = {
+  /** 届出か記録から数えるので、条件で選べない */
+  derived: boolean;
+  /** 要る体制届出の群。要らなければ null */
+  filingGroup: string | null;
+  itemCode: string;
+  name: string;
+  category: "addition" | "subtraction" | "treatment";
+  /** per_day（1 日につき）でない加算は、回数を入れる */
+  unitBasis: string;
+  /** 単位数に掛ける人数（nursing_staff / employed_users） */
+  multiplier: string | null;
+  capacityMin: number | null;
+  capacityMax: number | null;
+  isPublic: boolean;
+  /** 障害者支援施設だけ = true・施設でない所だけ = false・どちらでも = null */
+  isFacility: boolean | null;
+  limitCount: number | null;
+  limitMonths: number | null;
+};
+export type DisabilityClaimMonth = {
+  /** まだ計算していなければ null */
+  batch: DisabilityClaimBatch | null;
+  statements: DisabilityClaimStatement[];
+  /** その月の回の全部（古い順）。2 回目からは、前の回に入らなかった人だけ */
+  rounds: DisabilityClaimRound[];
+  /** 計算の条件の初期値（この月の物 → 無ければ一番近い前の月の物） */
+  suggestedSettings: DisabilityClaimSettings | null;
+  /** 条件で選べるのは derived でない行。サービスコード表の無い月は空 */
+  choices: DisabilityClaimChoice[];
+};
+/** 国保連に出す CSV。中身は半角の英数字だけ（改行は CRLF） */
+export type DisabilityClaimCsv = { files: { kind: "J11" | "J41" | "J61"; filename: string; content: string }[]; notices: "home_visit_hours"[] };
+/** 国保連が処理する月（省くと提供月の翌月） */
+export type DisabilityClaimCsvParams = { processing_month?: string };
+export type DisabilityClaimMonthParams = { facility_id: string; month: string };
+/** round = 何回目の請求か（省くと一番新しい回） */
+export type GetDisabilityClaimMonthParams = DisabilityClaimMonthParams & { round?: number };
+/** その月の請求の回。people = 明細書のある人・billed = 確定した請求に入った人 */
+export type DisabilityClaimRound = { id: string; round: number; status: DisabilityClaimStatus; people: number; billed: number };
+export type CalculateDisabilityClaimMonthInput = {
+  facilityId: string;
+  month: string;
+  /** 省くと、前に保存した条件で計算し直す */
+  settings?: Partial<DisabilityClaimSettings> & Pick<DisabilityClaimSettings, "baseKind" | "regionalGrade">;
+  /** 次の回を作る（今の回を確定した後だけ）。請求に入っていない人だけを計算する */
+  nextRound?: boolean;
+};
+export type SetDisabilityClaimStatusInput = { status: DisabilityClaimStatus; submittedOn?: string; excludeBlocked?: boolean };
+export type NursingVisitRecordingDraft = import("@qaito/schemas/nursing-visit-recording").NursingVisitRecordingDraft;
+export type ClosingBillingChangeInput = import("@qaito/schemas/daily-closing").ClosingBillingChangeInput;
+
+export type NursingPlanAutoFieldsQuery = import("@qaito/schemas/api/nursing-plan").NursingPlanAutoFieldsQuery;
+export type ListNursingDocumentCopiesQuery = import("@qaito/schemas/api/nursing-plan").ListNursingDocumentCopiesQuery;
+export type NursingPlanAutoFields = {
+  serviceCategory: "kaigo_hoken" | "iryo_hoken" | null;
+  serviceTypeCode: "13" | "63" | null;
+  doctorInstructionId: string | null;
+  doctorInstruction: { id: string; validFrom: string | null; validUntil: string | null; institutionName: string | null; doctorName: string | null } | null;
+};
+
+export type NursingDocumentCopySummary = {
+  id: string; documentKind: "plan" | "report"; documentId: string;
+  recipient: "doctor" | "care_manager" | "client" | "office"; outputFormat: "pdf" | "xlsx";
+  formId: string; outputAt: string; outputByName: string | null;
+  period: { from: string | null; until: string | null } | null; reportMonth: string | null;
+};
+
+/** 訪問看護のお知らせと書類の読み取り・反映。 */
+export type NursingNotices = {
+  notices: import("@qaito/schemas/nursing-notices").NursingNotice[];
+  unavailable: import("@qaito/schemas/nursing-notices").NursingNoticeKind[];
+  checks: import("@qaito/schemas/nursing-notices").NursingClientCheck[] | null;
+};
+export type ListNursingNoticesQuery = import("@qaito/schemas/nursing-notices").ListNursingNoticesQuery;
+export type NursingFileReading = import("@qaito/schemas/nursing-file-read").NursingFileReading;
+export type NursingFileApplied = import("@qaito/schemas/nursing-file-read").NursingFileApplied;
+export type ReadNursingClientFilesInput = import("@qaito/schemas/nursing-file-read").ReadNursingClientFilesInput;
+export type ApplyNursingFileReadingInput = import("@qaito/schemas/nursing-file-read").ApplyNursingFileReadingInput;

@@ -5,7 +5,7 @@ import {
   CHART_SLOT_SHAPES,
   type ChartSeries,
 } from "./chart-types";
-import { seriesColor, shapePath, slotShape } from "./chart-utils";
+import { CHART_LABEL_LINE_HEIGHT, seriesColor, shapePath, slotShape } from "./chart-utils";
 
 /**
  * 描画領域の実 px を測る。
@@ -197,3 +197,20 @@ export function legendFromSeries(series: ChartSeries[], slots: number[]): Legend
 }
 
 export { CHART_SLOT_SHAPES };
+
+/** 横棒の左に置く項目の名前（右寄せ・`cy` に縦の中央をそろえる）。行は `layoutCategoryLabels` が決める */
+export function CategoryLabel({ lines, x, cy, fontPx }: { lines: readonly string[]; x: number; cy: number; fontPx: number }) {
+  const lineH = fontPx * CHART_LABEL_LINE_HEIGHT;
+  const firstY = cy + fontPx * 0.35 - ((lines.length - 1) * lineH) / 2;
+  return (
+    <text className="bf-chart__tick" x={x} y={firstY} textAnchor="end">
+      {lines.length === 1
+        ? lines[0]
+        : lines.map((l, i) => (
+            <tspan key={i} x={x} y={firstY + lineH * i}>
+              {l}
+            </tspan>
+          ))}
+    </text>
+  );
+}

@@ -5,12 +5,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useBubblePlacement } from "./bubble-placement";
-import { BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize, type BfSize } from "./size-cookie";
+import { BF_DEFAULT_SIZE, BF_SIZE_COOKIE, buildSizeInitScript, parseBfSize, readBfSizeCookie, type BfSize } from "./size-cookie";
 
 export type { BfSize } from "./size-cookie";
 
@@ -22,6 +23,9 @@ const SIZE_CLASSES: Record<BfSize, string> = {
 
 /** Cookie の有効期間（1 年）。端末を替えない限り選び直さなくてよい */
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/** サーバーでは何もしない useLayoutEffect（描く前に当てて、大きさが切り替わって見えないようにする） */
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type SizeContextValue = {
   size: BfSize;
@@ -63,7 +67,8 @@ function writeSizeCookie(size: BfSize, domain?: string) {
 
 export function SizeProvider({
   children,
-  defaultSize = "md",
+  /** Cookie が無い人の大きさ。ふつうは渡さない（正本は `BF_DEFAULT_SIZE`）。受付のキオスクのように、見る人も距離も違う面だけが渡す */
+  defaultSize = BF_DEFAULT_SIZE,
   /** クラスを付与する要素。既定は <html>（ページ全体に連動）。 */
   target = "html",
 }: {
@@ -77,18 +82,21 @@ export function SizeProvider({
 
   useBubblePlacement();
 
-  useEffect(() => {
-    if (initial.size) return;
-    let stored: BfSize | null = null;
-    try {
-      stored = parseBfSize(window.localStorage.getItem(BF_SIZE_COOKIE));
-      if (stored) {
-        writeSizeCookie(stored, initial.cookieDomain);
-        window.localStorage.removeItem(BF_SIZE_COOKIE);
+  useBeforePaint(() => {
+    let stored = readBfSizeCookie(document.cookie);
+    if (!stored) {
+      try {
+        stored = parseBfSize(window.localStorage.getItem(BF_SIZE_COOKIE));
+        if (stored) {
+          writeSizeCookie(stored, initial.cookieDomain);
+          window.localStorage.removeItem(BF_SIZE_COOKIE);
+        }
+      } catch {
       }
-    } catch {
     }
-    if (stored && stored !== size) setSizeState(stored);
+    const next = stored ?? defaultSize;
+    applySizeClass(target === "body" ? document.body : document.documentElement, next);
+    if (next !== size) setSizeState(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -24,9 +24,11 @@
   min-height: calc(10rem * var(--bf-scale));
   padding: var(--bf-space-6);
   padding-inline-end: var(--bf-space-8);
-  background: var(--bf-bg);
-  border: var(--bf-border-w) solid var(--bf-border);
-  border-bottom: var(--bf-border-w-strong) solid var(--bf-primary);
+  --bf-bg: var(--bf-face-bg);
+  background: var(--bf-face-bg);
+  border: var(--bf-border-w) solid transparent;
+  border-radius: var(--bf-radius-tile);
+  box-shadow: var(--bf-shadow-tile);
   text-align: start;
   cursor: pointer;
   color: var(--bf-fg);
@@ -36,7 +38,6 @@
 .bf-tile:hover {
   background: color-mix(in oklch, var(--bf-primary) 8%, transparent);
   border-color: var(--bf-primary);
-  box-shadow: var(--bf-shadow-raised);
 }
 .bf-tile:active {
   transform: translateY(1px);

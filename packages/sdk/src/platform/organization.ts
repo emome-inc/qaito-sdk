@@ -1,5 +1,6 @@
 
 import type {
+  AppTabs,
   CreatePortalLinkInput,
   OrganizationSaveCount,
   PersonalAgentSettings,
@@ -7,11 +8,14 @@ import type {
   PortalLink,
   PortalLinkLists,
   ReorderPortalLinksInput,
+  SaveAppTabsInput,
   SaveSavedFilterInput,
   SaveShelfOrderInput,
+  SaveShortcutsInput,
   SavedFilter,
   SavedFilterSurface,
   ShelfOrderSettings,
+  ShortcutLinkList,
   UpdatePersonalAgentSettingsInput,
   UpdatePortalLinkInput,
   UpdateSavedFilterInput,
@@ -67,6 +71,22 @@ export function createOrganizationNamespace(tx: SdkTransport) {
       /** 消す DELETE /organization/saved-filters/:id */
       delete: (id: string) =>
         tx.request<{ id: string }>("DELETE", `/organization/saved-filters/${pathParam(id, "id")}`),
+    },
+    /** 自分のタブ（サイドバーの項目を本文の上に並べた物・人 × アプリ・本人の行だけ） */
+    appTabs: {
+      /** 並び（保存が無ければ空で `saved: false`）GET /organization/app-tabs/:app */
+      get: (app: string) => tx.request<AppTabs>("GET", `/organization/app-tabs/${pathParam(app, "app")}`),
+      /** 丸ごと置き換え（空も保存として残る・20 個まで）PUT /organization/app-tabs/:app */
+      save: (app: string, input: SaveAppTabsInput) =>
+        tx.request<AppTabs>("PUT", `/organization/app-tabs/${pathParam(app, "app")}`, input),
+    },
+    /** 本人のショートカットの枠の並び（画面に付いてくる近道・portal 柱・本人の行だけ） */
+    shortcuts: {
+      /** 本人の並び（上から順）GET /organization/shortcuts */
+      list: () => tx.request<ShortcutLinkList>("GET", "/organization/shortcuts"),
+      /** 並びをまるごと差し替える（空で全部外す・30 個まで）PUT /organization/shortcuts */
+      save: (input: SaveShortcutsInput) =>
+        tx.request<ShortcutLinkList>("PUT", "/organization/shortcuts", input),
     },
   };
 }

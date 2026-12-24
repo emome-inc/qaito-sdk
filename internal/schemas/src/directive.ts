@@ -46,6 +46,9 @@ export const listSentDirectivesQuerySchema = z.object({
 });
 export type ListSentDirectivesQuery = z.infer<typeof listSentDirectivesQuerySchema>;
 
+/** 自分宛の一覧で 1 回に返す上限 */
+export const DIRECTIVE_INBOX_LIST_MAX = 200;
+
 /**
  * 自分宛の一覧。
  *
@@ -55,7 +58,7 @@ export type ListSentDirectivesQuery = z.infer<typeof listSentDirectivesQuerySche
 export const DIRECTIVE_INBOX_STATUSES = ["pending", "all"] as const;
 export const listMyDirectivesQuerySchema = z.object({
   status: z.enum(DIRECTIVE_INBOX_STATUSES).default("pending"),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(DIRECTIVE_INBOX_LIST_MAX).default(50),
 });
 export type ListMyDirectivesQuery = z.infer<typeof listMyDirectivesQuerySchema>;
 
@@ -113,6 +116,9 @@ export type DirectiveAudienceOptions = {
   groups: { id: string; name: string }[];
   users: { id: string; name: string }[];
 };
+
+/** 自分宛のまだ済んでいないものの件数（一覧の `pending` と同じ条件・ヘッダーのベルの数）。 */
+export type MyDirectiveCount = { pending: number };
 
 /** 自分宛の 1 件（受け取った側）。本文は送信時点の写し。 */
 export type MyDirective = {

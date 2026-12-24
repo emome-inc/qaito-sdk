@@ -45,7 +45,7 @@
 .bf-cal-compact {
   display: none;
 }
-@container (max-width: 40rem) {
+@container (max-width: 39.99rem) {
   .bf-cal-full {
     display: none;
   }

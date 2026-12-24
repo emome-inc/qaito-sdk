@@ -70,6 +70,7 @@ export function createMediaLogNamespace(tx: SdkTransport) {
       tx.request<RecordedClientPhoto>("POST", "/media/logs/client-photo", toApiCamel(input as Record<string, unknown>)),
     /**
      * 日常の記録から外す。**写真そのものは消さない**（消すなら logs.delete）。
+     * 自分が足した写真は media:write、ほかの人の写真は media:delete。
      * DELETE /media/logs/:id/share
      */
     unshareFile: (id: string) =>

@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import type { ChartFrameProps } from "./chart-types";
-import { approxTextWidth, slotColor } from "./chart-utils";
+import { approxTextWidth, layoutCategoryLabels, slotColor } from "./chart-utils";
 import {
+  CategoryLabel,
   ChartEmpty,
   ChartShell,
   useMeasuredBox,
@@ -103,9 +104,10 @@ export function StackedBar({
     const fontPx = 12 * scale;
     const gap = Math.max(2, 2 * scale);
     const padY = 6 * scale;
-    const labelW = Math.min(
-      box.w * 0.4,
-      categories.reduce((m, c) => Math.max(m, approxTextWidth(c.label, fontPx)), 0) + 8 * scale,
+    const band = (box.h - padY * 2) / categories.length;
+    const { lines: labelLines, width: labelW } = layoutCategoryLabels(
+      categories.map((c) => c.label),
+      { boxWidth: box.w, band, fontPx, scale },
     );
     const totalLabelW = normalize
       ? 6 * scale
@@ -113,7 +115,6 @@ export function StackedBar({
     const plotLeft = labelW;
     const plotRight = Math.max(plotLeft + 1, box.w - totalLabelW);
     const plotW = plotRight - plotLeft;
-    const band = (box.h - padY * 2) / categories.length;
     const thickness = Math.min(28 * scale, Math.max(6, band - gap * 3));
     const maxTotal = normalize ? 1 : Math.max(...totals, 1);
 
@@ -136,14 +137,7 @@ export function StackedBar({
           let cursor = plotLeft;
           return (
             <g key={c.label}>
-              <text
-                className="bf-chart__tick"
-                x={plotLeft - 6 * scale}
-                y={cy + fontPx * 0.35}
-                textAnchor="end"
-              >
-                {c.label}
-              </text>
+              <CategoryLabel lines={labelLines[ci]} x={plotLeft - 6 * scale} cy={cy} fontPx={fontPx} />
               {series.map((s, si) => {
                 const v = c.values[s.id];
                 if (v == null || v <= 0) return null;

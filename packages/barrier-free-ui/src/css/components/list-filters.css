@@ -25,8 +25,9 @@
   align-items: flex-end;
   gap: var(--bf-space-3);
   padding: var(--bf-space-4);
-  border: var(--bf-border-w) solid color-mix(in oklch, var(--bf-accent) 20%, transparent);
+  border: var(--bf-border-w) solid transparent;
   background: color-mix(in oklch, var(--bf-muted-fg) 5%, transparent);
+  border-radius: var(--bf-radius-tile);
 }
 
 .bf-filter-field {
@@ -86,6 +87,9 @@ button.bf-filter-chip__remove::after {
   font-size: var(--bf-font-sm);
   color: var(--bf-muted-fg);
   white-space: nowrap;
+}
+@media (max-width: 39.99rem) {
+  .bf-list-total { white-space: normal; }
 }
 .bf-list-total__shown {
   color: var(--bf-fg);

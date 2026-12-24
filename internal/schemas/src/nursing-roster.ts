@@ -108,8 +108,8 @@ export type NursingRosterFacts = {
   nursingServiceEndedMonth?: string | null;
   /** `client.clients.status`（pending / active / suspended / hospitalized / withdrawn / trial） */
   clientStatus: string | null;
-  /** 指示書: 今日時点で有効なものがあるか・一番先の期限（clinical-record:read） */
-  instruction: { hasValid: boolean; latestValidUntil: string | null } | null;
+  /** 指示書: 今日時点で有効なものがあるか・一番先の期限（clinical-record:read）。allExpired = 指示書はあるが、どれも期限が切れている（今日以降に有効なものが無い） */
+  instruction: { hasValid: boolean; latestValidUntil: string | null; allExpired?: boolean } | null;
   /** 記録書Ⅱが未入力・下書きの実施済み訪問の件数（過去 1 年。schedule:read） */
   missingVisitRecords: number | null;
   /** 前月以前（直近 3 か月）で、実施済みの訪問があるのに報告書が未作成・下書きの月（古い順。care-plan + schedule:read） */
@@ -120,12 +120,15 @@ export type NursingRosterFacts = {
   plan: "none" | "draft" | "review" | "active" | "expired" | null;
   /** 今後の予定があるか（契約の曜日・訪問パターン・予定のどれか。client / schedule:read） */
   hasUpcoming: boolean | null;
+  planWritten?: boolean | null;
   planFollowup?: { pending: boolean } | null;
   /** 次回訪問（schedule:read） */
   nextVisit: NursingRosterNextVisit | null;
 };
 
 export type NursingRosterRow = {
+  /** 本人に紐づく職員が今日の前後14日に訪問する利用者。 */
+  is_mine: boolean;
   id: string;
   client_number: string | null;
   family_name: string;
@@ -156,6 +159,7 @@ export type NursingRosterRow = {
     plan: NursingRosterFacts["plan"];
     intake: NursingRosterFacts["intake"];
     /** 一番新しい計画書の段階（作成 → 送付 → 署名）。計画書が無い・`care-plan:read` が無ければ null */
+    plan_written?: boolean;
     plan_stage?: NursingPlanStage | null;
   };
   /** 自モジュールの read が無ければ null（列が空）。 */
@@ -177,11 +181,33 @@ export type NursingRosterRow = {
   last_nurse_visit_date: string | null;
   /** 今月（予定を含む）リハ職（PT・OT・ST）の訪問があるか。`schedule:read` が無ければ null。看護の訪問の空きの札の対象かどうか（判定は `nurseVisitGap`） */
   has_rehab_visit_in_month: boolean | null;
-  /** `care-office:read` が無ければ null。担当が未設定なら `{ ... }` ではなく null（`can_care_office` で区別） */
+  /** 一覧で当日の担当者を識別するための表示名だけ。マスタの ID や連絡先を含めない。 */
+  care_manager_summary?: Pick<NursingRosterCareManager, "name" | "officeName"> | null;
+  /** 詳細は care-office:read がある場合のみ。 */
   care_manager: NursingRosterCareManager | null;
   /** 主治医（`client_medical` の is_primary）。未登録なら null */
   doctor: NursingRosterDoctor | null;
+  /** 抱えている要対応の種類（「次にやること」とは別に、件ごと。絞り込みとホームの件数の元。判定は `nursingAttentionKinds`） */
+  attention_kinds: NursingAttentionKind[];
+  /** 指示書の期限の札。期限まで 14 日以内なら expiring、指示書はあるがどれも切れていれば expired。`clinical-record:read` が無ければ null */
+  instruction_alert: NursingInstructionAlert | null;
 };
+
+/** 要対応の種類（利用者一覧の絞り込み・ホームの「やること」の行と 1 対 1） */
+export const NURSING_ATTENTION_KINDS = ["records", "reports", "documents", "instruction", "nurse_gap", "no_schedule"] as const;
+export type NursingAttentionKind = (typeof NURSING_ATTENTION_KINDS)[number];
+export const NURSING_ATTENTION_LABELS: Record<NursingAttentionKind, string> = {
+  records: "記録書Ⅱ",
+  reports: "報告書",
+  documents: "計画書・記録書Ⅰ",
+  instruction: "指示書の期限が近い",
+  nurse_gap: "看護師の訪問が 3 か月近く無い",
+  no_schedule: "予定が無い",
+};
+export const isNursingAttentionKind = (v: unknown): v is NursingAttentionKind =>
+  typeof v === "string" && (NURSING_ATTENTION_KINDS as readonly string[]).includes(v);
+
+export type NursingInstructionAlert = { kind: "expiring"; until: string } | { kind: "expired" };
 
 export type NursingRoster = {
   clients: NursingRosterRow[];

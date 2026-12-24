@@ -82,10 +82,36 @@ export const NURSING_INTAKE_PRINT_LIMITS = {
  * 実施した看護・リハの内容は 6 欄を 1 つの欄に並べるので合計で見る（見出しの行のぶんを引いてある）
  */
 export const NURSING_VISIT_RECORD_LIMITS = {
-  condition: 700,
-  careTotal: 700,
-  comment: 650,
+  condition: 945,
+  careTotal: 945,
+  comment: 882,
 } as const;
+
+/**
+ * 記録書Ⅱの印刷の枠ごとの 1 行の字数と上限。上限は「印刷される文」を `printedChars` で数えた字数に対して見る
+ * （欄の名前の前置き・欄どうしをつなぐ改行を含み、改行は行の残りを使い切るものとして数える）。
+ * perLine は `nursing-paper-limits.test.ts` が枠の定義（`visitPaperLayout()`）から照らす。
+ * どちらの様式も 1 行の字数 × 行数の 9 割を切り下げた値。
+ */
+export const NURSING_VISIT_RECORD_CELLS = {
+  general: {
+    /** 訪問の種類・測定・GAFの行を先に差し引く */
+    other: { perLine: 70, limit: 819 },
+    condition: { perLine: 70, limit: NURSING_VISIT_RECORD_LIMITS.condition },
+    care: { perLine: 70, limit: NURSING_VISIT_RECORD_LIMITS.careTotal },
+    remarks: { perLine: 70, limit: NURSING_VISIT_RECORD_LIMITS.comment },
+  },
+  psychiatric: {
+    observation: { perLine: 70, limit: 693 },
+    medical: { perLine: 70, limit: 693 },
+    /** 体重・2・3 回目の測定の行のぶんは、この上限から先に引く（`visitCellUsage`） */
+    other: { perLine: 70, limit: 1260 },
+    remarks: { perLine: 47, limit: 592 },
+  },
+} as const;
+
+/** 記録書Ⅱの看護 6 欄の合計の、様式を問わない上限（精神科の医療の実施 + その他）。様式ごとの上限は `NURSING_VISIT_RECORD_CELLS` で見る */
+export const NURSING_VISIT_CARE_HARD_CAP = NURSING_VISIT_RECORD_LIMITS.careTotal + NURSING_VISIT_RECORD_CELLS.psychiatric.other.limit;
 
 /** 報告書の本文（`nursing-report-layout.json`） */
 export const NURSING_REPORT_LIMITS = {
@@ -112,4 +138,16 @@ export const NURSING_REPORT_PRINT_LIMITS = {
 /** 1 つの欄にまとめて印字する複数の入力の合計の字数 */
 export function totalChars(values: readonly (string | null | undefined)[]): number {
   return values.reduce((sum, v) => sum + (v ?? "").length, 0);
+}
+
+/**
+ * 枠に印刷したときに使う字数。改行で終わる行は、その行の残りも使うものとして数える
+ * （最後の行以外の各行は 1 行の字数の倍数に切り上げ・空行も 1 行ぶん。最後の行はその字数）。全角・半角は 1 字。
+ */
+export function printedChars(text: string, perLine: number): number {
+  const lines = text.split("\n");
+  return lines.reduce(
+    (sum, line, i) => sum + (i === lines.length - 1 ? line.length : Math.ceil(Math.max(line.length, 1) / perLine) * perLine),
+    0,
+  );
 }
