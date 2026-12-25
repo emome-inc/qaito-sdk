@@ -184,11 +184,12 @@ export class QaitoClient {
     body?: unknown
   ): Promise<ListEnvelope<T>> {
     const json = await this.requestJson<T>(method, path, body);
-    const extra = json as unknown as { total?: unknown; has_more?: unknown };
+    const extra = json as unknown as { total?: unknown; has_more?: unknown; access?: unknown };
     return {
       data: json.data,
       ...(typeof extra.total === "number" ? { total: extra.total } : {}),
       ...(typeof extra.has_more === "boolean" ? { has_more: extra.has_more } : {}),
+      ...(extra.access === "ok" || extra.access === "out_of_scope" ? { access: extra.access } : {}),
     };
   }
 

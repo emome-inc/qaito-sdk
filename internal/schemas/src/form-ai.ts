@@ -442,57 +442,60 @@ export function withoutRefMarks(v: unknown): unknown {
   return v;
 }
 
-/** かぎかっこの引用（中のかぎかっこは 1 段まで） */
-const QUOTED = /(「(?:[^「」]|「[^「」]*」)*」|『(?:[^『』]|『[^『』]*』)*』)/;
+/** 指示文に入れる「確かめる点」の書き方（下書きも直しも同じ文・受け取りは `readChecks`） */
+export const FORM_AI_CHECK_RULES = `- checks に挙げるのは、返す文か今の値に書いてある事と、材料に書いてある事が、両方とも本当では在り得ない所だけ（例: 文では「一人で歩ける」、新しい記録では「歩くのに支えが要る」）。無ければ空の配列にする
+- 1 件は { field, written, ref, record }。field は欄の name、written はその欄の文から、record は材料 ref（R1 など）の文から、食い違う所を 1 字も変えずに短く抜き出す
+- 材料に書いていない事・足りない材料・別の事柄（本人の希望が 2 つ在るなど）・した作業の報告は、食い違いではないので挙げない`;
+
+/** 確かめる点 1 件の形（直しのツールの入力） */
+export const FORM_AI_CHECK_SCHEMA = {
+  type: "object",
+  properties: {
+    field: { type: "string", description: "欄の name" },
+    written: { type: "string", description: "その欄の文からの抜き出し" },
+    ref: { type: "string", description: "材料の番号" },
+    record: { type: "string", description: "その材料の文からの抜き出し" },
+  },
+  required: ["field", "written", "ref", "record"],
+} as const;
+
+const MAX_CHECKS = 10;
+const MAX_QUOTE = 120;
 
 /**
- * AI が書いた「確かめる点」を、人が読む文に整える。指示文で日本語の名前を書かせても、欄の name が混ざることがあるので、
- * 欄・項目・選択肢の値の英字は日本語の名前に、行の番号は「サービス提供内容 n」などに替え、材料の番号を外す。
- * 替えるのは一覧に在る名前だけ。かぎかっこの中は記録の引用なので触らない（name だけを囲んだものは替える）。
- * 知らない英字が残っても件は捨てない（知らせが黙って消えると、人が確かめられない）。
+ * AI が挙げた「確かめる点」を、人が読む文に組み立てる。AI の書いた文はそのまま出さない:
+ * 欄の文と材料の文の両方に、抜き出しがその通り在る物だけを通すので、作業の途中の文や「記載が無い」という報告は入る所が無い。
  */
-export function readableChecks(
+export function readChecks(
   raw: unknown,
-  fields: readonly { readonly name: string; readonly label: string }[],
-  evidenceOf: (ref: unknown) => { readonly source: string; readonly asOf: string | null } | null = () => null,
+  opts: {
+    /** 欄の name → 日本語の名前（行の欄は `services.1` など） */
+    readonly labelOf: (name: string) => string | undefined;
+    /** 欄の name → 画面に出る値（直したあと） */
+    readonly values: Readonly<Record<string, unknown>>;
+    readonly evidenceOf: (ref: unknown) => { readonly source: string; readonly asOf: string | null } | null;
+    /** 材料の番号 → 渡した文 */
+    readonly recordText: (ref: unknown) => string;
+  },
 ): string[] {
   if (!Array.isArray(raw)) return [];
-  const names = [...fields, ...Object.entries(FORM_AI_TOPICS).map(([name, t]) => ({ name, label: t.label }))].sort(
-    (a, b) => b.name.length - a.name.length,
-  );
-  const labelOf = new Map(names.map((n) => [n.name, n.label]));
-  const recordName = (refs: string) =>
-    [...new Set((refs.match(/R\d+/g) ?? []).map((r) => {
-      const e = evidenceOf(r);
-      return e ? `${e.asOf ? `${e.asOf} の` : ""}${e.source}` : "材料";
-    }))].join("と");
-  const outside = (text: string) => {
-    let t = (withoutRefMarks(text.replace(/(^|[はがもをに、。：:]\s*)\[(R\d+(?:\s*[,、・]\s*R\d+)*)\](?=\s*[ではがにのをとも])/g, (_, b: string, r: string) => b + recordName(r))) as string)
-      .replace(/材料\s*R\d+(?:\s*[-〜~、,・]\s*R?\d+)*/g, "材料")
-      .replace(/(?<![A-Za-z0-9])R\d+(?:\s*[〜~、,・と]\s*R\d+)*(?=\s*(?:[ではがにのをともや、。：:）)]|より|から|$))/g, (r) => recordName(r))
-      .replace(/\bfields\./g, "")
-      .replace(/\bservices\.(\d+)(?:\.\w+)?/g, "サービス提供内容 $1")
-      .replace(/\bprograms\.(\d+)(?:\.\w+)?/g, "個別機能訓練項目 $1")
-      .replace(/\bneeds\.(\d+)(?:\.\w+)*/g, "ニーズ $1");
-    for (const { name, label } of names) {
-      const n = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const l = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      t = t
-        .replace(new RegExp(`\\b${n}\\b\\s*[（(]\\s*${l}\\s*[）)]|${l}\\s*[（(]\\s*${n}\\s*[）)]`, "g"), () => label)
-        .replace(new RegExp(`\\b${n}\\b`, "g"), () => label);
-    }
-    return t;
+  const squash = (s: string) => s.replace(/\s+/g, "");
+  const quote = (v: unknown, inText: string): string | null => {
+    const q = typeof v === "string" ? v.trim().replace(/^「([^「」]*)」$/, "$1") : "";
+    return squash(q).length >= 2 && q.length <= MAX_QUOTE && squash(inText).includes(squash(q)) ? q : null;
   };
-  const quoted = (q: string) => {
-    const label = labelOf.get(q.slice(1, -1).trim());
-    return label ? `${q[0]}${label}${q.at(-1)}` : q;
-  };
-  return raw
-    .filter((c): c is string => typeof c === "string")
-    .map((c) => c.split(QUOTED).map((part, i) => (i % 2 ? quoted(part) : outside(part))).join("").trim())
-    .filter((c) => c !== "")
-    .map((c) => c.slice(0, 500))
-    .slice(0, 20);
+  const out = raw.flatMap((c) => {
+    if (typeof c !== "object" || c === null) return [];
+    const { field, written, ref, record } = c as Record<string, unknown>;
+    const label = typeof field === "string" ? opts.labelOf(field) : undefined;
+    const from = opts.evidenceOf(ref);
+    if (!label || !from) return [];
+    const a = quote(written, textOf(opts.values[field as string]));
+    const b = quote(record, opts.recordText(ref));
+    if (!a || !b || squash(a) === squash(b)) return [];
+    return [`${label}の「${a}」と、${from.asOf ? `${from.asOf} の` : ""}${from.source}の「${b}」が合っているか`];
+  });
+  return [...new Set(out)].slice(0, MAX_CHECKS);
 }
 
 /** 持ち主の口の結果。forbidden = 権限が無い / error = 読めなかった（0 件は ok で行が無い） */
@@ -536,6 +539,10 @@ const LATEST_STATES_HEAD = `## 記録が分かれている項目の、いちば�
 これより古い逆の記録は、前の状態。「手助けが要る」物は、本人の状態・リスク・留意事項のうち合う欄に、日付を添えて必ず書く。「一人で出来ている」物は、これから出来るようにする目標や練習にしない。
 `;
 
+/** 等級の意味は AI に説明させない（等級の文は判定の基準の物で、欄に書くのは記号だけ） */
+export const FORM_AI_GRADE_RULE =
+  "- 等級・区分・点数（日常生活自立度の A1・Ⅱa、要介護度、Barthel Index など）は、書いてある記号と数のまま書く。その意味や状態の説明を、（）でも文でも足さない";
+
 /** 指示文に入れる「材料の読み方」（どの帳票も同じ文） */
 export const FORM_AI_READING_RULES = `## 材料の読み方
 
@@ -543,6 +550,7 @@ export const FORM_AI_READING_RULES = `## 材料の読み方
 - 「記録と経過」にある困りごと・変化（転倒・ふらつき・食事・体重・痛みなど）は、もっと新しい記録か「今の事実」で良くなったと分からない限り、今も続いていることとして、材料に当たる欄に日付を添えて必ず書く
 - 同じ事柄が何度も出てくるときは、いちばん新しい日付の内容だけを今の状態として書く。良くなったこと・終わったことを、今も続いているように書かない
 - 終わった治療・退院した入院・期間の切れた指示を、続いていることとして書かない
+${FORM_AI_GRADE_RULE}
 - 欄の文に材料の番号や「今の事実」「記録と経過」という言葉を書かない`;
 
 /** 見た記録 1 つ（使わなかった物も出す）。`lines` は元の文で、外した部分に印を付ける */
@@ -588,6 +596,8 @@ export type PreparedFormAi<S extends string = string> = {
   readonly conflictNote: string;
   /** AI が返した番号 → 根拠。渡していない番号は null */
   readonly evidenceOf: (ref: unknown) => FormAiEvidence<S> | null;
+  /** AI が返した番号 → 渡した文（抜き出しを確かめるのに使う）。渡していない番号は空文字 */
+  readonly recordText: (ref: unknown) => string;
 };
 
 /**
@@ -646,6 +656,7 @@ export async function prepareFormAi<S extends string>(
       if (!item) return null;
       return { ref: rendered.refOf(item.key)!, source: labelOf(item.source), asOf: dateOfStamp(item.date) || null, kind: item.source, rowId: item.rowId };
     },
+    recordText: (ref) => (rendered.itemOf(ref)?.lines ?? []).map((l) => l.text).join("\n"),
   };
 }
 

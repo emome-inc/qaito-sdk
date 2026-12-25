@@ -159,10 +159,11 @@ export function createToolsNamespace(tx: SdkTransport) {
           target = `${resolvedPath}?${qs.toString()}`;
         }
         if (method === "DELETE") return tx.request(method, target);
-        const { data, total, has_more } = await tx.requestEnvelope<unknown>(method, target);
+        const { data, total, has_more, access } = await tx.requestEnvelope<unknown>(method, target);
         if (Array.isArray(data) && (total !== undefined || has_more !== undefined)) {
           return { data, ...(total !== undefined ? { total } : {}), ...(has_more !== undefined ? { has_more } : {}) };
         }
+        if (access === "out_of_scope") return { data, access };
         return data;
       }
     

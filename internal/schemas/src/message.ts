@@ -96,7 +96,7 @@ export type MessageEvent = {
   parent_id?: string;
   /** 操作した人の userId（ジョブの予約送信では予約した人） */
   actor_id?: string;
-  /** message_created で、会話の未読に数えない投稿（通話の不在の 1 行）なら false。無ければ数える */
+  /** message_created で、会話の未読に数えない投稿（通話の 1 行）なら false。無ければ数える */
   counts_unread?: false;
   /** huddle_changed のとき、今ハドルに居る人の数（端末でなく人で数える。0 = 終わった） */
   participant_count?: number;
@@ -851,6 +851,11 @@ export const leaveKeyedHuddleRingSchema = answerKeyedHuddleRingSchema.extend({ p
 export type KeyedHuddleRingView = {
   /** 呼んだ人の名前（退職・削除は null） */
   callerName: string | null;
+  /**
+   * 呼んだ人の顔写真（60 秒で切れる署名 URL・ログに出さない）。鳴っている間と応答中だけ。写真が無い・見せない人・署名できないときは null。
+   * 引くたびに変わるので、端末は 1 回だけ取る
+   */
+  callerPhotoUrl: string | null;
   remainingSeconds: number;
   status: "ringing" | "answering" | "missed";
 };

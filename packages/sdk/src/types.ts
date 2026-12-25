@@ -3322,8 +3322,8 @@ export type ExtractChatMemoriesInput = {
 
 /** 承認したツールの実行の状態（予約・確定の結果） */
 export type ToolExecutionState = {
-  /** reserved = 実行してよい / done = 既に成立（result を使う）/ no_turn = 予約の対象外 */
-  status: "reserved" | "done" | "no_turn" | "failed";
+  /** reserved = 実行してよい / done = 既に成立（result を使う） */
+  status: "reserved" | "done" | "failed";
   result: unknown;
 };
 export type ReserveToolExecutionInput = { tool_call_id: string };
@@ -6783,6 +6783,8 @@ export type GenerateCareplanDraftInput = {
   assessment_id?: string;
   /** 居宅のアセスメントの回の ID。省くといちばん新しい回を使う */
   kyotaku_assessment_id?: string;
+  /** いま直している計画書の ID。その前の版を「前の計画」にし、この計画書の文は根拠にしない */
+  plan_id?: string;
 };
 
 export type KyotakuClientPlan = {
@@ -7010,7 +7012,8 @@ export type ReplaceCarePlanMaterialsInput = import("@qaito/schemas/care-plan-mat
 /** AI の下書きが元にした行 1 つ */
 export type CarePlanDraftSource = {
   kind: import("@qaito/schemas/care-plan-materials").CarePlanDraftSourceKind;
-  row_id: string;
+  /** null = 評価の期間のまとめ（period_from 〜 period_to） */
+  row_id: string | null;
   as_of: string | null;
   period_from: string | null;
   period_to: string | null;

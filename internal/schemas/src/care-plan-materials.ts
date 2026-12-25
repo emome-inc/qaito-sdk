@@ -99,7 +99,8 @@ export const saveCarePlanDraftSourcesSchema = z.object({
     .array(
       z.object({
         kind: z.enum(CARE_PLAN_DRAFT_SOURCE_KINDS),
-        row_id: z.string().uuid(),
+        /** 評価の下書きの「期間のまとめ」（介護記録・機能訓練の記録）だけ、行を指さないので null */
+        row_id: z.string().uuid().nullable(),
         /** current = 今の事実 / history = 経過 / unused = 使わなかった */
         bucket: z.enum(FORM_AI_BUCKETS),
         reason: z.enum(UNUSED_REASONS).nullable().optional(),

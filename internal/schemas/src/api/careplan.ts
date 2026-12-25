@@ -348,6 +348,8 @@ export const generateCareplanDraftApiSchema = z.object({
   assessment_id: z.string().uuid().optional(),
   /** 居宅のアセスメント（client.kyotaku_assessments）の回。省くといちばん新しい回 */
   kyotaku_assessment_id: z.string().uuid().optional(),
+  /** いま直している計画書。その前の版を「前の計画」にし、この計画書の文は書きかけとして渡す（根拠にしない）。省くと最新の版が「前の計画」 */
+  plan_id: z.string().uuid().optional(),
 });
 
 export type CareplanOcrAnalyzeApi = z.infer<typeof careplanOcrAnalyzeApiSchema>;

@@ -12,13 +12,16 @@
  * 値で持つと `undefined` を焼き込むので、参照を呼び出し時まで遅延させる。
  */
 
-export type ListEnvelope<T> = { data: T; total?: number; has_more?: boolean };
+/** 読みの応答で「見せていない」を伝える印。`out_of_scope` = 利用者が呼んだ人の事業所に所属していない（登録の有無は言わない） */
+export type ReadAccess = "ok" | "out_of_scope";
+
+export type ListEnvelope<T> = { data: T; total?: number; has_more?: boolean; access?: ReadAccess };
 
 export interface SdkTransport {
   /** ベース URL。パス以外（ダウンロード URL の組み立て等）で要るときだけ使う */
   getBaseUrl(): string;
   request<T>(method: string, path: string, body?: unknown): Promise<T>;
-  /** `request` と同じ通信で、一覧の付帯情報（`total` / `has_more`）も返す。今は道具の実行（`tools.execute`）の GET だけが使う */
+  /** `request` と同じ通信で、一覧の付帯情報（`total` / `has_more`）も返す。`access` も返す。使うのは道具の実行（`tools.execute`）の GET と、`access` を返す読みの口 */
   requestEnvelope<T>(method: string, path: string, body?: unknown): Promise<ListEnvelope<T>>;
   /**
    * 生のバイト列を body に載せる口（`application/octet-stream`）。

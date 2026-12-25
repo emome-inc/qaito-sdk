@@ -21,6 +21,12 @@ export const carePlanStatuses = [
 
 export type CarePlanStatus = (typeof carePlanStatuses)[number];
 
+export const CONFIRMED_CARE_PLAN_STATUSES: readonly string[] = ["approved", "active"] satisfies CarePlanStatus[];
+
+export function isConfirmedCarePlanStatus(status: string): boolean {
+  return CONFIRMED_CARE_PLAN_STATUSES.includes(status);
+}
+
 export const statusLabels: Record<CarePlanStatus, string> = {
   draft: "下書き",
   review: "確認中",

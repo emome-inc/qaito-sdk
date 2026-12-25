@@ -69,6 +69,9 @@ export function createContractsNamespace(tx: SdkTransport) {
     billing: {
       get: (clientId: string) =>
         tx.request<ClientBilling | null>("GET", `/client-billing/clients/${pathParam(clientId, "clientId")}/billing`),
+      /** `billing.get` と同じ読みに `access` を付けて返す。`out_of_scope` = 担当の事業所に所属しない利用者なので見せていない（未登録とは限らない） */
+      getWithAccess: (clientId: string) =>
+        tx.requestEnvelope<ClientBilling | null>("GET", `/client-billing/clients/${pathParam(clientId, "clientId")}/billing`),
       upsert: (clientId: string, input: UpsertClientBillingInput) =>
         tx.request<ClientBilling>("PUT", `/client-billing/clients/${pathParam(clientId, "clientId")}/billing`, toApiCamel(input as Record<string, unknown>)),
     },
@@ -76,6 +79,9 @@ export function createContractsNamespace(tx: SdkTransport) {
     bankAccount: {
       get: (clientId: string) =>
         tx.request<ClientBankAccount | null>("GET", `/client-billing/clients/${pathParam(clientId, "clientId")}/bank-account`),
+      /** `bankAccount.get` と同じ読みに `access` を付けて返す。`out_of_scope` = 担当の事業所に所属しない利用者なので見せていない（未登録とは限らない） */
+      getWithAccess: (clientId: string) =>
+        tx.requestEnvelope<ClientBankAccount | null>("GET", `/client-billing/clients/${pathParam(clientId, "clientId")}/bank-account`),
       upsert: (clientId: string, input: Record<string, unknown>) =>
         tx.request<ClientBankAccount>("PUT", `/client-billing/clients/${pathParam(clientId, "clientId")}/bank-account`, toApiCamel(input)),
       transitionMandate: (id: string, input: Record<string, unknown>) =>

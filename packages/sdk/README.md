@@ -487,6 +487,14 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.4.1 での変更
+
+一緒に出す `@qaito/barrier-free-ui` は 0.1.9 のままです。
+
+- **担当外かどうかを付けて読む口**: `contracts.billing.getWithAccess`・`contracts.bankAccount.getWithAccess` を足しました。`access` が `out_of_scope` なら、担当の事業所に所属しない利用者なので見せていません
+- **承認した書き込みの予約**: 応答の `status` から `no_turn` が無くなりました
+- **計画の一覧**: `status` が `approved` でも `active` でも、確定の計画を全部返すようになりました
+
 ## 0.4.0 での変更
 
 **そのままでは動かなくなる呼び方があります**（一緒に出す `@qaito/barrier-free-ui` は 0.1.9 です）。

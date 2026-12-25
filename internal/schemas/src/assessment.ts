@@ -13,7 +13,7 @@ export const independenceMobilityOptions = [
   { value: "independent", label: "自立" },
   { value: "J1", label: "J1 — 交通機関等を利用して外出する" },
   { value: "J2", label: "J2 — 隣近所へなら外出する" },
-  { value: "A1", label: "A1 — 介助なしに外出し日中ベッドから離れている" },
+  { value: "A1", label: "A1 — 介助により外出し、日中はほとんどベッドから離れて生活する" },
   { value: "A2", label: "A2 — 外出の頻度が少なく日中も寝たり起きたり" },
   { value: "B1", label: "B1 — 車いすに移乗し食事排泄はベッドから離れて行う" },
   { value: "B2", label: "B2 — 介助により車いすに移乗する" },
