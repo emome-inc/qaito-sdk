@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseTranscribeOutput, roundTranscriptTimes, type TranscriptEntry } from "./transcription";
+import { parseTranscribeOutput, roundTranscriptTimes, type TranscriptEntry, type TranscriptionJobKind } from "./transcription";
 
 /** Public projection: never expose S3 keys, job names or provider errors. */
 export const transcriptionProgressSchema = z.object({
@@ -27,6 +27,8 @@ export type TranscriptionChunkState = RecordingChunk & {
   status: "pending" | "running" | "completed" | "failed";
   retryAt?: string;
   transientAttempts?: number;
+  /** この区間を起こしたジョブが実際に使った語彙（使わなければ無い） */
+  vocabularyName?: string;
 };
 export type TranscriptionState = TranscriptionProgress & {
   /** A summary-only regeneration keeps original chunk identities. */
@@ -71,8 +73,8 @@ export function planRecordingChunks(durationSec: number, silences: readonly numb
   }));
 }
 
-/** Trim on word timestamps BEFORE grouping utterances, then offset to the original recording. */
-export function mergeRecordingChunks(chunks: readonly { chunk: RecordingChunk; output: unknown }[]): TranscriptEntry[] {
+/** Trim on word timestamps BEFORE grouping utterances, then offset to the original recording. `sentences` = one entry per sentence. */
+export function mergeRecordingChunks(chunks: readonly { chunk: RecordingChunk; output: unknown }[], options: { readonly sentences?: boolean } = {}): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
   for (const { chunk, output } of [...chunks].sort((a, b) => a.chunk.index - b.chunk.index)) {
     if (!output || typeof output !== "object") throw new Error("invalid_transcript");
@@ -88,7 +90,7 @@ export function mergeRecordingChunks(chunks: readonly { chunk: RecordingChunk; o
       return keep;
     });
     const text = items.map(i => (i.alternatives as { content?: string }[] | undefined)?.[0]?.content ?? "").join("");
-    const parsed = parseTranscribeOutput({ results: { items, transcripts: [{ transcript: text }] } });
+    const parsed = parseTranscribeOutput({ results: { items, transcripts: [{ transcript: text }] } }, options);
     if (!parsed) throw new Error("invalid_transcript");
     for (const entry of parsed) entries.push({ ...entry,
       speaker: entry.speaker?.replace(/^話者(\d+)$/, (_, n: string) => `話者${chunk.index * 10 + Number(n)}`) ?? null,
@@ -99,11 +101,35 @@ export function mergeRecordingChunks(chunks: readonly { chunk: RecordingChunk; o
   return roundTranscriptTimes(entries);
 }
 
+export const PARALLEL_TRANSCRIPTION_ADVANCE_JOBS = {
+  driveAudio: "storage.advance-transcripts",
+  nursingVisitRecording: "clinical-record.advance-visit-recordings",
+  recording: "recording.advance-transcripts",
+} as const satisfies Partial<Record<TranscriptionJobKind, string>>;
+export type ParallelTranscriptionKind = keyof typeof PARALLEL_TRANSCRIPTION_ADVANCE_JOBS;
+export type TranscriptionAdvanceJob = (typeof PARALLEL_TRANSCRIPTION_ADVANCE_JOBS)[ParallelTranscriptionKind];
+
+const TOO_LONG_ERROR_TYPE = "RecordingTooLong";
+
+/** 分割の Lambda の失敗の応答 → 例外。応答の文は載せない。種類の分からない応答（前の版の Lambda・時間切れ）は、ただの失敗にする */
+export function recordingPrepareError(payload: Uint8Array | undefined): Error {
+  const error = new Error("recording_prepare_failed");
+  try {
+    const body = JSON.parse(new TextDecoder().decode(payload)) as { errorType?: unknown } | null;
+    if (body?.errorType === TOO_LONG_ERROR_TYPE) error.name = TOO_LONG_ERROR_TYPE;
+  } catch {
+  }
+  return error;
+}
+
+/** やり直しても直らない「長すぎる」か */
+export const isRecordingTooLong = (err: unknown): boolean => err instanceof Error && err.name === TOO_LONG_ERROR_TYPE;
+
 export type ParallelTranscriptionPort = {
-  prepare(input: { kind: "driveAudio" | "nursingVisitRecording"; organizationId: string; generation: string; mediaBucket: string; mediaKey: string }): Promise<TranscriptionState>;
-  advance(kind: "driveAudio" | "nursingVisitRecording", organizationId: string, state: TranscriptionState): Promise<{ state: TranscriptionState; entries?: TranscriptEntry[]; failed: boolean }>;
+  prepare(input: { kind: ParallelTranscriptionKind; organizationId: string; generation: string; mediaBucket: string; mediaKey: string }): Promise<TranscriptionState>;
+  advance(kind: ParallelTranscriptionKind, organizationId: string, state: TranscriptionState): Promise<{ state: TranscriptionState; entries?: TranscriptEntry[]; failed: boolean }>;
   /** Only after merged transcript has been durably saved. */
-  cleanup(kind: "driveAudio" | "nursingVisitRecording", organizationId: string, state: TranscriptionState): Promise<void>;
+  cleanup(kind: ParallelTranscriptionKind, organizationId: string, state: TranscriptionState): Promise<void>;
 };
 
 export function preparingTranscription(generation: string): TranscriptionState {

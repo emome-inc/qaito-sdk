@@ -40,6 +40,7 @@ import type {
   SetDayRecreationsInput,
   SetMealAmountsInput,
   SoftDeleteCareRecordInput,
+  SoftDeleteCareRecordResult,
   TrainingRecord,
   UpdateCareRecordInput,
   UpdateContactNoteInput,
@@ -176,9 +177,11 @@ export function createCarerecordNamespace(tx: SdkTransport) {
       /**
        * 介護記録 論理削除（物理 DELETE 禁止 — 法定保存 5 年）
        * PATCH /care-record/records/:id/delete
+       *
+       * 口腔ケアと口腔機能向上の両方がある記録では、口腔ケアの印だけが外れ、残りがあることを返す（もう 1 回呼ぶと残りも消える）
        */
       softDelete: (id: string, input?: SoftDeleteCareRecordInput) =>
-        tx.request<null>("PATCH", `/care-record/records/${pathParam(id, "id")}/delete`, input ?? {}),
+        tx.request<SoftDeleteCareRecordResult>("PATCH", `/care-record/records/${pathParam(id, "id")}/delete`, input ?? {}),
     },
     dailyChecks: {
       /**

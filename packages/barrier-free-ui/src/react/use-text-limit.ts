@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, type ChangeEvent, type CompositionEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, type ChangeEvent, type CompositionEvent, type KeyboardEvent } from "react";
 
 export type TextLimitMode = "warn" | "block";
 
@@ -49,6 +49,22 @@ export function clipToTextLimit(
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
+/** 字を打つキー（変換の側が受けたキーは key が "Process" になるので、キーの場所で見る。Backspace・矢印・変換などは入れない） */
+const TYPING_CODE = /^(Key[A-Z]|Digit\d|Numpad\d|Numpad(Add|Subtract|Multiply|Divide|Decimal)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|Comma|Period|Slash|Intl(Ro|Yen|Backslash)|Space)$/;
+
+/** このキーで日本語の変換が始まり、かつカーソルの所にもう 1 字も入らないか（`stopImeWhenFull`） */
+export function shouldStopIme(
+  key: { keyCode: number; code: string; composing: boolean; modified: boolean },
+  field: { value: string; start: number | null; end: number | null },
+  fits: (text: string) => boolean,
+): boolean {
+  if (key.composing || key.modified || key.keyCode !== 229 || !TYPING_CODE.test(key.code)) return false;
+  if (field.start === null || field.start !== field.end) return false;
+  return !fits(`${field.value.slice(0, field.start)}あ${field.value.slice(field.start)}`);
+}
+/** 離したことが届かないとき（窓を移った等）に、欄を打てる形へ戻すまで */
+const IME_STOP_MAX_MS = 500;
+
 /** 値を入れ、React の onChange を起こす（変換の確定のあとに削ったとき） */
 function setNativeValue(el: Field, value: string) {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
@@ -62,6 +78,8 @@ export function useTextLimit<E extends Field>({
   count = countTextLength,
   fits,
   onClip,
+  onFull,
+  stopImeWhenFull = false,
   onChange,
   onCompositionStart,
   onCompositionEnd,
@@ -77,6 +95,10 @@ export function useTextLimit<E extends Field>({
   fits?: (text: string, el: E) => boolean;
   /** 入る所までで切ったとき（requested = 求められた値・kept = 残した値） */
   onClip?: (info: { requested: string; kept: string }) => void;
+  /** 上限で止めたとき（切った・変換を始めさせなかった）。「これ以上は入りません」の合図に使う */
+  onFull?: () => void;
+  /** もう 1 字も入らないときは、日本語の変換も始めない（返す onKeyDown を欄に付ける）。`fits` が `el` に文を入れて測る欄では使わない（キーを押しただけで測りの文が残る） */
+  stopImeWhenFull?: boolean;
   onChange?: (e: ChangeEvent<E>) => void;
   onCompositionStart?: (e: CompositionEvent<E>) => void;
   onCompositionEnd?: (e: CompositionEvent<E>) => void;
@@ -84,6 +106,8 @@ export function useTextLimit<E extends Field>({
   const active = mode === "block" && (fits !== undefined || max !== undefined);
   const elRef = useRef<E | null>(null);
   const composing = useRef(false);
+  /** 最後に付いた欄（ref の付け直しと、別の欄への入れ替わりを見分ける） */
+  const attached = useRef<E | null>(null);
   /** 受け付けた最後の値（変換の途中の値は入れない） */
   const last = useRef("");
 
@@ -94,7 +118,9 @@ export function useTextLimit<E extends Field>({
   /** 欄に付ける ref（callback）。名前を ref にしない（呼ぶ側の lint が、返す物まるごとを ref と見なす） */
   const attach = useCallback((el: E | null) => {
     elRef.current = el;
-    if (el) last.current = el.value;
+    if (el && el !== attached.current) composing.current = false;
+    if (el) attached.current = el;
+    if (el && !composing.current) last.current = el.value;
   }, []);
 
   const clip = (el: E) => {
@@ -116,6 +142,7 @@ export function useTextLimit<E extends Field>({
       el.value = value;
       if (caret >= 0) el.setSelectionRange(caret, caret);
       onClip?.({ requested, kept: value });
+      onFull?.();
     }
     last.current = value;
     onChange?.(e);
@@ -133,15 +160,46 @@ export function useTextLimit<E extends Field>({
       const requested = el.value;
       const { value, caret } = clip(el);
       last.current = value;
-      if (value !== requested) onClip?.({ requested, kept: value });
+      if (value !== requested) {
+        onClip?.({ requested, kept: value });
+        onFull?.();
+      }
       setNativeValue(el, value);
       if (caret >= 0) el.setSelectionRange(caret, caret);
     }
     onCompositionEnd?.(e);
   };
 
+  /** 止めているあいだの後始末（欄を打てる形に戻す） */
+  const release = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => release.current?.(), []);
+
+  const handleKeyDown = (e: KeyboardEvent<E>) => {
+    if (!active || !stopImeWhenFull) return;
+    const el = e.currentTarget;
+    release.current?.();
+    if (el.readOnly || el.disabled) return;
+    const test = fits ? (t: string) => fits(t, el) : (t: string) => count(t) <= max!;
+    const key = { keyCode: e.keyCode, code: e.code, composing: composing.current || e.nativeEvent.isComposing, modified: e.ctrlKey || e.metaKey || e.altKey };
+    if (!shouldStopIme(key, { value: el.value, start: el.selectionStart, end: el.selectionEnd }, test)) return;
+    el.readOnly = true;
+    const done = () => {
+      el.readOnly = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("keyup", done, true);
+      el.removeEventListener("blur", done);
+      release.current = null;
+    };
+    const timer = window.setTimeout(done, IME_STOP_MAX_MS);
+    window.addEventListener("keyup", done, true);
+    el.addEventListener("blur", done);
+    release.current = done;
+    onFull?.();
+  };
+
   return {
     attach,
+    onKeyDown: handleKeyDown,
     onChange: handleChange,
     onCompositionStart: handleCompositionStart,
     onCompositionEnd: handleCompositionEnd,

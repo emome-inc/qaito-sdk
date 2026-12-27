@@ -68,6 +68,7 @@
     "./meeting": "./src/meeting.ts",
     "./daily-closing": "./src/daily-closing.ts",
     "./recording": "./src/recording.ts",
+    "./recording-foundation": "./src/recording-foundation.ts",
     "./external-masters": "./src/external-masters.ts",
     "./regulatory": "./src/regulatory/index.ts",
     "./client-schedules": "./src/client-schedules.ts",

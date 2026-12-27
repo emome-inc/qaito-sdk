@@ -54,6 +54,7 @@ import type {
   ReassignNursingRecordInput,
   ReassignedNursingRecord,
   RegisterNursingVisitRecordingFromDriveInput,
+  RegisterNursingVisitRecordingFromRecordingInput,
   RemoveNursingVisitInput,
   RenderNursingBulkPrintRequest,
   SaveNursingVisitRecordInput,
@@ -128,6 +129,9 @@ export function createNursingNamespace(tx: SdkTransport) {
       /** マイドライブの本人の音声ファイルを訪問看護の録音として登録する（指すだけ・コピーしない）。1 訪問の合計で 2 時間まで。同じファイル・同じ訪問の再登録は既存の行を返す（created: false）。ドライブで消すと録音から再生できなくなる。 */
       registerFromDrive: (input: RegisterNursingVisitRecordingFromDriveInput) =>
         tx.request<NursingVisitRecordingRegistration>("POST", `/nursing/visit-recordings/from-drive`, input as unknown as Record<string, unknown>),
+      /** 自分が録音した録り終えた録音（recordings）を、訪問看護の訪問の録音として登録する。1 訪問の合計で 2 時間まで。登録すると、録音はその事業所の訪問看護を見られる人に見えるようになる。同じ録音・同じ訪問の再登録は既存の行を返す（created: false）。 */
+      registerFromRecording: (input: RegisterNursingVisitRecordingFromRecordingInput) =>
+        tx.request<NursingVisitRecordingRegistration>("POST", `/nursing/visit-recordings/from-recording`, input as unknown as Record<string, unknown>),
       transcript: (id: string) =>
         tx.request<NursingRecordingTranscript>("GET", `/nursing/visit-recordings/${pathParam(id, "id")}/transcript`),
       retry: (visitId: string) => tx.request<null>("POST", `/nursing/visit-recordings/retry`, {visitId}),

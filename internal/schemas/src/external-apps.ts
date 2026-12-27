@@ -719,4 +719,5 @@ export const PORTAL_CONTEXT_COOKIES = {
 
 export const PORTAL_UI_COOKIES = {
   shortcutDock: "qaito_shortcut_dock",
+  recordingDevice: "qaito_recording_device",
 } as const;

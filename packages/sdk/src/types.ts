@@ -1680,7 +1680,10 @@ export type Recording = {
   facility_id: string | null;
   assessment_id: string | null;
   recorded_by: string | null;
-  storage_path: string;
+  /** `recording_id` のある録音では `null` */
+  storage_path: string | null;
+  /** 録音の基盤の録音。文字起こしと要約は自動で作られる。一覧では本文が `null`。API キーなど本文を読めない資格では状態も `pending` のまま */
+  recording_id: string | null;
   duration_seconds: number | null;
   file_size_bytes: number | null;
   mime_type: string;
@@ -4757,6 +4760,8 @@ export type ContactNote = {
   handoverNote: string | null;
   /** 職員の記入欄（家族に伝えたいこと。連絡事項の AI 生成が最優先で本文に反映する・家族の紙には載らない） */
   staffMemo: string | null;
+  /** 処置（家族に見せる文。連絡帳の「表」のデザインの行に出る） */
+  treatmentNote: string | null;
   /** 削除日時 */
   /** 保存基準日 */
   /** 保存年数 */
@@ -4777,6 +4782,8 @@ export type CreateContactNoteInput = {
   handoverNote?: string;
   /** 職員の記入欄（最大 1000 文字。空文字で消す） */
   staffMemo?: string;
+  /** 処置（家族に見せる文・最大 36 文字）。送らなければ変えない・null で消す */
+  treatmentNote?: string | null;
   photoKeys?: string[];
   /** 連絡票に載せる日常の記録の写真（media_logs.id・最大 2 件） */
   mediaLogIds?: string[];
@@ -5699,6 +5706,13 @@ export type UpdateCareRecordInput = Partial<Omit<CreateCareRecordInput, "client_
 export type SoftDeleteCareRecordInput = {
   retention_base_date?: string;
 };
+
+/**
+ * PATCH /care-record/records/:id/delete の結果。行ごと消えたら null。
+ * 口腔の記録に口腔ケアと口腔機能向上の両方があると、外れるのは口腔ケアの印だけで、この形が返る
+ * （口腔機能向上の記録は残っている。もう 1 回呼ぶとそれも消える）
+ */
+export type SoftDeleteCareRecordResult = { removed: "oral_care"; remaining: "oral_function" } | null;
 
 /** GET /care-record/records クエリパラメータ */
 export type ListCareRecordsQuery = {
@@ -13925,10 +13939,12 @@ export type GenerateContactSheetNoteInput = {
 export type GeneratedContactSheetNote = {
   clientId: string;
   text: string;
-  /** 紙の上限（見積もり 7 行）に入れるため、作り直した・後ろの文を落とした（文の途中では切らない） */
+  /** 紙の上限（見積もり）に入れるため、作り直した・後ろの文を落とした（文の途中では切らない） */
   shortened: boolean;
   /** 家族に伝えたいこと・体調の変化を落とさずに残すと上限を超える（何も切らずに返している・画面で「欄に入りません」） */
   over: boolean;
+  /** 作った時に入っていた連絡事項（preview のときだけ） */
+  current?: string;
 };
 
 /** POST /dayservice/contact-sheets/generate-all のボディ（未入力の人の分を AI で作る） */
@@ -14019,7 +14035,7 @@ export type ProofreadContactSheetNoteInput = {
 export type ProofreadContactSheetNoteResult = {
   /** 校正した文章（保存はしていない） */
   text: string;
-  /** 紙の上限（見積もり 7 行）に入れるため、最後の「。」で切った */
+  /** 紙の上限（見積もり）に入れるため、最後の「。」で切った */
   shortened: boolean;
 };
 
@@ -14462,15 +14478,21 @@ export type DayserviceContactSheetRow = DayserviceClientNameColumns & {
   bathMemo: string | null;
   /** 口腔ケアを済にした（その日の介護記録 record_type='oral' の行がある）。介護記録を読めなければ false */
   oralDone: boolean;
+  /** 実績入力の「おやつ」の印だけが付いている（名前は `material.snacks`。名前が在れば false） */
+  snackDone?: boolean;
   rehabPrograms: string[];
   /** 機能訓練の状態: done = 実施した / stopped = 全部中止 / null = 記録なし */
   trainingStatus: "done" | "stopped" | null;
   /** 生活機能向上連携の訓練を実施した件数（個別機能訓練の rehabPrograms・trainingStatus には入れない） */
   functionTrainingLinkCount: number;
+  /** その日の服薬の記録（時間帯ごと・薬の名前は持たない）。介護記録を読めなければ空 */
+  medications: { windowStart: string; status: MedicationStatus; doneAt: string | null }[];
   /** 保存済みの「デイサービスからの連絡事項」（空文字なら未入力） */
   comment: string;
   /** 職員の記入欄（家族に伝えたいこと・空文字なら未入力）。連絡事項の AI 生成が最優先で使う。紙には出さない */
   staffMemo: string;
+  /** 処置（家族に見せる文。「表」のデザインの行に出る）。無ければ null */
+  treatmentNote: string | null;
   /** 連絡事項を作る素材（紙には出さない） */
   material: { rehab: string[]; recreation: string[]; recreationMorning?: string[]; recreationAfternoon?: string[]; events?: string[]; nursingProgress?: string[]; snacks: string[]; treatments: string[]; cases: string[]; rechecks: string[]; familyHandovers: string[]; drinks?: string[]; bento?: boolean };
   /** 連絡票に載せている写真（保存済みの選択 + 自動で入ったその日の 1 枚） */
@@ -14495,15 +14517,16 @@ export type DayserviceContactSheetScope = {
   contactNoteRead: boolean;
   contactNoteWrite: boolean;
   mediaLog: boolean;
+  /** 事業所の名前と電話番号を読めるか */
+  facility: boolean;
 };
 
 /** 連絡帳出力の事業所の設定（GET /dayservice/contact-sheet/settings・行が無い事業所は既定値） */
 export type DayserviceContactSheetSettings = {
   /** 用紙: A4 横に縦の A5 を 2 面 / A5 縦 / B5 縦 */
   paper: "a4_2up" | "a5" | "b5";
-  /** 左のパンチ穴の余白（mm・10〜40） */
   punchMarginMm: number;
-  design: "stylish" | "cute";
+  design: "stylish" | "cute" | "table";
   /** 写真を載せる */
   photo: boolean;
   /** 血圧の出し方（再検した日）: 時刻つき全件 / 回数つき全件 / 最終値だけ */
@@ -14528,6 +14551,8 @@ export type DayserviceContactSheet = {
   rows: DayserviceContactSheetRow[];
   scope: DayserviceContactSheetScope;
   settings: DayserviceContactSheetSettings;
+  /** 事業所の名前と電話番号（デザイン table の紙の下に出す）。読めなければ null */
+  facility: { name: string; phone: string | null } | null;
 };
 
 /** GET /dayservice/board-version のレスポンス（中身の分からない版の文字列） */
@@ -17919,6 +17944,7 @@ export type NursingRecordingTranscript = import("@qaito/schemas/nursing-visit-re
 /** 録音の一覧の絞り込み（訪問・利用者・事業所。どれも任意。limit は 1〜200・既定 50） */
 export type ListNursingVisitRecordingsQuery = {visitId?:string;clientId?:string;facilityId?:string;limit?:number;offset?:number};
 /** マイドライブの本人の音声ファイルを訪問看護の録音として登録する入力（指すだけ・コピーしない）。durationSec は分かれば渡す */
+export type RegisterNursingVisitRecordingFromRecordingInput = {recordingId:string;visitId:string;consent:true};
 export type RegisterNursingVisitRecordingFromDriveInput = {userFileId:string;visitId:string;durationSec?:number;startedAt?:string;consent:true};
 export type NursingVisitRecordingRegistration = import("@qaito/schemas/nursing-visit-recording").NursingVisitRecordingRegistration;
 export type NursingRecordingUrl = {url:string;expiresInSec:number};
@@ -18826,6 +18852,8 @@ export type DayserviceNavScreens = {
   hiddenByFiling: string[];
   /** 実績入力の列に出す加算の記録の工程（栄養改善・口腔機能向上など）と、それを ON にしている指定。指定が決まらない事業所・「全事業所」は空 */
   additionRecords: { processKey: string; designations: { serviceCategory: string; serviceTypeCode: string }[] }[];
+  /** 画面を選んだ元の ON の工程（届出で隠れた工程は入れない）。実績表を 1 つも保存していない事業所は候補の全部。指定が決まらない事業所・「全事業所」は null */
+  onProcesses: string[] | null;
 };
 
 /** GET /dayservice/addition-matrix のレスポンス */
@@ -20238,3 +20266,91 @@ export type NursingFileReading = import("@qaito/schemas/nursing-file-read").Nurs
 export type NursingFileApplied = import("@qaito/schemas/nursing-file-read").NursingFileApplied;
 export type ReadNursingClientFilesInput = import("@qaito/schemas/nursing-file-read").ReadNursingClientFilesInput;
 export type ApplyNursingFileReadingInput = import("@qaito/schemas/nursing-file-read").ApplyNursingFileReadingInput;
+
+/** 録音 1 件（見える人にだけ返る。音声の置き場のキーは返さない） */
+export type AudioRecording = {
+  id: string;
+  facility_id: string;
+  facility_name: string | null;
+  /** 録った人 */
+  recorder_user_id: string;
+  recorder_name: string | null;
+  /** 今扱っている人（退職した人の録音は、管理者が引き取る） */
+  keeper_user_id: string;
+  is_mine: boolean;
+  source: import("@qaito/schemas/recording-foundation").RecordingSource;
+  /** 業務の録音が指す記録 */
+  target_kind: import("@qaito/schemas/recording-foundation").RecordingTargetKind | null;
+  target_id: string | null;
+  client_id: string | null;
+  title: string;
+  status: import("@qaito/schemas/recording-foundation").RecordingStatus;
+  share_level: import("@qaito/schemas/recording-foundation").RecordingShareLevel;
+  /** これより狭くできない段 */
+  share_floor: import("@qaito/schemas/recording-foundation").RecordingShareFloor;
+  share_facility_id: string | null;
+  shared_at: string | null;
+  content_type: string | null;
+  size_bytes: number | null;
+  duration_sec: number | null;
+  /** 届かなかった区切りがある */
+  is_partial: boolean;
+  transcript_status: import("@qaito/schemas/recording-foundation").RecordingTranscriptStatus | null;
+  hidden: boolean;
+  /** 休んでいる間に管理者が最後に引き取った日時。録った本人にだけ返る */
+  last_taken_over_at: string | null;
+  recorded_started_at: string | null;
+  created_at: string;
+  updated_at: string;
+  /** 録っている途中の自分の録音の様子。一覧（`recording.list`）だけが返す */
+  session?: AudioRecordingSession | null;
+  /** 呼んだ人ができる操作 */
+  can: { update: boolean; share: boolean; retry_transcript: boolean };
+};
+/** 録音の共有先に選べる事業所 */
+export type AudioRecordingShareFacility = { id: string; name: string };
+export type AudioRecordingSession = import("@qaito/schemas/recording-foundation").RecordingSessionView;
+/** 録る・続けるの応答。`writer_token` はここでしか返らない */
+export type AudioRecordingSessionGrant = import("@qaito/schemas/recording-foundation").RecordingSessionGrant;
+export type AudioRecordingUploadGrant = import("@qaito/schemas/recording-foundation").RecordingUploadGrant;
+export type AudioRecordingActivity = import("@qaito/schemas/recording-foundation").RecordingActivity;
+export type AudioRecordingTranscript = import("@qaito/schemas/recording-foundation").RecordingTranscriptView;
+
+export type ListAudioRecordingsParams = {
+  /** mine = 自分が扱う録音（既定）/ shared = 共有で見える、ほかの人の録音 */
+  view?: "mine" | "shared";
+  source?: import("@qaito/schemas/recording-foundation").RecordingSource;
+  client_id?: string;
+  facility_id?: string;
+  /** 録った日（YYYY-MM-DD・日本時間・両端を含む） */
+  from?: string;
+  to?: string;
+  /** 隠した物だけ（view=mine だけ） */
+  hidden?: boolean;
+  limit?: number;
+  offset?: number;
+};
+/** 始める・再開に共通の、録る端末の情報 */
+type RecordingDeviceInput = { container: import("@qaito/schemas/recording-foundation").RecordingContainer; device_id: string };
+type RecordingPartCount = { part_no: number; chunk_count: number };
+export type StartAudioRecordingInput = RecordingDeviceInput & {
+  /** 端末が作る UUID。同じ値の再送は同じ録音になる */
+  client_token: string;
+  facility_id: string;
+  title?: string;
+  consent_confirmed: true;
+  live_enabled?: boolean;
+  recorded_started_at?: string;
+};
+export type BeginAudioRecordingInput = RecordingDeviceInput & { consent_confirmed: true; live_enabled?: boolean };
+export type ResumeAudioRecordingInput = RecordingDeviceInput & { parts?: RecordingPartCount[] };
+export type StopAudioRecordingInput = { writer_token: string; parts: RecordingPartCount[]; reason?: "stopped" | "limit" };
+export type CreateAudioRecordingInput = {
+  client_token: string;
+  facility_id: string;
+  title: string;
+  content_type: string;
+  size_bytes: number;
+  consent_confirmed: true;
+  recorded_started_at?: string;
+};

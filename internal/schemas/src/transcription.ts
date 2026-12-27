@@ -1,4 +1,4 @@
-import type { ParallelTranscriptionPort } from "./transcription-progress";
+import type { ParallelTranscriptionKind, ParallelTranscriptionPort } from "./transcription-progress";
 
 /**
  * 発言 1 件。Transcribe の出力・外部の会議サービスの文字起こし（会議モジュールのパーサが写す）を、同じ形にそろえる。
@@ -32,6 +32,7 @@ export const TRANSCRIPTION_JOB_KINDS = {
     outputPrefix: "meeting-transcripts/",
     maxSpeakers: 10,
   },
+  recording: { jobPrefix: "qaito-recording-", outputPrefix: "transcripts/", maxSpeakers: 10 },
 } as const satisfies Record<string, { jobPrefix: string; outputPrefix: string; maxSpeakers: number | null }>;
 
 export type TranscriptionJobKind = keyof typeof TRANSCRIPTION_JOB_KINDS;
@@ -41,17 +42,34 @@ export function transcriptionJobName(kind: TranscriptionJobKind, targetId: strin
   return `${TRANSCRIPTION_JOB_KINDS[kind].jobPrefix}${targetId}`;
 }
 
-/** 出力 JSON のキー（一時バケット `llmTemp` の中。組織の配下） */
-export function transcriptionOutputKey(kind: TranscriptionJobKind, organizationId: string, targetId: string): string {
-  return `${TRANSCRIPTION_JOB_KINDS[kind].outputPrefix}${organizationId}/${targetId}.json`;
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/** 種類 `recording` の版の印（分割の Lambda に渡す `generation` と同じ形）。`generation` は表の 1 からの番号 */
+export function recordingGenerationId(recordingId: string, generation: number): string {
+  return `${recordingId}:g${generation}`;
 }
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+/** 種類 `recording` の 1 つの版の元の結果を置くフォルダ（末尾は `/`）。録音のバケットの中 */
+export function recordingTranscriptPrefix(organizationId: string, generationId: string): string {
+  const m = new RegExp(`^(${UUID}):g([1-9][0-9]*)$`, "i").exec(generationId);
+  if (!m) throw new Error("invalid_recording_generation");
+  return `${TRANSCRIPTION_JOB_KINDS.recording.outputPrefix}${organizationId}/${m[1]}/${m[2]}/`;
+}
+
+/**
+ * 出力 JSON のキー（組織の配下。バケットは port の `outputBucket`）。
+ * `generationId`（`recordingGenerationId`）は種類 `recording` だけが使い、無ければ例外にする（版の違う結果を混ぜない）。
+ */
+export function transcriptionOutputKey(kind: TranscriptionJobKind, organizationId: string, targetId: string, generationId?: string): string {
+  if (kind === "recording") return `${recordingTranscriptPrefix(organizationId, generationId ?? "")}${targetId}.json`;
+  return `${TRANSCRIPTION_JOB_KINDS[kind].outputPrefix}${organizationId}/${targetId}.json`;
+}
 
 /** 出力キーがその種類の形か（消す・読む前に確かめる。リクエスト由来の文字列で他の種類のキーに触らない） */
 export function isTranscriptionOutputKey(kind: TranscriptionJobKind, key: string): boolean {
   const prefix = TRANSCRIPTION_JOB_KINDS[kind].outputPrefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  return new RegExp(`^${prefix}${UUID}/${UUID}\\.json$`, "i").test(key);
+  const version = kind === "recording" ? `${UUID}/[1-9][0-9]*/` : "";
+  return new RegExp(`^${prefix}${UUID}/${version}${UUID}\\.json$`, "i").test(key);
 }
 
 /**
@@ -66,7 +84,12 @@ export type TranscriptionJobInput = {
   readonly OutputBucketName: string;
   readonly OutputKey: string;
   readonly OutputEncryptionKMSKeyId: string;
-  readonly Settings?: { readonly ShowSpeakerLabels: true; readonly MaxSpeakerLabels: number };
+  readonly Settings?: {
+    readonly ShowSpeakerLabels?: true;
+    readonly MaxSpeakerLabels?: number;
+    /** カスタム語彙の名前。入力を組み立てる側は書かない（ジョブの port の `start` が全部の種類に付ける） */
+    readonly VocabularyName?: string;
+  };
 };
 
 /**
@@ -81,6 +104,8 @@ export function buildTranscriptionJobInput(
     readonly mediaBucket: string;
     readonly mediaKey: string;
     readonly mediaFormat?: TranscriptionJobInput["MediaFormat"];
+    /** 種類 `recording` だけ（必須）。`recordingGenerationId` の値 */
+    readonly generationId?: string;
   },
   where: { readonly outputBucket: string; readonly outputKmsKeyArn: string },
 ): TranscriptionJobInput {
@@ -91,7 +116,7 @@ export function buildTranscriptionJobInput(
     ...(target.mediaFormat ? { MediaFormat: target.mediaFormat } : {}),
     Media: { MediaFileUri: `s3://${target.mediaBucket}/${target.mediaKey}` },
     OutputBucketName: where.outputBucket,
-    OutputKey: transcriptionOutputKey(target.kind, target.organizationId, target.targetId),
+    OutputKey: transcriptionOutputKey(target.kind, target.organizationId, target.targetId, target.generationId),
     OutputEncryptionKMSKeyId: where.outputKmsKeyArn,
     ...(maxSpeakers !== null ? { Settings: { ShowSpeakerLabels: true as const, MaxSpeakerLabels: maxSpeakers } } : {}),
   };
@@ -99,7 +124,9 @@ export function buildTranscriptionJobInput(
 
 /** ジョブの状態（AWS の 4 値 + 見つからない） */
 export type TranscriptionJobState =
-  | { readonly status: "QUEUED" | "IN_PROGRESS" | "COMPLETED" }
+  | { readonly status: "QUEUED" | "IN_PROGRESS" }
+  /** `vocabularyName` は、そのジョブが実際に使った語彙（使わなければ無い） */
+  | { readonly status: "COMPLETED"; readonly vocabularyName?: string }
   | { readonly status: "FAILED" }
   | { readonly status: "NOT_FOUND" };
 
@@ -119,11 +146,12 @@ export type TranscriptionJobPort = {
  */
 export type BatchTranscriptionPorts = {
   readonly parallel?: ParallelTranscriptionPort;
-  readonly wakeRecording?: (kind: "driveAudio" | "nursingVisitRecording") => Promise<void>;
+  readonly wakeRecording?: (kind: ParallelTranscriptionKind) => Promise<void>;
   readonly jobs: TranscriptionJobPort;
   /** 出力 JSON の取り出し（S3）。無ければ null */
   readonly readObject: (bucket: string, key: string) => Promise<Uint8Array | null>;
   readonly deleteObject: (bucket: string, key: string) => Promise<void>;
+  /** 出力 JSON と、分割の Lambda が置く区間の音のバケット */
   readonly outputBucket: string;
   readonly outputKmsKeyArn: string;
 };
@@ -143,8 +171,17 @@ export function isTranscriptionJobConflict(err: unknown): boolean {
   return err instanceof Error && (err.name === "ConflictException" || /already exists/i.test(err.message));
 }
 
+/**
+ * カスタム語彙が理由で断られたか（語彙が無い・`READY` でない・言語が違う・語彙を使う許可が無い）。
+ * 専用の例外の型は無いので、入力と権限の誤りのうち、文に語彙が出てくるものだけを当てる。
+ */
+export function isTranscriptionVocabularyRejected(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return ["BadRequestException", "NotFoundException", "AccessDeniedException"].includes(err.name) && /vocabular(y|ies)/i.test(err.message);
+}
+
 /** Transcribe の出力 JSON のうち、使う部分だけ */
-type TranscribeOutput = {
+export type TranscribeOutput = {
   results?: {
     transcripts?: Array<{ transcript?: unknown }>;
     items?: Array<{
@@ -172,19 +209,24 @@ const sec = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** 文ごとに切るとき、句点が無くてもここまで黙ったら行を変える（秒）。短い言いよどみでは切らない */
+export const SENTENCE_PAUSE_SEC = 1.5;
+const SENTENCE_END = /[。．？！?!]$/;
+
 /**
  * Transcribe の出力を発言の配列にする。話者ラベルがあれば話者が変わるところで区切り、無ければ全文を 1 件にする。
  * ja-JP は分かち書きしないので単語を空白なしで連結する。句読点は直前の発言に付ける。
+ * `sentences` なら、同じ話者の中でも句点と長い間で行を変える（押した所から再生できる細かさ）。話者ラベルが無くても切る。
  * 形が読めないときは `null`（呼び出し側が失敗にする）。
  */
-export function parseTranscribeOutput(output: unknown): TranscriptEntry[] | null {
+export function parseTranscribeOutput(output: unknown, options: { readonly sentences?: boolean } = {}): TranscriptEntry[] | null {
   if (typeof output !== "object" || output === null) return null;
   const results = (output as TranscribeOutput).results;
   if (!results || typeof results !== "object") return null;
 
   const items = Array.isArray(results.items) ? results.items : [];
   const hasSpeakers = items.some((i) => typeof i.speaker_label === "string");
-  if (!hasSpeakers) {
+  if (!hasSpeakers && !(options.sentences && items.length > 0)) {
     const transcripts = Array.isArray(results.transcripts) ? results.transcripts : [];
     const text = transcripts
       .map((t) => (typeof t.transcript === "string" ? t.transcript : ""))
@@ -201,9 +243,13 @@ export function parseTranscribeOutput(output: unknown): TranscriptEntry[] | null
   let line = "";
   let start: number | null = null;
   let end: number | null = null;
+  let ended = false;
   const flush = () => {
     const text = line.trim();
-    if (text) out.push({ speaker: current ? speakerDisplayName(current) : UNKNOWN_SPEAKER, text, startSec: start, endSec: end });
+    if (text) out.push({ speaker: !hasSpeakers ? null : current ? speakerDisplayName(current) : UNKNOWN_SPEAKER, text, startSec: start, endSec: end });
+    line = "";
+    start = null;
+    end = null;
   };
   for (const item of items) {
     const content = item.alternatives?.[0]?.content ?? "";
@@ -211,10 +257,11 @@ export function parseTranscribeOutput(output: unknown): TranscriptEntry[] | null
     if (item.type !== "punctuation" && speaker && speaker !== current) {
       flush();
       current = speaker;
-      line = "";
-      start = null;
-      end = null;
+    } else if (options.sentences && item.type !== "punctuation") {
+      const from = sec(item.start_time);
+      if (ended || (from !== null && end !== null && from - end >= SENTENCE_PAUSE_SEC)) flush();
     }
+    ended = item.type === "punctuation" && (ended || SENTENCE_END.test(content));
     if (item.type !== "punctuation") {
       start ??= sec(item.start_time);
       end = sec(item.end_time) ?? end;
@@ -223,6 +270,35 @@ export function parseTranscribeOutput(output: unknown): TranscriptEntry[] | null
   }
   flush();
   return out;
+}
+
+/** 同期 API（TranscribeAudio）の応答のうち、使う部分だけ */
+type SyncTranscribeResponse = {
+  TranscriptResponse?: {
+    Results?: {
+      Transcript?: unknown;
+      Items?: Array<{ Content?: string; StartTime?: number; EndTime?: number; SpeakerLabel?: string }>;
+    };
+  };
+};
+
+export function syncResponseToTranscribeOutput(response: unknown): TranscribeOutput | null {
+  if (typeof response !== "object" || response === null) return null;
+  const results = (response as SyncTranscribeResponse).TranscriptResponse?.Results;
+  if (!results || typeof results.Transcript !== "string") return null;
+  const items = Array.isArray(results.Items) ? results.Items : [];
+  return {
+    results: {
+      transcripts: [{ transcript: items.length ? items.map((i) => i.Content ?? "").join("") : results.Transcript }],
+      items: items.map((i) => ({
+        type: /^\p{P}+$/u.test(i.Content ?? "") ? "punctuation" : "pronunciation",
+        ...(typeof i.SpeakerLabel === "string" ? { speaker_label: i.SpeakerLabel } : {}),
+        ...(typeof i.StartTime === "number" ? { start_time: String(i.StartTime) } : {}),
+        ...(typeof i.EndTime === "number" ? { end_time: String(i.EndTime) } : {}),
+        alternatives: [{ content: i.Content ?? "" }],
+      })),
+    },
+  };
 }
 
 export function roundTranscriptTimes(entries: readonly TranscriptEntry[]): TranscriptEntry[] {
@@ -240,6 +316,17 @@ export function transcriptDurationSec(entries: readonly TranscriptEntry[]): numb
 /** 「話者N: 発言」の行（話者の無い発言は本文だけ）。同じ話者の続く発言はまとめない（区切りは発言の配列のまま） */
 export function formatTranscriptWithSpeakers(entries: readonly TranscriptEntry[]): string {
   return entries.map((e) => (e.speaker ? `${e.speaker}: ${e.text}` : e.text)).join("\n");
+}
+
+/** 同じ話者の続く行を 1 つにまとめる（文ごとに切った行を、AI に渡す本文・検索の本文にするとき） */
+export function mergeSpeakerTurns(entries: readonly TranscriptEntry[]): TranscriptEntry[] {
+  const out: TranscriptEntry[] = [];
+  for (const e of entries) {
+    const last = out.at(-1);
+    if (last && last.speaker === e.speaker) out[out.length - 1] = { ...last, text: last.text + e.text, endSec: e.endSec ?? last.endSec };
+    else out.push(e);
+  }
+  return out;
 }
 
 /** 本文だけを空白なしで連結する（電話の要約・検索に使う平文） */

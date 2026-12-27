@@ -44,6 +44,11 @@ export const registerNursingVisitRecordingFromDriveSchema = z
 export type RegisterNursingVisitRecordingFromDriveInput = z.infer<
   typeof registerNursingVisitRecordingFromDriveSchema
 >;
+/** 録音の基盤の録音（自分が録った・録り終えた物）を、訪問看護の訪問の録音として登録する入力。長さ・録り始めは基盤の値を使う */
+export const registerNursingVisitRecordingFromRecordingSchema = z
+  .object({ recordingId: z.string().uuid(), visitId: z.string().uuid(), consent: z.literal(true) })
+  .strict();
+export type RegisterNursingVisitRecordingFromRecordingInput = z.infer<typeof registerNursingVisitRecordingFromRecordingSchema>;
 /** 録音の一覧の絞り込み（訪問・利用者・事業所）。訪問か利用者のどちらかで引く画面が多いが、どれも任意 */
 export const listNursingVisitRecordingsQuerySchema = z
   .object({
@@ -140,11 +145,13 @@ export type NursingVisitRecordingDraft = z.infer<
  * 直接置いた行（ドライブから登録する前に作った行）。`state` はドライブのファイルの今の状態
  * （`legacy` は常に `available`）。`fileId` は録った本人にだけ返すドライブのファイルの ID で、
  * 再生はドライブの口（本人の行だけ読める）で行う。本人以外・`legacy` は null（再生できない）。
+ * `recording` は録音の基盤の録音を指す行。`recordingId` が基盤の録音の ID で、再生も文字も基盤が持つ（`fileId` は常に null）。
  */
 export type NursingVisitRecordingSource = {
-  kind: "drive" | "legacy";
+  kind: "drive" | "legacy" | "recording";
   state: "available" | "trashed" | "deleted";
   fileId: string | null;
+  recordingId?: string;
 };
 export type NursingVisitRecording = {
   progress?: TranscriptionProgress | null;
@@ -173,7 +180,7 @@ export type NursingVisitRecording = {
     | "done"
     | "failed";
   failureReason: string | null;
-  /** 保持期間内の文字起こしがあり、下書きの材料にできるか。 */
+  /** 保持期間内の文字起こしがあり、下書きの材料にできるか。基盤の録音を読めない資格（API キー等）では項目なし（分からない） */
   hasTranscript?: boolean;
   draft: NursingVisitRecordingDraft | null;
   createdAt: string;
