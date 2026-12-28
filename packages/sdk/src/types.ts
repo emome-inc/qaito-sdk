@@ -4800,6 +4800,12 @@ export type UpdateContactNoteInput = Partial<
 > & {
   /** 事業所の訂正（外すことはできない） */
   facilityId?: string;
+  /**
+   * 読んだときの連絡事項・職員の記入欄。それぞれの文を書くときに送る（省くと「空だった」とみなす）。
+   * そのあとにほかの人が文を変えていれば、保存せずに 409（`QaitoError.details.current` に今の文）
+   */
+  expectedMessageToFamily?: string;
+  expectedStaffMemo?: string;
 };
 
 /** PATCH /care-record/notes/:id/family-reply リクエスト */
@@ -13997,8 +14003,10 @@ export type ReflectNursingToContactSheetInput = {
   clientId: string;
   /** 反映する看護経過記録の ID */
   nursingProgressId: string;
-  /** 連絡帳に保存する連絡事項の文全体（家族向けに直した文・4000 文字以内） */
+  /** 連絡帳の「家族に伝えたいこと」に保存する文全体（1000 文字以内） */
   text: string;
+  /** 読んだときの「家族に伝えたいこと」。今の文と違えば保存せずに 409（`QaitoError.details.current` に今の文）。省くと「空だった」とみなす */
+  expectedStaffMemo?: string;
 };
 
 /** 看護経過を連絡帳へ反映した結果 */
@@ -14390,6 +14398,10 @@ export type DayserviceMedicationBoardRow = DayserviceClientNameColumns & {
   scheduleId: string;
   clientId: string;
   attendanceStatus: string;
+  /** 掲示のボードに出す人か（利用中・お試し体験）。一時停止・利用中止でも出席か記録のある人、入院中・利用開始前の人は false で載る */
+  onBoard: boolean;
+  /** その日の利用者の状態（氏名を読む権限が無ければ null） */
+  clientStatus: string | null;
   /** 窓の開始 HH:mm（JST） */
   windowStart: string;
   /** 窓の終了 HH:mm（JST） */
@@ -14419,6 +14431,10 @@ export type DayserviceMedicationBoardPerson = DayserviceClientNameColumns & {
   scheduleId: string;
   clientId: string;
   attendanceStatus: string;
+  /** 掲示のボードに出す人か（利用中・お試し体験）。一時停止・利用中止でも出席か記録のある人、入院中・利用開始前の人は false で載る */
+  onBoard: boolean;
+  /** その日の利用者の状態（氏名を読む権限が無ければ null） */
+  clientStatus: string | null;
 };
 
 /** GET /dayservice/boards/medication のレスポンス */
@@ -14545,6 +14561,17 @@ export type DayserviceContactSheetSettings = {
 
 /** PUT /dayservice/contact-sheet/settings の入力（丸ごと保存） */
 export type SaveDayserviceContactSheetSettingsInput = DayserviceContactSheetSettings & { facilityId: string };
+
+/** 通所介護の事業所の設定（GET /dayservice/settings・行が無い事業所は既定値） */
+export type DayserviceSettings = {
+  /** 午前は何時まで（HH:MM・この時刻までに終わる人が午前） */
+  amEndMax: string;
+  /** 午後は何時から（HH:MM・この時刻以降に始まる人が午後） */
+  pmStartMin: string;
+};
+
+/** PUT /dayservice/settings の入力（丸ごと保存） */
+export type SaveDayserviceSettingsInput = DayserviceSettings & { facilityId: string };
 
 /** GET /dayservice/contact-sheet のレスポンス（rows はその日の出席の人・欠席は除く） */
 export type DayserviceContactSheet = {
@@ -16070,6 +16097,10 @@ export type DayserviceDrinkBoardRow = DayserviceClientNameColumns & {
   scheduleId: string;
   clientId: string;
   attendanceStatus: string;
+  /** 掲示のボードに出す人か（利用中・お試し体験）。一時停止・利用中止でも出席か記録のある人、入院中・利用開始前の人は false で載る */
+  onBoard: boolean;
+  /** その日の利用者の状態（氏名を読む権限が無ければ null） */
+  clientStatus: string | null;
   orders: DayserviceDrinkOrder[];
 };
 
@@ -16079,6 +16110,8 @@ export type DayserviceDrinkBoard = {
   menus: DayserviceDrinkMenu[];
   /** メニューごとの注文数（欠席の人は数えない・砂糖ミルクの内訳は添えない） */
   totals: { menuId: string | null; menuName: string; count: number }[];
+  /** 掲示のボードに出す人（`onBoard`）だけの個数 */
+  boardTotals: { menuId: string | null; menuName: string; count: number }[];
   scope: { client: { read: boolean }; schedule: { read: boolean } };
 };
 
@@ -16349,6 +16382,10 @@ export type DayserviceExerciseBoardRow = DayserviceClientNameColumns & {
   scheduleId: string;
   clientId: string;
   attendanceStatus: string;
+  /** 掲示のボードに出す人か（利用中・お試し体験）。一時停止・利用中止でも出席か記録のある人、入院中・利用開始前の人は false で載る */
+  onBoard: boolean;
+  /** その日の利用者の状態（氏名を読む権限が無ければ null） */
+  clientStatus: string | null;
   /** 割り当てたメニュー（並び順）と、その日にチェックしたか */
   menus: { menuId: string; name: string; checked: boolean }[];
   progress: DayserviceExerciseProgress;

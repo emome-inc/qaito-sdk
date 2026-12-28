@@ -384,7 +384,7 @@ export const BUILTIN_EXTERNAL_APPS = {
       easProjectId: "",
       androidSha256CertFingerprints: [],
       appleTeamId: "Z4B4BL7D8C",
-      iosAppStoreId: "",
+      iosAppStoreId: "6852980222",
       minSupportedVersion: { android: "1.0.0", ios: "1.0.0" },
     },
   },

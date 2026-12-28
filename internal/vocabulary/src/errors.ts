@@ -12,6 +12,8 @@ export const ERROR_MESSAGES = {
   notFound: "データが見つかりません",
   /** 一意制約・状態の衝突（409）。HTTP アダプタが CONFLICT で使う */
   conflict: "この操作は現在の状態では実行できません",
+  contactNoteChanged: "ほかの人が連絡帳の文を変えていたので、保存していません。今の文を確かめてから、もう一度保存してください",
+  contactNoteExists: "この日の連絡帳がもうあります。今の連絡帳を直してください",
   nursingDocumentCopyFailed: "控えを残せなかったため、出力を止めました。もう一度お試しください。",
   serverError: "処理中にエラーが発生しました",
   databaseError: "データベースエラーが発生しました",

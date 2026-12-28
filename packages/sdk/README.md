@@ -487,6 +487,15 @@ export const GET = qaitoAppManifest({
 - 1.0 になるまで（`0.x` の間）は、`0.1 → 0.2` のような版で使い方が変わることがあります。`0.1.x` のような小さな版の中では、使い方を変えないようにします
 - 変更の内容は、GitHub のリポジトリのタグ（版の一覧）で確かめてください
 
+## 0.4.3 での変更
+
+一緒に出す `@qaito/barrier-free-ui` は 0.1.9 のままです。
+
+- **連絡帳の更新**: `messageToFamily`・`staffMemo` を直すとき、読んだときの文を `expectedMessageToFamily`・`expectedStaffMemo` で送ります。今の文と違えば保存されず、409 と今の文（`QaitoError.details.current`）が返ります。省くと「空だった」とみなします
+- **連絡帳の作成**: 同じ人・日・事業所の連絡帳がもうあると、409（`DUPLICATE_RECORD`）が返ります
+- **午前・午後の時間**: `dayservice.settings.get` / `save` を足しました
+- **ドリンク・個別機能訓練・服薬の一覧**: 利用中止などの人も、出席か記録のある日は返ります。`onBoard`（掲示のボードに出す人か）と `clientStatus` を足しました。ドリンクの `totals` はその人たちも含み、掲示の分は `boardTotals` です
+
 ## 0.4.2 での変更
 
 一緒に出す `@qaito/barrier-free-ui` は 0.1.9 のままです。

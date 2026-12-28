@@ -68,6 +68,7 @@ import type {
   DayserviceSelfPayPurchase,
   DayserviceSelfPayPurchaseList,
   DayserviceSelfPayPurchasesQuery,
+  DayserviceSettings,
   DayserviceStatusRecord,
   DayserviceSupportRecord,
   DayserviceSupportRecordsQuery,
@@ -95,6 +96,7 @@ import type {
   SaveDayserviceRecordSheetInput,
   SaveDayserviceSeatingDesksInput,
   SaveDayserviceSeatingRuleInput,
+  SaveDayserviceSettingsInput,
   SetAllContactSheetNotesInput,
   SetAllContactSheetNotesSummary,
   SetDayserviceClientExerciseMenusInput,
@@ -268,6 +270,16 @@ export function createDayserviceDailyNamespace(tx: SdkTransport) {
       /** PUT /dayservice/contact-sheet/settings — 連絡帳の事業所の設定を丸ごと保存する（無ければ作る） */
       saveSettings: (input: SaveDayserviceContactSheetSettingsInput) =>
         tx.request<DayserviceContactSheetSettings>("PUT", "/dayservice/contact-sheet/settings", input),
+    },
+    settings: {
+      /** GET /dayservice/settings — 通所介護の事業所の設定（行が無い事業所は既定値） */
+      get: (params: DayserviceFacilityQuery) => {
+        const qs = new URLSearchParams({ facility_id: params.facility_id }).toString();
+        return tx.request<DayserviceSettings>("GET", `/dayservice/settings?${qs}`);
+      },
+      /** PUT /dayservice/settings — 通所介護の事業所の設定を丸ごと保存する（無ければ作る） */
+      save: (input: SaveDayserviceSettingsInput) =>
+        tx.request<DayserviceSettings>("PUT", "/dayservice/settings", input),
     },
     dailyRecords: {
       /**
